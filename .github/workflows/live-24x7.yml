@@ -1,0 +1,79 @@
+name: Live 24x7 YouTube RTMP Stream
+# Streams live_<session>.mp4 in 5.5-hour blocks with real-time IST clock overlay and auto-retrigger
+
+on:
+  workflow_dispatch:
+    inputs:
+      session:
+        description: "Broadcast cycle (IST)"
+        required: true
+        default: "morning"
+        type: choice
+        options:
+          - morning
+          - afternoon
+          - evening
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  stream-live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 345
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg & fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-dejavu-core
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: Pull live MP4 from Firebase Storage
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node firebase-sync.js --pull-live --session=${{ inputs.session }}
+
+      - name: Fallback to latest rendered artifact if MP4 not in Firebase
+        if: hashFiles(format('live_{0}.mp4', inputs.session)) == ''
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: news-yatra-rendered-${{ inputs.session }}
+
+      - name: Stream 5.5 hours (19800s) to YouTube RTMP with IST drawtext clock
+        env:
+          TZ: "IST-5:30"
+          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+        run: |
+          set +x
+          INPUT_MP4="live_${{ inputs.session }}.mp4"
+          if [ ! -f "$INPUT_MP4" ]; then
+            echo "ERROR: $INPUT_MP4 not found."
+            exit 1
+          fi
+          if [ -z "$YOUTUBE_STREAM_KEY" ]; then
+            echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
+            exit 1
+          fi
+          timeout 19800 ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i "$INPUT_MP4" \
+            -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8" \
+            -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -g 60 \
+            -c:a aac -b:a 192k -ar 44100 \
+            -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}" || [ $? -eq 124 ]
+
+      - name: Auto-retrigger next 5.5-hour stream block
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run live-24x7.yml -f session=${{ inputs.session }}

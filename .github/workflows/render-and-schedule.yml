@@ -42,6 +42,11 @@ jobs:
         with:
           name: news-yatra-drafts
 
+      - name: Pull approved selections & local XTTS audio from Firebase
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node firebase-sync.js --pull-approved --session=${{ inputs.session }}
+
       - name: Verify pre-generated local XTTS audio files
         run: |
           if ! ls audio/story-*.mp3 1> /dev/null 2>&1; then
@@ -59,6 +64,11 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node build-video.js --session=${{ inputs.session }} --template=upload --out=upload_${{ inputs.session }}.mp4
+
+      - name: Push rendered videos to Firebase Storage
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node firebase-sync.js --push-rendered --session=${{ inputs.session }}
 
       - name: Upload rendered Live & Upload MP4 artifacts
         uses: actions/upload-artifact@v4

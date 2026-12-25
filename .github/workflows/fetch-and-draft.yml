@@ -52,6 +52,7 @@ jobs:
         run: |
           node fetch-news.js
           python3 image_selector.py --review-all
+          node firebase-sync.js --push-draft --session=${{ inputs.session || 'morning' }}
 
       - name: Upload draft bulletin & candidate images
         uses: actions/upload-artifact@v4
