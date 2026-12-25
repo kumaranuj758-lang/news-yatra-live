@@ -1,4 +1,5 @@
 name: Render and Schedule News Yatra
+# Workflow for manual News Yatra 1080p video rendering
 
 on:
   workflow_dispatch:

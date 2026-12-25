@@ -1,4 +1,5 @@
 name: Fetch and Draft News Yatra
+# Workflow for scheduled and manual News Yatra draft generation
 
 on:
   schedule:
