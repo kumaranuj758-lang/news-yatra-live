@@ -1,0 +1,69 @@
+name: Render and Schedule News Yatra
+
+on:
+  workflow_dispatch:
+    inputs:
+      session:
+        description: "Broadcast session (IST)"
+        required: true
+        default: "morning"
+        type: choice
+        options:
+          - morning
+          - afternoon
+          - evening
+          - night
+      template:
+        description: "Video frame template"
+        required: true
+        default: "live"
+        type: choice
+        options:
+          - live
+          - upload
+
+jobs:
+  render-and-schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install FFmpeg & Hindi fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Install Node dependencies & Playwright Chromium
+        run: |
+          npm install
+          npx playwright install chromium
+
+      - name: Download latest draft artifacts (if available)
+        uses: actions/download-artifact@v4
+        continue-on-error: true
+        with:
+          name: news-yatra-drafts
+
+      - name: Generate Hindi TTS audio
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          VOICE_ENGINE: "default"
+        run: node generate-audio.js
+
+      - name: Render 1080p bulletin video
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node build-video.js --session=${{ inputs.session }} --template=${{ inputs.template }}
+
+      - name: Upload rendered MP4 artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: news-yatra-rendered-video
+          path: news-yatra-live-test.mp4
+          retention-days: 7

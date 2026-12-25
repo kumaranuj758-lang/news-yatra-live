@@ -1,0 +1,644 @@
+const http = require('http');
+const fs = require('fs');
+const path = require('path');
+const { spawn } = require('child_process');
+
+const PORT = 3456;
+const WORK_DIR = __dirname;
+const NODE_EXE = process.execPath;
+const REMINDER_INTERVAL_MS = 600000; // 10 minutes
+const REVIEW_URL = `http://127.0.0.1:${PORT}/review.html`;
+
+// Load .env if present
+const envPath = path.join(WORK_DIR, '.env');
+if (fs.existsSync(envPath)) {
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) {
+      process.env[m[1]] = m[2].replace(/^["']|["']$/g, '').trim();
+    }
+  }
+}
+
+const NTFY_TOPIC = (process.env.NTFY_TOPIC || '').trim();
+const TELEGRAM_BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
+const TELEGRAM_CHAT_ID = (process.env.TELEGRAM_CHAT_ID || '').trim();
+const REVIEW_PIN = (process.env.REVIEW_PIN || '2468').trim();
+
+const reviewJsonPath = path.join(WORK_DIR, 'review_data.json');
+const finalJsonPath = path.join(WORK_DIR, 'selected_final.json');
+const queueDir = path.join(WORK_DIR, 'queue');
+const pendingSwitchPath = path.join(queueDir, 'pending_switch.json');
+const activeMetaPath = path.join(queueDir, 'active_bulletin_meta.json');
+const liveLockPath = path.join(queueDir, 'live_lock.json');
+const outputVideoPath = path.join(WORK_DIR, 'news-yatra-live-test.mp4');
+const LOCK_STALE_MS = 90000;
+
+function readLiveLock() {
+  if (!fs.existsSync(liveLockPath)) return null;
+  try {
+    const lock = JSON.parse(fs.readFileSync(liveLockPath, 'utf8'));
+    if (Date.now() - Number(lock.lastHeartbeatMs || 0) > LOCK_STALE_MS) {
+      return null;
+    }
+    return lock;
+  } catch {
+    return null;
+  }
+}
+
+function writeLiveLock(lock) {
+  fs.mkdirSync(queueDir, { recursive: true });
+  fs.writeFileSync(liveLockPath, JSON.stringify(lock, null, 2), 'utf8');
+}
+
+function cleanupOldQueueFiles() {
+  if (!fs.existsSync(queueDir)) return;
+  const maxAgeMs = 48 * 3600 * 1000;
+  const protectedFiles = new Set();
+  for (const metaFile of [pendingSwitchPath, activeMetaPath]) {
+    if (fs.existsSync(metaFile)) {
+      try {
+        const m = JSON.parse(fs.readFileSync(metaFile, 'utf8'));
+        if (m.liveFile) protectedFiles.add(path.resolve(m.liveFile));
+        if (m.uploadFile) protectedFiles.add(path.resolve(m.uploadFile));
+        if (m.activeLiveFile) protectedFiles.add(path.resolve(m.activeLiveFile));
+      } catch {}
+    }
+  }
+  for (const name of fs.readdirSync(queueDir)) {
+    if (!name.endsWith('.mp4')) continue;
+    const full = path.resolve(queueDir, name);
+    if (protectedFiles.has(full)) continue;
+    try {
+      const ageMs = Date.now() - fs.statSync(full).mtimeMs;
+      if (ageMs > maxAgeMs) {
+        fs.unlinkSync(full);
+        console.log(`[${formatIST()}] 48h auto-cleanup deleted: ${name}`);
+      }
+    } catch {}
+  }
+}
+
+cleanupOldQueueFiles();
+setInterval(cleanupOldQueueFiles, 6 * 3600 * 1000);
+
+function formatIST(date = new Date()) {
+  return date.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  }) + ' IST';
+}
+
+function getISTStamp(date = new Date()) {
+  const p = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false
+  }).formatToParts(date).reduce((acc, x) => { acc[x.type] = x.value; return acc; }, {});
+  return `${p.year}${p.month}${p.day}_${p.hour}${p.minute}${p.second}`;
+}
+
+let reviewPending = false;
+let videoReady = fs.existsSync(outputVideoPath);
+let lastUpdated = null;
+let reminderTimer = null;
+
+function readReviewMeta() {
+  if (!fs.existsSync(reviewJsonPath)) return { storyCount: 0, mtimeMs: 0, iso: null };
+  try {
+    const stat = fs.statSync(reviewJsonPath);
+    const data = JSON.parse(fs.readFileSync(reviewJsonPath, 'utf8'));
+    return {
+      storyCount: Array.isArray(data.stories) ? data.stories.length : 0,
+      mtimeMs: stat.mtimeMs,
+      iso: formatIST(stat.mtime)
+    };
+  } catch {
+    return { storyCount: 0, mtimeMs: 0, iso: null };
+  }
+}
+
+async function sendPushNotification(message) {
+  console.log(`[NOTIFY] ${message.replace(/\n/g, ' | ')}`);
+  if (NTFY_TOPIC) {
+    try {
+      await fetch(`https://ntfy.sh/${encodeURIComponent(NTFY_TOPIC)}`, {
+        method: 'POST',
+        headers: { 'Title': 'News Yatra Alert' },
+        body: message
+      });
+    } catch (err) {
+      console.error('[ntfy.sh error]', err.message);
+    }
+  }
+  if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
+    try {
+      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: message })
+      });
+    } catch (err) {
+      console.error('[Telegram error]', err.message);
+    }
+  }
+}
+
+function startReminderLoop() {
+  if (reminderTimer) return;
+  reminderTimer = setInterval(() => {
+    if (!reviewPending) {
+      stopReminderLoop();
+      return;
+    }
+    sendPushNotification(
+      `⏰ News Yatra अलर्ट: फ़ोटो रिव्यू अभी पेंडिंग है! कृपया जल्दी देखकर मंज़ूरी दें ताकि अगला अपलोड समय मिस न हो।\n${REVIEW_URL}`
+    );
+  }, REMINDER_INTERVAL_MS);
+  console.log(`Started 10-minute reminder loop (${REMINDER_INTERVAL_MS} ms).`);
+}
+
+function stopReminderLoop() {
+  if (reminderTimer) {
+    clearInterval(reminderTimer);
+    reminderTimer = null;
+    console.log('Stopped 10-minute reminder loop.');
+  }
+}
+
+function syncInitialPendingState() {
+  const rev = readReviewMeta();
+  lastUpdated = rev.iso;
+  if (rev.mtimeMs > 0) {
+    const finalMtime = fs.existsSync(finalJsonPath) ? fs.statSync(finalJsonPath).mtimeMs : 0;
+    if (rev.mtimeMs > finalMtime) {
+      reviewPending = true;
+      startReminderLoop();
+    }
+  }
+}
+
+syncInitialPendingState();
+
+// Watch review_data.json for newly generated bulletins
+fs.watchFile(reviewJsonPath, { interval: 10000 }, (curr, prev) => {
+  if (curr.mtimeMs && curr.mtimeMs !== prev.mtimeMs) {
+    reviewPending = true;
+    videoReady = false;
+    lastUpdated = curr.mtime.toISOString();
+    console.log('Detected new review_data.json -> reviewPending = true');
+    startReminderLoop();
+  }
+});
+
+const MIME = {
+  '.html': 'text/html; charset=utf-8',
+  '.json': 'application/json; charset=utf-8',
+  '.jpg': 'image/jpeg',
+  '.jpeg': 'image/jpeg',
+  '.png': 'image/png',
+  '.webp': 'image/webp',
+  '.mp3': 'audio/mpeg'
+};
+
+function handleApprove(req, res) {
+  let body = '';
+  req.on('data', (chunk) => { body += chunk; });
+  req.on('end', () => {
+    try {
+      const finalData = JSON.parse(body);
+      fs.writeFileSync(finalJsonPath, JSON.stringify(finalData, null, 2), 'utf8');
+
+      const storiesPath = path.join(WORK_DIR, 'stories.json');
+      const storiesData = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+      const byId = new Map((finalData.stories || []).map((s) => [s.id, s.images]));
+      for (const st of storiesData.stories || []) {
+        const imgs = byId.get(st.id);
+        if (Array.isArray(imgs) && imgs.length) st.images = imgs;
+      }
+      fs.writeFileSync(storiesPath, JSON.stringify(storiesData, null, 2), 'utf8');
+
+      reviewPending = false;
+      videoReady = false;
+      stopReminderLoop();
+
+      fs.mkdirSync(queueDir, { recursive: true });
+      const stamp = getISTStamp();
+      const liveFile = path.join(queueDir, `bulletin_${stamp}_live.mp4`);
+      const uploadFile = path.join(queueDir, `bulletin_${stamp}_upload.mp4`);
+      const schedTime = finalData.scheduledTime || 'now';
+      let schedMs = Number(finalData.scheduledTimestampMs || Date.now());
+      if (typeof schedTime === 'string' && schedTime.startsWith('manual:')) {
+        const hhmm = schedTime.split(':')[1] + ':' + schedTime.split(':')[2];
+        const p = new Intl.DateTimeFormat('en-CA', {
+          timeZone: 'Asia/Kolkata',
+          year: 'numeric', month: '2-digit', day: '2-digit'
+        }).formatToParts(new Date()).reduce((acc, x) => { acc[x.type] = x.value; return acc; }, {});
+        let target = new Date(`${p.year}-${p.month}-${p.day}T${hhmm}:00+05:30`);
+        if (target.getTime() <= Date.now()) target = new Date(target.getTime() + 86400000);
+        schedMs = target.getTime();
+      }
+      const schedIst = finalData.scheduledIst || formatIST(new Date(schedMs));
+
+      const voiceEngine = (finalData.voiceEngine || process.env.VOICE_ENGINE || 'default').toLowerCase();
+      const liveArgs = [path.join(WORK_DIR, 'build-video.js'), '--template=live', `--out=${liveFile}`, `--voice-engine=${voiceEngine}`];
+      if (voiceEngine === 'local') liveArgs.push('--regen-audio');
+      const liveChild = spawn(NODE_EXE, liveArgs, {
+        cwd: WORK_DIR,
+        stdio: 'inherit'
+      });
+      liveChild.on('close', (liveCode) => {
+        console.log(`[${formatIST()}] build-video.js (live) exited with code ${liveCode}`);
+        if (liveCode !== 0 || !fs.existsSync(liveFile)) {
+          sendPushNotification(`⚠️ News Yatra: Live build-video.js exited with code ${liveCode}`);
+          return;
+        }
+        fs.copyFileSync(liveFile, outputVideoPath);
+
+        const uploadChild = spawn(NODE_EXE, [path.join(WORK_DIR, 'build-video.js'), '--template=upload', `--out=${uploadFile}`], {
+          cwd: WORK_DIR,
+          stdio: 'inherit'
+        });
+        uploadChild.on('close', (upCode) => {
+          console.log(`[${formatIST()}] build-video.js (upload) exited with code ${upCode}`);
+          fs.writeFileSync(
+            pendingSwitchPath,
+            JSON.stringify(
+              {
+                liveFile,
+                uploadFile: upCode === 0 && fs.existsSync(uploadFile) ? uploadFile : '',
+                scheduledTime: schedTime,
+                scheduledIst: schedIst,
+                scheduledTimestampMs: schedMs,
+                createdAtIst: formatIST(),
+                status: 'ready'
+              },
+              null,
+              2
+            ),
+            'utf8'
+          );
+          videoReady = true;
+          sendPushNotification(`✅ News Yatra (${schedIst}): Live + Upload दोनों वीडियो तैयार हैं!`);
+        });
+      });
+
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: true, pending: reviewPending, message: 'selected_final.json saved! build-video.js is rendering news-yatra-live-test.mp4...' }));
+    } catch (err) {
+      res.writeHead(400, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
+  });
+}
+
+function parseCookies(cookieHeader = '') {
+  const out = {};
+  for (const part of cookieHeader.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx > 0) out[part.slice(0, idx).trim()] = decodeURIComponent(part.slice(idx + 1).trim());
+  }
+  return out;
+}
+
+function isAuthorized(req, urlObj) {
+  if (!REVIEW_PIN) return true;
+  const qPin = urlObj.searchParams.get('pin');
+  const hPin = req.headers['x-review-pin'];
+  const cPin = parseCookies(req.headers.cookie || '').ny_pin;
+  return qPin === REVIEW_PIN || hPin === REVIEW_PIN || cPin === REVIEW_PIN;
+}
+
+const server = http.createServer((req, res) => {
+  const urlObj = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+  const reqPath = decodeURIComponent(urlObj.pathname);
+
+  const qPin = urlObj.searchParams.get('pin');
+  if (qPin && qPin === REVIEW_PIN) {
+    res.setHeader('Set-Cookie', `ny_pin=${encodeURIComponent(REVIEW_PIN)}; Path=/; HttpOnly; SameSite=Lax`);
+  }
+
+  if (!isAuthorized(req, urlObj)) {
+    if (reqPath.startsWith('/api/')) {
+      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: 'Unauthorized: valid PIN required' }));
+      return;
+    }
+    res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
+    res.end(`<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>News Yatra Login</title><style>body{font-family:sans-serif;background:#061838;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}form{background:#0b224d;padding:28px;border-radius:12px;border:2px solid #facc15;text-align:center;width:300px}input{width:100%;padding:10px;margin:12px 0;border-radius:8px;border:none;font-size:18px;text-align:center}button{width:100%;padding:10px;background:#dc2626;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer}</style></head><body><form method="GET" action="/review.html"><h2 style="color:#facc15;margin:0 0 8px">NEWS YATRA</h2><p style="font-size:13px;color:#cbd5e1">रिव्यू पैनल खोलने के लिए PIN डालें</p><input type="password" name="pin" placeholder="PIN" required autofocus /><button type="submit">खोलें</button></form></body></html>`);
+    return;
+  }
+
+  if (req.method === 'GET' && reqPath === '/api/status') {
+    const meta = readReviewMeta();
+    const lock = readLiveLock();
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({
+      pending: reviewPending,
+      storyCount: meta.storyCount,
+      lastUpdated: lastUpdated || meta.iso,
+      videoReady,
+      liveLock: lock
+    }));
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/live-lock') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      try {
+        const { deviceId, deviceName, force } = JSON.parse(body || '{}');
+        if (!deviceId) throw new Error('deviceId required');
+        const cur = readLiveLock();
+        if (cur && cur.activeDeviceId !== deviceId && !force) {
+          res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, mode: 'monitor', lock: cur, message: `Device ${cur.deviceName || cur.activeDeviceId} is currently live` }));
+          return;
+        }
+        const now = Date.now();
+        const nextLock = {
+          activeDeviceId: deviceId,
+          deviceName: deviceName || deviceId,
+          acquiredAtIst: cur && cur.activeDeviceId === deviceId ? cur.acquiredAtIst : formatIST(),
+          lastHeartbeatMs: now,
+          lastHeartbeatIst: formatIST()
+        };
+        writeLiveLock(nextLock);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, mode: 'broadcaster', lock: nextLock }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/live-heartbeat') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      try {
+        const { deviceId } = JSON.parse(body || '{}');
+        const cur = readLiveLock();
+        if (!cur || cur.activeDeviceId !== deviceId) {
+          res.writeHead(409, { 'Content-Type': 'application/json; charset=utf-8' });
+          res.end(JSON.stringify({ ok: false, mode: 'monitor', lock: cur }));
+          return;
+        }
+        cur.lastHeartbeatMs = Date.now();
+        cur.lastHeartbeatIst = formatIST();
+        writeLiveLock(cur);
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, mode: 'broadcaster', lock: cur }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/live-release') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      try {
+        const { deviceId, force } = JSON.parse(body || '{}');
+        const cur = readLiveLock();
+        if (cur && (cur.activeDeviceId === deviceId || force)) {
+          if (fs.existsSync(liveLockPath)) fs.unlinkSync(liveLockPath);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, mode: 'monitor' }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'GET' && reqPath === '/api/uploads') {
+    const items = [];
+    if (fs.existsSync(queueDir)) {
+      for (const name of fs.readdirSync(queueDir)) {
+        if (!name.endsWith('_upload.mp4')) continue;
+        const full = path.join(queueDir, name);
+        const st = fs.statSync(full);
+        items.push({
+          name,
+          sizeBytes: st.size,
+          sizeMB: Number((st.size / (1024 * 1024)).toFixed(2)),
+          modifiedIst: formatIST(st.mtime),
+          downloadUrl: `/api/uploads/${encodeURIComponent(name)}`
+        });
+      }
+      items.sort((a, b) => b.name.localeCompare(a.name));
+    }
+    res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+    res.end(JSON.stringify({ ok: true, uploads: items }));
+    return;
+  }
+
+  if (req.method === 'GET' && reqPath.startsWith('/api/uploads/')) {
+    const fileName = path.basename(reqPath.slice('/api/uploads/'.length));
+    const full = path.join(queueDir, fileName);
+    if (!fileName.endsWith('_upload.mp4') || !fs.existsSync(full)) {
+      res.writeHead(404, { 'Content-Type': 'application/json' });
+      res.end(JSON.stringify({ ok: false, error: 'Upload file not found' }));
+      return;
+    }
+    const stat = fs.statSync(full);
+    const range = req.headers.range;
+    if (range) {
+      const parts = range.replace(/bytes=/, '').split('-');
+      const start = parseInt(parts[0], 10);
+      const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
+      res.writeHead(206, {
+        'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+        'Accept-Ranges': 'bytes',
+        'Content-Length': end - start + 1,
+        'Content-Type': 'video/mp4',
+        'Content-Disposition': `attachment; filename="${fileName}"`
+      });
+      fs.createReadStream(full, { start, end }).pipe(res);
+      return;
+    }
+    res.writeHead(200, {
+      'Content-Type': 'video/mp4',
+      'Content-Length': stat.size,
+      'Accept-Ranges': 'bytes',
+      'Content-Disposition': `attachment; filename="${fileName}"`
+    });
+    fs.createReadStream(full).pipe(res);
+    return;
+  }
+
+  if (req.method === 'POST' && (reqPath === '/api/approve' || reqPath === '/approve-and-build')) {
+    handleApprove(req, res);
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/mark-uploaded') {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const parsed = body ? JSON.parse(body) : {};
+        let target = parsed.uploadFile
+          ? (path.isAbsolute(parsed.uploadFile) ? parsed.uploadFile : path.join(queueDir, path.basename(parsed.uploadFile)))
+          : '';
+        if (!target && fs.existsSync(queueDir)) {
+          const uploads = fs.readdirSync(queueDir)
+            .filter((f) => f.endsWith('_upload.mp4'))
+            .map((f) => path.join(queueDir, f))
+            .sort((a, b) => fs.statSync(b).mtimeMs - fs.statSync(a).mtimeMs);
+          if (uploads.length) target = uploads[0];
+        }
+        let deleted = '';
+        if (target && target.startsWith(path.resolve(queueDir)) && fs.existsSync(target)) {
+          fs.unlinkSync(target);
+          deleted = path.basename(target);
+          console.log(`[${formatIST()}] Auto-deleted uploaded file: ${deleted}`);
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, deleted }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/upload-image') {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', () => {
+      try {
+        const { storyIndex, sceneIndex, dataUrl, base64 } = JSON.parse(body);
+        const sNum = Number(storyIndex);
+        const scNum = Number(sceneIndex);
+        const b64 = base64 || (dataUrl && dataUrl.includes(',') ? dataUrl.split(',')[1] : '');
+        if (!b64) throw new Error('No base64 image data provided');
+        const buf = Buffer.from(b64, 'base64');
+        if (buf.length <= 1024) throw new Error('Uploaded image is empty/corrupt');
+
+        const outName = `manual_${sNum}_${scNum}.jpg`;
+        const outPath = path.join(WORK_DIR, 'images', outName);
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fs.writeFileSync(outPath, buf);
+        const localPath = `images/${outName}`;
+
+        if (fs.existsSync(reviewJsonPath)) {
+          const rev = JSON.parse(fs.readFileSync(reviewJsonPath, 'utf8'));
+          const st = (rev.stories || [])[sNum];
+          const sc = st && (st.scenes || [])[scNum];
+          if (sc) {
+            sc.options = sc.options || [];
+            sc.options.push({ file: localPath, source: 'manual_upload', query: 'manual', score: 10, india_context: true });
+            sc.selected_index = sc.options.length - 1;
+            fs.writeFileSync(reviewJsonPath, JSON.stringify(rev, null, 2), 'utf8');
+          }
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, localPath }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/fetch-url') {
+    let body = '';
+    req.on('data', (chunk) => { body += chunk; });
+    req.on('end', async () => {
+      try {
+        const { url, storyIndex, sceneIndex } = JSON.parse(body);
+        const sNum = Number(storyIndex);
+        const scNum = Number(sceneIndex);
+        if (!url || !url.startsWith('http')) throw new Error('Invalid image URL');
+
+        const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(10000) });
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        const buf = Buffer.from(await r.arrayBuffer());
+        if (buf.length <= 15 * 1024) throw new Error(`Image too small (${buf.length} bytes <= 15 KB)`);
+
+        const outName = `manual_${sNum}_${scNum}.jpg`;
+        const outPath = path.join(WORK_DIR, 'images', outName);
+        fs.mkdirSync(path.dirname(outPath), { recursive: true });
+        fs.writeFileSync(outPath, buf);
+        const localPath = `images/${outName}`;
+
+        if (fs.existsSync(reviewJsonPath)) {
+          const rev = JSON.parse(fs.readFileSync(reviewJsonPath, 'utf8'));
+          const st = (rev.stories || [])[sNum];
+          const sc = st && (st.scenes || [])[scNum];
+          if (sc) {
+            sc.options = sc.options || [];
+            sc.options.push({ file: localPath, source: 'manual_url', query: url, score: 10, india_context: true });
+            sc.selected_index = sc.options.length - 1;
+            fs.writeFileSync(reviewJsonPath, JSON.stringify(rev, null, 2), 'utf8');
+          }
+        }
+
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, localPath }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  const relPath = reqPath === '/' ? 'review.html' : reqPath.replace(/^\/+/, '');
+  const fullPath = path.resolve(WORK_DIR, relPath);
+  if (!fullPath.startsWith(WORK_DIR) || !fs.existsSync(fullPath) || fs.statSync(fullPath).isDirectory()) {
+    res.writeHead(404);
+    res.end('Not found');
+    return;
+  }
+  const ext = path.extname(fullPath).toLowerCase();
+  const contentType = MIME[ext] || 'application/octet-stream';
+  const stat = fs.statSync(fullPath);
+  const range = req.headers.range;
+
+  if (range) {
+    const parts = range.replace(/bytes=/, '').split('-');
+    const start = parseInt(parts[0], 10);
+    const end = parts[1] ? parseInt(parts[1], 10) : stat.size - 1;
+    const chunkSize = end - start + 1;
+    res.writeHead(206, {
+      'Content-Range': `bytes ${start}-${end}/${stat.size}`,
+      'Accept-Ranges': 'bytes',
+      'Content-Length': chunkSize,
+      'Content-Type': contentType
+    });
+    fs.createReadStream(fullPath, { start, end }).pipe(res);
+    return;
+  }
+
+  res.writeHead(200, {
+    'Content-Type': contentType,
+    'Content-Length': stat.size,
+    'Accept-Ranges': 'bytes'
+  });
+  fs.createReadStream(fullPath).pipe(res);
+});
+
+server.listen(PORT, '0.0.0.0', () => {
+  console.log(`News Yatra Approval UI running at ${REVIEW_URL} (pending=${reviewPending}, videoReady=${videoReady})`);
+});

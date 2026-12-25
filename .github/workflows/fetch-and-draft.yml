@@ -1,0 +1,52 @@
+name: Fetch and Draft News Yatra
+
+on:
+  schedule:
+    - cron: "30 0 * * *"   # 06:00 AM IST
+    - cron: "30 12 * * *"  # 06:00 PM IST
+  workflow_dispatch:
+
+jobs:
+  fetch-and-draft:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Node dependencies
+        run: npm install
+
+      - name: Install Python dependencies
+        run: pip install -r requirements.txt
+
+      - name: Fetch news & run AI script/image selection
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
+          GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
+          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
+          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          node fetch-news.js
+          python3 image_selector.py --review-all
+
+      - name: Upload draft bulletin & candidate images
+        uses: actions/upload-artifact@v4
+        with:
+          name: news-yatra-drafts
+          path: |
+            stories.json
+            review_data.json
+            images/review_candidates/
+          retention-days: 7

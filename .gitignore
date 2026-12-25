@@ -1,0 +1,38 @@
+# Secrets & Credentials
+.env
+.env.*
+!.env.example
+*firebase*.json
+*service-account*.json
+*serviceAccount*.json
+client_secret*.json
+youtube_token.json
+
+# Dependencies & Caches
+node_modules/
+__pycache__/
+*.pyc
+.tmp-clips/
+
+# Generated Media, Drafts & Logs
+images/_tmp_candidates/
+images/review_candidates/
+images/_bulletin_hashes.json
+images/selected_*
+images/manual_*
+test_selected_images/
+stories.json
+review_data.json
+selected_final.json
+ticker.txt
+*.log
+*.mp4
+audio/story-*.mp3
+audio/_*
+queue/
+bin/
+
+# Android build outputs
+android-admin/.gradle/
+android-admin/app/build/
+android-admin/local.properties

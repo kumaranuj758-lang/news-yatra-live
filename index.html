@@ -1,0 +1,994 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>News Yatra — झारखंड फटाफट 50 (Broadcast Pro)</title>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800;900&display=swap" rel="stylesheet">
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Noto Sans Devanagari', sans-serif;
+    }
+
+    body {
+      background: #000;
+      display: flex;
+      justify-content: center;
+      align-items: center;
+      min-height: 100vh;
+      overflow: hidden;
+    }
+
+    .canvas {
+      position: relative;
+      width: 1920px;
+      height: 1080px;
+      background: linear-gradient(135deg, #061838 0%, #0b2e6e 48%, #5e0814 100%);
+      overflow: hidden;
+      transform-origin: center center;
+    }
+
+    .bg-glow {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 20% 25%, rgba(255, 193, 7, 0.16), transparent 40%),
+        radial-gradient(circle at 82% 20%, rgba(220, 38, 38, 0.28), transparent 45%);
+      animation: bgPulse 8s ease-in-out infinite alternate;
+      pointer-events: none;
+    }
+
+    @keyframes bgPulse {
+      0% { opacity: 0.72; }
+      100% { opacity: 1; }
+    }
+
+    /* Opening Intro Screen (Default hidden in HTML so story clips never flash it) */
+    .intro-screen {
+      position: absolute;
+      inset: 0;
+      z-index: 200;
+      background: radial-gradient(circle at center, #0b2e6e 0%, #061838 55%, #020617 100%);
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      gap: 24px;
+      transition: opacity 0.45s ease, visibility 0.45s ease;
+    }
+
+    .intro-screen.hidden {
+      opacity: 0;
+      visibility: hidden;
+      pointer-events: none;
+    }
+
+    .intro-logo {
+      background: linear-gradient(135deg, #b91c1c, #7f1d1d);
+      border: 5px solid #facc15;
+      border-radius: 26px;
+      padding: 22px 64px;
+      box-shadow: 0 20px 60px rgba(0,0,0,0.75);
+    }
+
+    .intro-logo-text {
+      font-size: 98px;
+      font-weight: 900;
+      color: #fde047;
+      letter-spacing: 3px;
+      text-shadow: 0 6px 20px rgba(0,0,0,0.65);
+    }
+
+    .intro-logo-text span {
+      color: #ffffff;
+    }
+
+    .intro-sub {
+      font-size: 46px;
+      font-weight: 900;
+      color: #ffffff;
+      background: rgba(220, 38, 38, 0.92);
+      border: 3px solid #facc15;
+      padding: 12px 48px;
+      border-radius: 999px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.5);
+    }
+
+    .intro-tag {
+      font-size: 28px;
+      font-weight: 800;
+      color: #fde047;
+      letter-spacing: 2px;
+    }
+
+    /* Double-Shutter Stinger Canvas (900ms) */
+    #stinger-canvas {
+      position: absolute;
+      inset: 0;
+      width: 1920px;
+      height: 1080px;
+      z-index: 150;
+      pointer-events: none;
+    }
+
+    /* Top Left: News Yatra Animated Brand Badge */
+    .brand-box {
+      position: absolute;
+      top: 34px;
+      left: 48px;
+      z-index: 20;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      animation: floatLogo 4s ease-in-out infinite;
+    }
+
+    @keyframes floatLogo {
+      0%, 100% { transform: translateY(0px); }
+      50% { transform: translateY(-4px); }
+    }
+
+    .logo-card {
+      position: relative;
+      background: linear-gradient(135deg, #b91c1c, #7f1d1d);
+      border: 3px solid #facc15;
+      border-radius: 16px;
+      padding: 12px 30px;
+      box-shadow: 0 10px 30px rgba(0,0,0,0.55);
+      overflow: hidden;
+    }
+
+    .logo-card::after {
+      content: '';
+      position: absolute;
+      top: 0;
+      left: -120%;
+      width: 60%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,0.35), transparent);
+      transform: skewX(-20deg);
+      animation: shineSweep 4.5s infinite;
+    }
+
+    @keyframes shineSweep {
+      0% { left: -120%; }
+      45%, 100% { left: 160%; }
+    }
+
+    .logo-title {
+      font-size: 46px;
+      font-weight: 900;
+      color: #fde047;
+      letter-spacing: 1px;
+      line-height: 1.05;
+      text-shadow: 0 3px 10px rgba(0,0,0,0.6);
+    }
+
+    .logo-title span {
+      color: #ffffff;
+    }
+
+    .live-row {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      margin-top: 10px;
+      background: #ffffff;
+      color: #111827;
+      padding: 6px 20px;
+      border-radius: 10px;
+      font-weight: 800;
+      font-size: 24px;
+      box-shadow: 0 6px 18px rgba(0,0,0,0.35);
+    }
+
+    .live-dot {
+      width: 14px;
+      height: 14px;
+      background: #dc2626;
+      border-radius: 50%;
+      animation: liveBlink 1s infinite;
+    }
+
+    @keyframes liveBlink {
+      0%, 100% { opacity: 1; transform: scale(1); }
+      50% { opacity: 0.35; transform: scale(0.85); }
+    }
+
+    /* Top Right: Dynamic 4-Session Fatafat Tag */
+    .fatafat-box {
+      position: absolute;
+      top: 40px;
+      right: 48px;
+      z-index: 20;
+      display: flex;
+      align-items: stretch;
+      border-radius: 12px;
+      overflow: hidden;
+      border: 2px solid #facc15;
+      box-shadow: 0 8px 25px rgba(0,0,0,0.45);
+    }
+
+    .fatafat-text {
+      background: linear-gradient(90deg, #0f172a, #1e3a8a);
+      color: #fff;
+      font-size: 32px;
+      font-weight: 800;
+      padding: 10px 26px;
+      display: flex;
+      align-items: center;
+    }
+
+    .fatafat-num {
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      color: #fde047;
+      font-size: 38px;
+      font-weight: 900;
+      padding: 8px 22px;
+      display: flex;
+      align-items: center;
+    }
+
+    /* Main Left Column: Key Highlights + Impact Card */
+    .highlights-panel {
+      position: absolute;
+      top: 222px;
+      left: 48px;
+      width: 560px;
+      height: 625px;
+      background: rgba(9, 28, 66, 0.88);
+      backdrop-filter: blur(12px);
+      border: 3px solid #facc15;
+      border-radius: 20px;
+      box-shadow: 0 18px 40px rgba(0,0,0,0.5);
+      overflow: hidden;
+      z-index: 15;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+    }
+
+    .highlights-header {
+      background: linear-gradient(90deg, #facc15, #f59e0b);
+      color: #111827;
+      font-size: 33px;
+      font-weight: 900;
+      text-align: center;
+      padding: 14px;
+      letter-spacing: 0.5px;
+    }
+
+    .highlights-list {
+      padding: 24px 28px;
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+      list-style: none;
+      flex: 1;
+    }
+
+    .highlights-list li {
+      position: relative;
+      padding-left: 34px;
+      color: #f8fafc;
+      font-size: 27px;
+      font-weight: 700;
+      line-height: 1.38;
+      opacity: 0;
+      transform: translateX(-18px);
+      animation: slideInBullet 0.4s ease forwards;
+    }
+
+    .highlights-list li::before {
+      content: '▸';
+      position: absolute;
+      left: 0;
+      top: 0;
+      color: #facc15;
+      font-size: 32px;
+    }
+
+    @keyframes slideInBullet {
+      to {
+        opacity: 1;
+        transform: translateX(0);
+      }
+    }
+
+    .impact-card {
+      margin: 0 22px 22px 22px;
+      background: linear-gradient(135deg, #dc2626, #7f1d1d);
+      border: 2px solid #fde047;
+      border-radius: 14px;
+      padding: 14px 18px;
+      box-shadow: 0 8px 20px rgba(0,0,0,0.4);
+    }
+
+    .impact-label {
+      color: #fde047;
+      font-size: 20px;
+      font-weight: 900;
+      text-transform: uppercase;
+      margin-bottom: 4px;
+    }
+
+    .impact-value {
+      color: #ffffff;
+      font-size: 26px;
+      font-weight: 800;
+      line-height: 1.3;
+    }
+
+    /* Main Right Column: Multi-Image Crossfade Frame (Faster & Crisp) */
+    .visual-frame {
+      position: absolute;
+      top: 170px;
+      right: 48px;
+      width: 1230px;
+      height: 677px;
+      border-radius: 22px;
+      border: 4px solid rgba(255,255,255,0.88);
+      overflow: hidden;
+      box-shadow: 0 20px 50px rgba(0,0,0,0.65);
+      background: #0f172a;
+      z-index: 15;
+    }
+
+    .visual-img {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      opacity: 0;
+      transition: opacity 0.35s ease-in-out;
+      transform-origin: center center;
+    }
+
+    .visual-img.active {
+      opacity: 1;
+      animation: kenBurns 7s ease-in-out infinite alternate;
+    }
+
+    @keyframes kenBurns {
+      0% { transform: scale(1) translate(0, 0); }
+      100% { transform: scale(1.08) translate(-1%, -1%); }
+    }
+
+    .safe-card {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 80% 25%, rgba(220, 38, 38, 0.35), transparent 50%),
+        linear-gradient(135deg, #061838 0%, #0b2e6e 58%, #450a0a 100%);
+      display: none;
+      flex-direction: column;
+      justify-content: center;
+      align-items: center;
+      text-align: center;
+      padding: 60px;
+      gap: 20px;
+      z-index: 5;
+    }
+
+    .safe-card.visible {
+      display: flex;
+    }
+
+    .safe-card-tag {
+      background: #facc15;
+      color: #0f172a;
+      font-size: 24px;
+      font-weight: 900;
+      padding: 8px 28px;
+      border-radius: 999px;
+      letter-spacing: 1px;
+    }
+
+    .safe-card-loc {
+      font-size: 56px;
+      font-weight: 900;
+      color: #fde047;
+      text-shadow: 0 4px 18px rgba(0,0,0,0.65);
+    }
+
+    .safe-card-title {
+      font-size: 38px;
+      font-weight: 800;
+      color: #ffffff;
+      line-height: 1.38;
+      max-width: 960px;
+    }
+
+    .safe-card-note {
+      font-size: 22px;
+      font-weight: 700;
+      color: #e2e8f0;
+      background: rgba(0,0,0,0.45);
+      border: 2px solid rgba(250, 204, 21, 0.65);
+      padding: 8px 26px;
+      border-radius: 10px;
+    }
+
+    .top-badges {
+      position: absolute;
+      top: 22px;
+      left: 22px;
+      display: flex;
+      gap: 12px;
+      z-index: 10;
+    }
+
+    .category-badge {
+      background: #dc2626;
+      color: #fde047;
+      border: 2px solid #facc15;
+      border-radius: 10px;
+      padding: 8px 20px;
+      font-size: 25px;
+      font-weight: 900;
+    }
+
+    .location-badge {
+      background: rgba(15, 23, 42, 0.88);
+      color: #fff;
+      border: 2px solid #facc15;
+      border-radius: 10px;
+      padding: 8px 20px;
+      font-size: 25px;
+      font-weight: 800;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .source-credit {
+      position: absolute;
+      bottom: 18px;
+      right: 20px;
+      background: rgba(0, 0, 0, 0.68);
+      color: #e2e8f0;
+      padding: 5px 14px;
+      border-radius: 6px;
+      font-size: 18px;
+      font-weight: 600;
+      z-index: 10;
+    }
+
+    /* Bottom Breaking News Strip + Progress Bar */
+    .bottom-bar {
+      position: absolute;
+      bottom: 0;
+      left: 0;
+      width: 100%;
+      z-index: 30;
+    }
+
+    .breaking-label-row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 48px;
+    }
+
+    .breaking-tag {
+      background: linear-gradient(90deg, #dc2626, #991b1b);
+      color: #fde047;
+      font-size: 32px;
+      font-weight: 900;
+      padding: 8px 36px;
+      border-radius: 12px 12px 0 0;
+      border: 2px solid #facc15;
+      border-bottom: none;
+      letter-spacing: 0.5px;
+    }
+
+    .progress-track {
+      width: 100%;
+      height: 7px;
+      background: rgba(255, 255, 255, 0.18);
+    }
+
+    .progress-fill {
+      width: 0%;
+      height: 100%;
+      background: linear-gradient(90deg, #facc15, #ef4444);
+    }
+
+    .headline-bar {
+      height: 82px;
+      background: linear-gradient(90deg, #071b40, #0d3270 70%, #071b40);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 36px 0 48px;
+    }
+
+    .headline-text {
+      color: #ffffff;
+      font-size: 37px;
+      font-weight: 800;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 1580px;
+      animation: fadeUp 0.35s ease;
+    }
+
+    @keyframes fadeUp {
+      from { opacity: 0; transform: translateY(8px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    .story-counter {
+      background: #dc2626;
+      color: #fff;
+      border: 2px solid #facc15;
+      border-radius: 10px;
+      padding: 6px 20px;
+      font-size: 26px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .ticker-bar {
+      height: 54px;
+      background: #facc15;
+      color: #111827;
+      display: flex;
+      align-items: center;
+      overflow: hidden;
+      border-top: 2px solid #78350f;
+    }
+
+    .ticker-badge {
+      background: #111827;
+      color: #facc15;
+      height: 100%;
+      display: flex;
+      align-items: center;
+      padding: 0 24px;
+      font-size: 24px;
+      font-weight: 900;
+      white-space: nowrap;
+      z-index: 5;
+      box-shadow: 6px 0 12px rgba(0,0,0,0.25);
+    }
+
+    .ticker-track {
+      display: flex;
+      white-space: nowrap;
+      will-change: transform;
+      animation: tickerScroll 28s linear infinite;
+      font-size: 27px;
+      font-weight: 800;
+    }
+
+    .ticker-track span {
+      padding: 0 42px;
+    }
+
+    @keyframes tickerScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-50%); }
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas" id="canvas">
+    <div class="bg-glow"></div>
+
+    <!-- Default HIDDEN in HTML so story clips NEVER show intro screen -->
+    <div class="intro-screen hidden" id="intro-screen">
+      <div class="intro-logo">
+        <div class="intro-logo-text">NEWS <span>YATRA</span></div>
+      </div>
+      <div class="intro-sub" id="intro-sub">सुबह की फटाफट न्यूज़</div>
+      <div class="intro-tag">LIVE बुलेटिन • झारखंड</div>
+    </div>
+
+    <!-- 900ms Double-Shutter Canvas Stinger -->
+    <canvas id="stinger-canvas" width="1920" height="1080"></canvas>
+
+    <!-- Top Left: News Yatra Brand -->
+    <div class="brand-box">
+      <div class="logo-card">
+        <div class="logo-title">NEWS <span>YATRA</span></div>
+      </div>
+      <div class="live-row">
+        <span class="live-dot"></span>
+        <span>LIVE</span>
+        <span id="clock">08:42:00 AM IST</span>
+      </div>
+    </div>
+
+    <!-- Top Right: Dynamic 4-Session Pill -->
+    <div class="fatafat-box">
+      <div class="fatafat-text" id="bulletin-title">सुबह की फटाफट न्यूज़</div>
+      <div class="fatafat-num" id="total-badge">50</div>
+    </div>
+
+    <!-- Left: Key Points + Highlight Card -->
+    <div class="highlights-panel">
+      <div>
+        <div class="highlights-header">मुख्य बातें</div>
+        <ul class="highlights-list" id="highlights"></ul>
+      </div>
+      <div class="impact-card">
+        <div class="impact-label" id="impact-label">⚡ खास असर</div>
+        <div class="impact-value" id="impact-value"></div>
+      </div>
+    </div>
+
+    <!-- Right: Multi-Image Visual Frame + Safe-Card Fallback -->
+    <div class="visual-frame">
+      <div class="top-badges">
+        <div class="category-badge" id="category">बड़ी खबर</div>
+        <div class="location-badge">📍 <span id="location">रांची (झारखंड)</span></div>
+      </div>
+      <img id="img-a" class="visual-img active" src="" alt="News Visual A" />
+      <img id="img-b" class="visual-img" src="" alt="News Visual B" />
+
+      <div class="safe-card" id="safe-card">
+        <div class="safe-card-tag" id="safe-card-tag">ब्रेकिंग अपडेट</div>
+        <div class="safe-card-loc" id="safe-card-loc">धनबाद (झारखंड)</div>
+        <div class="safe-card-title" id="safe-card-title"></div>
+        <div class="safe-card-note">प्रतीकात्मक कार्ड • सुरक्षित विज़ुअल</div>
+      </div>
+
+      <div class="source-credit" id="source-credit">स्रोत: Wikimedia / PIB</div>
+    </div>
+
+    <!-- Bottom Double Breaking Bar -->
+    <div class="bottom-bar">
+      <div class="breaking-label-row">
+        <div class="breaking-tag">ब्रेकिंग न्यूज़</div>
+      </div>
+
+      <div class="progress-track">
+        <div class="progress-fill" id="progress-fill"></div>
+      </div>
+
+      <div class="headline-bar">
+        <div class="headline-text" id="headline"></div>
+        <div class="story-counter" id="counter">खबर 1/50</div>
+      </div>
+
+      <div class="ticker-bar">
+        <div class="ticker-badge">⚡ फटाफट अपडेट</div>
+        <div class="ticker-track" id="ticker-track"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEFAULT_STORY_DURATION = 10000;
+
+    function scaleCanvas() {
+      const canvas = document.getElementById('canvas');
+      const scale = Math.min(window.innerWidth / 1920, window.innerHeight / 1080);
+      canvas.style.transform = `scale(${scale})`;
+    }
+    window.addEventListener('resize', scaleCanvas);
+    scaleCanvas();
+
+    function getAutoSessionTitle() {
+      if (window.sessionTitle) return window.sessionTitle;
+      const istHour = Number(new Intl.DateTimeFormat('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        hour12: false
+      }).format(new Date()));
+      if (istHour >= 6 && istHour < 12) return "सुबह की फटाफट न्यूज़";
+      if (istHour >= 12 && istHour < 16) return "दोपहर की फटाफट ख़बरें";
+      if (istHour >= 16 && istHour < 20) return "शाम की फटाफट ख़बरें";
+      return "रात की फटाफट ख़बरें";
+    }
+
+    function applySessionTitle() {
+      const title = getAutoSessionTitle();
+      document.getElementById('bulletin-title').textContent = title;
+      document.getElementById('intro-sub').textContent = title;
+    }
+
+    function updateClock() {
+      const clockEl = document.getElementById('clock');
+      const liveRow = document.querySelector('.live-row');
+      if (window.__BULLETIN_DATA__ && window.__BULLETIN_DATA__.hideClock) {
+        if (liveRow) liveRow.style.display = 'none';
+        if (clockEl) clockEl.style.display = 'none';
+        return;
+      }
+      const now = new Date();
+      const timeIST = now.toLocaleTimeString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit',
+        minute: '2-digit',
+        second: '2-digit',
+        hour12: true
+      }).toUpperCase();
+      clockEl.textContent = `${timeIST} IST`;
+    }
+    setInterval(updateClock, 1000);
+    updateClock();
+
+    const defaultTickerItems = [
+      "धनबाद में जलापूर्ति योजना के काम में तेजी",
+      "रांची से नई इंटरसिटी बस सेवा शुरू करने की तैयारी",
+      "जमशेदपुर में खेल परिसर के आधुनिकीकरण पर मुहर",
+      "दुमका और देवघर के लिए नई सड़क परियोजना की घोषणा",
+      "बोकारो में ट्रैफिक व्यवस्था सुधारने को नए सिग्नल"
+    ];
+
+    const stingerCanvas = document.getElementById('stinger-canvas');
+    const sctx = stingerCanvas.getContext('2d');
+    let stingerRaf = null;
+
+    function playDoubleShutter(label = "बड़ी खबर") {
+      if (stingerRaf) cancelAnimationFrame(stingerRaf);
+      const DUR = 900;
+      const start = performance.now();
+      const W = 1920, H = 1080;
+
+      const sparks = Array.from({ length: 34 }, () => ({
+        x: W / 2,
+        y: Math.random() * H,
+        vx: (Math.random() - 0.5) * 26,
+        vy: (Math.random() - 0.5) * 14,
+        r: 2 + Math.random() * 5
+      }));
+
+      function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
+      function easeInCubic(x) { return x * x * x; }
+
+      function frame(now) {
+        const p = Math.min((now - start) / DUR, 1);
+        sctx.clearRect(0, 0, W, H);
+
+        let shutterProgress = 0;
+        if (p < 0.30) shutterProgress = easeOutCubic(p / 0.30);
+        else if (p <= 0.70) shutterProgress = 1;
+        else shutterProgress = 1 - easeInCubic((p - 0.70) / 0.30);
+
+        if (p >= 0.28 && p <= 0.72) {
+          sctx.fillStyle = '#0b1633';
+          sctx.fillRect(0, 0, W, H);
+        }
+
+        const panelW = Math.ceil(984 * shutterProgress);
+
+        const lg = sctx.createLinearGradient(0, 0, panelW, 0);
+        lg.addColorStop(0, '#061838');
+        lg.addColorStop(0.88, '#0b2e6e');
+        lg.addColorStop(1, '#dc2626');
+        sctx.fillStyle = lg;
+        sctx.fillRect(0, 0, panelW, H);
+
+        const rg = sctx.createLinearGradient(W, 0, W - panelW, 0);
+        rg.addColorStop(0, '#061838');
+        rg.addColorStop(0.88, '#0b2e6e');
+        rg.addColorStop(1, '#dc2626');
+        sctx.fillStyle = rg;
+        sctx.fillRect(W - panelW, 0, panelW, H);
+
+        if (shutterProgress > 0.85) {
+          sparks.forEach(sp => {
+            sp.x += sp.vx;
+            sp.y += sp.vy;
+            sctx.fillStyle = '#fde047';
+            sctx.beginPath();
+            sctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
+            sctx.fill();
+          });
+        }
+
+        if (p >= 0.22 && p <= 0.78) {
+          sctx.save();
+          sctx.translate(W / 2, H / 2);
+          sctx.fillStyle = '#b91c1c';
+          sctx.strokeStyle = '#facc15';
+          sctx.lineWidth = 6;
+          sctx.fillRect(-310, -88, 620, 176);
+          sctx.strokeRect(-310, -88, 620, 176);
+
+          sctx.fillStyle = '#fde047';
+          sctx.font = '900 72px "Noto Sans Devanagari", sans-serif';
+          sctx.textAlign = 'center';
+          sctx.textBaseline = 'middle';
+          sctx.fillText('NEWS YATRA', 0, -14);
+
+          sctx.fillStyle = '#ffffff';
+          sctx.font = '800 32px "Noto Sans Devanagari", sans-serif';
+          sctx.fillText(label, 0, 50);
+          sctx.restore();
+        }
+
+        if (p < 1) {
+          stingerRaf = requestAnimationFrame(frame);
+        } else {
+          sctx.clearRect(0, 0, W, H);
+        }
+      }
+      stingerRaf = requestAnimationFrame(frame);
+    }
+
+    let stories = [];
+    let scheduledTimers = [];
+    let slideTimer = null;
+    let bulletinStarted = false;
+
+    function clearAllTimers() {
+      scheduledTimers.forEach((t) => clearTimeout(t));
+      scheduledTimers = [];
+      if (slideTimer) {
+        clearInterval(slideTimer);
+        slideTimer = null;
+      }
+    }
+
+    function startProgressBar(durationMs) {
+      const fill = document.getElementById('progress-fill');
+      fill.style.transition = 'none';
+      fill.style.width = '0%';
+      void fill.offsetWidth;
+      fill.style.transition = `width ${durationMs}ms linear`;
+      fill.style.width = '100%';
+    }
+
+    function renderStoryContent(s, i, slotDurationMs) {
+      document.getElementById('counter').textContent = s.index || `खबर ${i + 1}/${stories.length}`;
+      document.getElementById('category').textContent = s.category || 'झारखंड';
+      document.getElementById('location').textContent = s.location || 'झारखंड';
+      document.getElementById('source-credit').textContent = s.credit || 'स्रोत: न्यूज़ यात्रा';
+      document.getElementById('impact-label').textContent = s.impactLabel || '⚡ खास असर';
+      document.getElementById('impact-value').textContent = s.impactValue || '';
+
+      const imgA = document.getElementById('img-a');
+      const imgB = document.getElementById('img-b');
+      const safeCard = document.getElementById('safe-card');
+
+      if (slideTimer) {
+        clearInterval(slideTimer);
+        slideTimer = null;
+      }
+
+      imgA.removeAttribute('src');
+      imgB.removeAttribute('src');
+      imgA.classList.remove('active');
+      imgB.classList.remove('active');
+
+      const validImages = (s.images || []).filter(Boolean);
+
+      if (s.imageMode === 'safe-card' || validImages.length === 0) {
+        document.getElementById('safe-card-tag').textContent = s.category || 'ब्रेकिंग अपडेट';
+        document.getElementById('safe-card-loc').textContent = s.location || 'झारखंड';
+        document.getElementById('safe-card-title').textContent = s.headline || '';
+        safeCard.classList.add('visible');
+      } else {
+        safeCard.classList.remove('visible');
+        let idx = 0;
+        let showA = true;
+
+        const showNext = (url) => {
+          const target = showA ? imgA : imgB;
+          const other = showA ? imgB : imgA;
+          target.onerror = () => {
+            target.onerror = null;
+            target.src = 'images/default-news.jpg';
+          };
+          target.src = url;
+          target.classList.add('active');
+          other.classList.remove('active');
+          showA = !showA;
+        };
+
+        showNext(validImages[0]);
+
+        if (validImages.length > 1) {
+          const perImgMs = Math.max(1800, Math.floor(slotDurationMs / validImages.length));
+          slideTimer = setInterval(() => {
+            idx = (idx + 1) % validImages.length;
+            showNext(validImages[idx]);
+          }, perImgMs);
+        }
+      }
+
+      const headlineEl = document.getElementById('headline');
+      headlineEl.style.animation = 'none';
+      void headlineEl.offsetWidth;
+      headlineEl.style.animation = 'fadeUp 0.35s ease';
+      headlineEl.textContent = s.headline || '';
+
+      const listEl = document.getElementById('highlights');
+      listEl.innerHTML = '';
+      (s.bullets || []).forEach((b, idx) => {
+        const li = document.createElement('li');
+        li.textContent = b;
+        li.style.animationDelay = `${idx * 0.25}s`;
+        listEl.appendChild(li);
+      });
+
+      startProgressBar(slotDurationMs);
+    }
+
+    async function loadBulletinData() {
+      if (window.__BULLETIN_DATA__) {
+        const d = window.__BULLETIN_DATA__;
+        if (d.title) window.sessionTitle = d.title;
+        if (Array.isArray(d.stories) && d.stories.length) stories = d.stories;
+      } else {
+        try {
+          const res = await fetch('stories.json');
+          if (res.ok) {
+            const d = await res.json();
+            if (d.title) window.sessionTitle = d.title;
+            if (Array.isArray(d.stories) && d.stories.length) stories = d.stories;
+          }
+        } catch (_) {}
+      }
+
+      document.getElementById('total-badge').textContent = (window.__BULLETIN_DATA__ && window.__BULLETIN_DATA__.totalStories) ? window.__BULLETIN_DATA__.totalStories : (stories.length || 0);
+      const tickerItems = stories.map(s => s.headline).filter(Boolean);
+      const finalTicker = tickerItems.length ? tickerItems : defaultTickerItems;
+      const tickerTrack = document.getElementById('ticker-track');
+      const tickerContent = finalTicker.map(item => `<span>★ ${item}</span>`).join('');
+      tickerTrack.innerHTML = tickerContent + tickerContent;
+    }
+
+    async function startBulletin() {
+      if (bulletinStarted) return;
+      bulletinStarted = true;
+      clearAllTimers();
+
+      await loadBulletinData();
+      applySessionTitle();
+
+      const rawIntro = window.__BULLETIN_DATA__?.introDuration;
+      const introMs = (rawIntro !== undefined && rawIntro !== null) ? Number(rawIntro) * 1000 : 4000;
+      const t0 = performance.now();
+
+      if (stories[0]) {
+        const firstDur = stories[0].audioMs
+          ? Number(stories[0].audioMs) + 350
+          : DEFAULT_STORY_DURATION;
+        renderStoryContent(stories[0], 0, firstDur);
+      }
+
+      const introEl = document.getElementById('intro-screen');
+      if (introMs > 0) {
+        introEl.classList.remove('hidden');
+        scheduledTimers.push(setTimeout(() => {
+          introEl.classList.add('hidden');
+        }, Math.max(0, introMs - (performance.now() - t0))));
+      } else if (stories[0]) {
+        requestAnimationFrame(() => playDoubleShutter(stories[0].category || 'बड़ी खबर'));
+      }
+
+      stories.forEach((s, i) => {
+        if (i === 0) return;
+
+        const prev = stories[i - 1];
+        const stingerAt = Number(prev.stingerAtMs || (prev.startMs + (prev.audioMs || DEFAULT_STORY_DURATION) + 350));
+        const swapAt = stingerAt + 420;
+        const slotDur = s.audioMs ? Number(s.audioMs) + 350 : DEFAULT_STORY_DURATION;
+
+        scheduledTimers.push(setTimeout(() => {
+          playDoubleShutter(s.category || 'बड़ी खबर');
+        }, Math.max(0, stingerAt - (performance.now() - t0))));
+
+        scheduledTimers.push(setTimeout(() => {
+          renderStoryContent(s, i, slotDur);
+        }, Math.max(0, swapAt - (performance.now() - t0))));
+      });
+    }
+
+    window.startBulletin = startBulletin;
+    if (!window.__BULLETIN_DATA__) {
+      startBulletin();
+    }
+  </script>
+</body>
+</html>

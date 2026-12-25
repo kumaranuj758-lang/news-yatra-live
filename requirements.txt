@@ -1,0 +1,6 @@
+opencv-python-headless
+numpy
+pillow
+requests
+imagehash
+python-dotenv

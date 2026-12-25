@@ -1,0 +1,470 @@
+const fs = require('fs');
+const path = require('path');
+const { execFileSync } = require('child_process');
+const { chromium } = require('playwright');
+
+const envPath = path.join(__dirname, '.env');
+if (fs.existsSync(envPath)) {
+  for (const line of fs.readFileSync(envPath, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)\s*$/);
+    if (m && !process.env[m[1]]) {
+      process.env[m[1]] = m[2].replace(/^["']|["']$/g, '').trim();
+    }
+  }
+}
+
+const SESSIONS = {
+  morning: 'सुबह की फटाफट न्यूज़',
+  afternoon: 'दोपहर की फटाफट ख़बरें',
+  evening: 'शाम की फटाफट ख़बरें',
+  night: 'रात की फटाफट ख़बरें'
+};
+
+function formatIST(date = new Date()) {
+  return date.toLocaleString('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: true
+  }) + ' IST';
+}
+
+function getSessionFromIST() {
+  const istHour = Number(
+    new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })
+  );
+  if (istHour >= 6 && istHour < 12) return 'morning';
+  if (istHour >= 12 && istHour < 16) return 'afternoon';
+  if (istHour >= 16 && istHour < 20) return 'evening';
+  return 'night';
+}
+
+function getAudioDurationSec(filePath) {
+  try {
+    const out = execFileSync(
+      'ffprobe',
+      ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', filePath],
+      { encoding: 'utf8' }
+    ).trim();
+    const sec = parseFloat(out);
+    return Number.isFinite(sec) && sec > 0 ? sec : 0;
+  } catch {
+    return 0;
+  }
+}
+
+async function downloadStoryImages(images, imgsDir, prefix, workDir) {
+  fs.mkdirSync(imgsDir, { recursive: true });
+  const MIN_BYTES = 15 * 1024; // > 15 KB strict requirement
+  const localUrls = [];
+  for (let idx = 0; idx < (images || []).length; idx++) {
+    const url = images[idx];
+    if (!url) continue;
+    if (url.startsWith('file:///')) {
+      const localPath = decodeURIComponent(url.replace('file:///', ''));
+      if (fs.existsSync(localPath) && fs.statSync(localPath).size > MIN_BYTES) {
+        localUrls.push(url);
+      }
+      continue;
+    }
+    if (!url.startsWith('http')) {
+      const absLocal = path.resolve(workDir, url);
+      if (fs.existsSync(absLocal) && fs.statSync(absLocal).size > MIN_BYTES) {
+        localUrls.push('file:///' + absLocal.replace(/\\/g, '/'));
+      } else {
+        console.warn(`[Image Check] Missing or <=15KB local image skipped: ${absLocal}`);
+      }
+      continue;
+    }
+    try {
+      const res = await fetch(url, {
+        headers: { 'User-Agent': 'Mozilla/5.0' },
+        signal: AbortSignal.timeout(7000)
+      });
+      if (!res.ok) {
+        console.warn(`[Image Check] HTTP ${res.status} downloading ${url}`);
+        continue;
+      }
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length <= MIN_BYTES) {
+        console.warn(`[Image Check] Downloaded image <=15KB (${buf.length}B) skipped: ${url}`);
+        continue;
+      }
+      const extMatch = url.match(/\.(jpe?g|png|webp)/i);
+      const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
+      const outFile = path.join(imgsDir, `${prefix}-${idx}.${ext}`);
+      fs.writeFileSync(outFile, buf);
+      localUrls.push('file:///' + outFile.replace(/\\/g, '/'));
+    } catch (err) {
+      console.warn(`[Image Check] Failed downloading ${url}: ${err.message}`);
+    }
+  }
+  if (localUrls.length === 0) {
+    const defaultNews = path.join(workDir, 'images', 'default-news.jpg');
+    if (!fs.existsSync(defaultNews) || fs.statSync(defaultNews).size <= MIN_BYTES) {
+      fs.mkdirSync(path.dirname(defaultNews), { recursive: true });
+      execFileSync(
+        'ffmpeg',
+        ['-y', '-f', 'lavfi', '-i', 'color=c=#0e2a5c:s=1920x1080:d=1', '-frames:v', '1', '-q:v', '2', defaultNews],
+        { stdio: 'ignore' }
+      );
+    }
+    console.warn(`[Image Check] Using hard local fallback for ${prefix}: ${defaultNews}`);
+    localUrls.push('file:///' + defaultNews.replace(/\\/g, '/'));
+  }
+  return localUrls;
+}
+
+async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, clipName) {
+  const context = await browser.newContext({
+    viewport: { width: 1920, height: 1080 },
+    recordVideo: {
+      dir: tempDir,
+      size: { width: 1920, height: 1080 }
+    }
+  });
+  const recStartMs = Date.now();
+
+  const page = await context.newPage();
+  if (clipConfig.templateMode !== 'upload') {
+    await page.addInitScript((data) => {
+      window.__BULLETIN_DATA__ = data;
+      window.sessionTitle = data.title;
+    }, clipConfig);
+  }
+
+  const fileUrl = 'file:///' + htmlPath.replace(/\\/g, '/');
+  await page.goto(fileUrl, { waitUntil: 'networkidle' });
+
+  // सभी इमेज पहले से कैश में लोड करें और लोड वेरिफाई करें
+  if (Array.isArray(clipConfig.stories) && clipConfig.stories.length > 0) {
+    const failedUrls = await page.evaluate(async (storyList) => {
+      const urls = [...new Set(storyList.flatMap((s) => s.images || []).filter(Boolean))];
+      const results = await Promise.all(
+        urls.map(
+          (u) =>
+            new Promise((resolve) => {
+              const img = new Image();
+              const timer = setTimeout(() => resolve({ u, ok: false }), 6000);
+              img.onload = () => {
+                clearTimeout(timer);
+                resolve({ u, ok: img.naturalWidth > 0 });
+              };
+              img.onerror = () => {
+                clearTimeout(timer);
+                resolve({ u, ok: false });
+              };
+              img.src = u;
+            })
+        )
+      );
+      return results.filter((r) => !r.ok).map((r) => r.u);
+    }, clipConfig.stories);
+    if (failedUrls.length > 0) {
+      throw new Error(`Pre-render image verification failed for ${clipName}: ${failedUrls.join(', ')}`);
+    }
+  }
+
+  const clipStartTime = Date.now();
+  if (clipConfig.templateMode === 'upload' && Array.isArray(clipConfig.scenePayloads) && clipConfig.scenePayloads.length > 0) {
+    const scenes = clipConfig.scenePayloads;
+    const perSceneMs = Math.max(1500, Math.floor((clipConfig.clipDurationSec * 1000) / scenes.length));
+    await page.evaluate((payload) => {
+      if (typeof window.setStoryData === 'function') window.setStoryData(payload);
+    }, scenes[0]);
+    for (let k = 1; k < scenes.length; k++) {
+      await page.waitForTimeout(perSceneMs);
+      await page.evaluate((payload) => {
+        if (typeof window.setStoryData === 'function') window.setStoryData(payload);
+      }, scenes[k]);
+    }
+    const elapsedMs = Date.now() - clipStartTime;
+    const remainMs = Math.max(300, Math.ceil((clipConfig.clipDurationSec + 0.5) * 1000) - elapsedMs);
+    await page.waitForTimeout(remainMs);
+  } else {
+    await page.evaluate(() => {
+      if (typeof window.startBulletin === 'function') {
+        window.startBulletin();
+      }
+    });
+    await page.waitForTimeout(Math.ceil((clipConfig.clipDurationSec + 0.5) * 1000));
+  }
+  const rawPath = await page.video().path();
+  await context.close();
+
+  const outWebm = path.join(tempDir, `${clipName}.webm`);
+  fs.renameSync(rawPath, outWebm);
+  let trimStartSec = Math.max(0, Number(((clipStartTime - recStartMs) / 1000).toFixed(3)));
+  const webmDur = getAudioDurationSec(outWebm);
+  if (webmDur > 0) {
+    trimStartSec = Math.max(0, Number(Math.min(trimStartSec, Math.max(0, webmDur - clipConfig.clipDurationSec - 0.15)).toFixed(3)));
+  } else {
+    trimStartSec = Math.min(trimStartSec, 0.5);
+  }
+  return { outWebm, trimStartSec };
+}
+
+async function main() {
+  const sessionArg = process.argv.find((a) => a.startsWith('--session='));
+  const requestedSession = sessionArg ? sessionArg.split('=')[1].toLowerCase() : getSessionFromIST();
+  const sessionKey = SESSIONS[requestedSession] ? requestedSession : getSessionFromIST();
+  const sessionTitle = SESSIONS[sessionKey];
+
+  const templateArg = process.argv.find((a) => a.startsWith('--template='));
+  const templateMode = templateArg ? templateArg.split('=')[1].toLowerCase() : 'live';
+  const engineArg = process.argv.find((a) => a.startsWith('--voice-engine='));
+  const voiceEngine = (engineArg ? engineArg.split('=')[1] : (process.env.VOICE_ENGINE || 'default')).toLowerCase();
+  const workDir = __dirname;
+  if (process.argv.includes('--regen-audio')) {
+    console.log(`[${formatIST()}] Regenerating audio with VOICE_ENGINE=${voiceEngine}...`);
+    execFileSync(process.execPath, [path.join(workDir, 'generate-audio.js'), `--voice-engine=${voiceEngine}`, '--force'], {
+      cwd: workDir,
+      stdio: 'inherit'
+    });
+  }
+  const storiesPath = path.join(workDir, 'stories.json');
+  const htmlPath = path.join(workDir, templateMode === 'upload' ? 'index-upload.html' : 'index.html');
+  const introMusicPath = path.join(workDir, 'intro-music.mp3');
+  const whooshPath = path.join(workDir, 'whoosh.mp3');
+  const bumperPath = path.join(workDir, 'bumper.mp4');
+  const hasBumper = fs.existsSync(bumperPath);
+  const outArg = process.argv.find((a) => a.startsWith('--out='));
+  const outputMp4 = outArg
+    ? path.resolve(workDir, outArg.split('=')[1])
+    : path.join(workDir, 'news-yatra-live-test.mp4');
+  fs.mkdirSync(path.dirname(outputMp4), { recursive: true });
+  const tempDir = path.join(workDir, '.tmp-clips');
+
+  fs.rmSync(tempDir, { recursive: true, force: true });
+  fs.mkdirSync(tempDir, { recursive: true });
+
+  const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+  const stories = Array.isArray(data.stories) ? data.stories : [];
+  if (!stories.length) throw new Error('No stories found in stories.json');
+
+  const finalPath = path.join(workDir, 'selected_final.json');
+  if (fs.existsSync(finalPath)) {
+    const finalData = JSON.parse(fs.readFileSync(finalPath, 'utf8'));
+    const byId = new Map((finalData.stories || []).map((s) => [s.id, s.images]));
+    for (const st of stories) {
+      const approvedImgs = byId.get(st.id);
+      if (Array.isArray(approvedImgs) && approvedImgs.length) st.images = approvedImgs;
+    }
+    console.log('Loaded approved image selections from selected_final.json');
+  }
+
+  const introDurationSec = Number(data.introDuration || 4);
+  const browser = await chromium.launch({ headless: true });
+  const clipMp4s = [];
+
+  let bumperClipMp4 = '';
+  if (hasBumper) {
+    bumperClipMp4 = path.join(tempDir, 'clip-bumper.mp4');
+    console.log('Normalizing bumper.mp4 (1920x1080, 30fps, yuv420p, 44.1kHz AAC, trimmed 2.90s)...');
+    execFileSync(
+      'ffmpeg',
+      [
+        '-y',
+        '-ss', '0.10',
+        '-i', bumperPath,
+        '-t', '2.90',
+        '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p',
+        '-af', 'aformat=sample_rates=44100:channel_layouts=stereo',
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30',
+        '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
+        bumperClipMp4
+      ],
+      { stdio: 'inherit' }
+    );
+  }
+
+  try {
+    // 1) INTRO क्लिप (0 से introDurationSec — live template में)
+    if (templateMode !== 'upload') {
+      console.log(`Rendering INTRO clip (${introDurationSec}s)...`);
+      const { outWebm: introWebm, trimStartSec: introTrim } = await renderClip(
+        browser,
+        htmlPath,
+        sessionTitle,
+        {
+          title: sessionTitle,
+          hideClock: true,
+          introDuration: introDurationSec + 1,
+          clipDurationSec: introDurationSec,
+          totalStories: stories.length,
+          stories: [stories[0]]
+        },
+        tempDir,
+        'clip-00-intro'
+      );
+      const introMp4 = path.join(tempDir, 'clip-00-intro.mp4');
+      execFileSync(
+        'ffmpeg',
+        [
+          '-y',
+          '-ss', String(introTrim),
+          '-i', introWebm,
+          '-i', introMusicPath,
+          '-t', String(introDurationSec),
+          '-filter_complex', `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${introDurationSec},afade=t=out:st=${Math.max(0, introDurationSec - 0.8)}:d=0.8[a]`,
+          '-map', '0:v:0', '-map', '[a]',
+          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30',
+          '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
+          introMp4
+        ],
+        { stdio: 'inherit' }
+      );
+      clipMp4s.push(introMp4);
+    }
+
+    // 2) हर खबर का अलग-अलग क्लिप (ठीक उसके ऑडियो की लंबाई जितना)
+    for (let i = 0; i < stories.length; i++) {
+      const s = stories[i];
+      const voPath = s.audioFile ? path.join(workDir, s.audioFile) : '';
+      const exactVoSec = voPath && fs.existsSync(voPath) ? getAudioDurationSec(voPath) : 0;
+      let voSec = exactVoSec > 0 ? exactVoSec : (Number(s.audioMs || 0) / 1000);
+      let trimmedVoPath = voPath;
+      if (voPath && fs.existsSync(voPath)) {
+        trimmedVoPath = path.join(tempDir, `vo-trim-${i + 1}.mp3`);
+        execFileSync(
+          'ffmpeg',
+          [
+            '-y', '-i', voPath,
+            '-af', 'areverse,silenceremove=start_periods=1:start_duration=0.05:start_threshold=-40dB,areverse,apad=pad_dur=0.30',
+            '-ar', '44100', '-ac', '2', '-b:a', '192k',
+            trimmedVoPath
+          ],
+          { stdio: 'ignore' }
+        );
+        const trimmedSec = getAudioDurationSec(trimmedVoPath);
+        if (trimmedSec > 0) voSec = trimmedSec;
+      }
+      const clipSec = Number((voSec > 0 ? voSec : Number(s.duration || 8)).toFixed(3));
+
+      console.log(`Rendering Story ${i + 1}/${stories.length} (${clipSec}s) -> "${s.headline.slice(0, 40)}..."`);
+
+      const imgsDir = path.join(tempDir, 'imgs');
+      const localImages = await downloadStoryImages(s.images || [], imgsDir, `s${i + 1}`, workDir);
+      const storyCopy = {
+        ...s,
+        images: localImages,
+        duration: clipSec,
+        audioMs: Math.round(clipSec * 1000),
+        startMs: 0
+      };
+      const scenePayloads = (localImages.length ? localImages : ['']).map((imgUrl, scIdx, arr) => ({
+        slotLabel: sessionTitle,
+        category: s.category || 'बड़ी खबर',
+        index: i + 1,
+        total: stories.length,
+        sceneIndex: scIdx + 1,
+        sceneTotal: arr.length,
+        headline: s.headline,
+        image: imgUrl,
+        bullets: s.bullets || [],
+        contextText: s.impactValue || s.location || 'ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण',
+        marquee: stories.map((x) => x.headline).filter(Boolean).join('   ★   ')
+      }));
+
+      const { outWebm: storyWebm, trimStartSec: storyTrim } = await renderClip(
+        browser,
+        htmlPath,
+        sessionTitle,
+        {
+          title: sessionTitle,
+          templateMode,
+          scenePayloads,
+          hideClock: true,
+          introDuration: 0,
+          clipDurationSec: clipSec,
+          totalStories: stories.length,
+          stories: [storyCopy]
+        },
+        tempDir,
+        `clip-${String(i + 1).padStart(2, '0')}`
+      );
+
+      const storyMp4 = path.join(tempDir, `clip-${String(i + 1).padStart(2, '0')}.mp4`);
+      const ffArgs = ['-y', '-ss', String(storyTrim), '-i', storyWebm];
+      const hasWhoosh = fs.existsSync(whooshPath);
+      if (trimmedVoPath && fs.existsSync(trimmedVoPath) && hasWhoosh) {
+        ffArgs.push(
+          '-i', trimmedVoPath,
+          '-i', whooshPath,
+          '-stream_loop', '-1', '-i', introMusicPath,
+          '-filter_complex',
+          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec}[vo];` +
+          `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:1.2,volume=0.55[sfx];` +
+          `[3:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=0.07[bg];` +
+          `[vo][sfx][bg]amix=inputs=3:duration=longest:dropout_transition=0:normalize=0[aout]`
+        );
+      } else if (trimmedVoPath && fs.existsSync(trimmedVoPath)) {
+        ffArgs.push(
+          '-i', trimmedVoPath,
+          '-stream_loop', '-1', '-i', introMusicPath,
+          '-filter_complex',
+          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec}[vo];` +
+          `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=0.07[bg];` +
+          `[vo][bg]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]`
+        );
+      } else {
+        ffArgs.push(
+          '-i', introMusicPath,
+          '-filter_complex',
+          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=0.10[aout]`
+        );
+      }
+      ffArgs.push(
+        '-map', '0:v:0', '-map', '[aout]',
+        '-t', String(clipSec),
+        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30',
+        '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
+        storyMp4
+      );
+
+      execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
+      clipMp4s.push(storyMp4);
+      if (hasBumper && i < stories.length - 1) {
+        clipMp4s.push(bumperClipMp4);
+      }
+    }
+  } finally {
+    await browser.close();
+  }
+
+  console.log('Final playlist order:', clipMp4s.map((p) => path.basename(p)).join(' -> '));
+
+  // 3) सभी क्लिप्स को एक साथ मर्ज करें
+  const listFile = path.join(tempDir, 'concat.txt');
+  const listContent = clipMp4s.map((p) => `file '${p.replace(/\\/g, '/').replace(/'/g, "'\\''")}'`).join('\n');
+  fs.writeFileSync(listFile, listContent + '\n', 'utf8');
+
+  console.log(`Merging ${clipMp4s.length} clips into ${outputMp4}...`);
+  execFileSync(
+    'ffmpeg',
+    [
+      '-y',
+      '-f', 'concat',
+      '-safe', '0',
+      '-i', listFile,
+      '-map', '0:v:0',
+      '-map', '0:a:0',
+      '-c', 'copy',
+      '-movflags', '+faststart',
+      outputMp4
+    ],
+    { stdio: 'inherit' }
+  );
+
+  fs.rmSync(tempDir, { recursive: true, force: true });
+  console.log(`[${formatIST()}] Successfully merged final video:`, outputMp4);
+}
+
+main().catch((err) => {
+  console.error(err);
+  process.exit(1);
+});

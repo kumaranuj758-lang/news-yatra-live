@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>News Yatra — Image Approval Screen</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "Nirmala UI", sans-serif;
+      background: #061838;
+      color: #f8fafc;
+      padding: 18px 16px 155px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 3px solid #dc2626;
+      padding-bottom: 14px;
+      margin-bottom: 24px;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { font-size: 26px; font-weight: 800; color: #facc15; }
+    .sub { font-size: 14px; color: #cbd5e1; margin-top: 4px; }
+    .story-card {
+      background: #0b224d;
+      border: 1px solid #1e3a8a;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 24px;
+    }
+    .story-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .story-title { font-size: 19px; font-weight: 700; color: #fff; line-height: 1.4; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #1e40af;
+      color: #fef08a;
+    }
+    .badge.type { background: #b91c1c; color: #fff; }
+    .meta-line { font-size: 13px; color: #94a3b8; margin-bottom: 14px; }
+    .audio-panel {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #071633;
+      border: 1px solid #1e3a8a;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .audio-panel audio { height: 34px; flex: 1; min-width: 240px; }
+    .dur-pill {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fde047;
+      background: #1e3a8a;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    details.script-box {
+      background: #071633;
+      border: 1px solid #1e3a8a;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: #e2e8f0;
+    }
+    details.script-box summary { cursor: pointer; font-weight: 700; color: #facc15; }
+    details.script-box p { margin-top: 8px; line-height: 1.55; }
+    .scenes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .scene-box {
+      background: #071633;
+      border: 2px solid #1e3a8a;
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .scene-box.approved { border-color: #22c55e; }
+    .scene-box.playing-scene {
+      border-color: #facc15;
+      box-shadow: 0 0 0 2px #facc15, 0 0 18px rgba(250, 204, 21, 0.45);
+    }
+    .scene-img-wrap {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #020617;
+    }
+    .scene-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .slot-pill {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(6, 24, 56, 0.88);
+      color: #facc15;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .score-pill {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: rgba(0, 0, 0, 0.78);
+      color: #e2e8f0;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .scene-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .spoken { font-size: 12px; color: #cbd5e1; line-height: 1.4; min-height: 34px; }
+    .actions { display: flex; gap: 6px; margin-top: auto; flex-wrap: wrap; }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 7px 10px;
+    }
+    .tab-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #0b224d;
+      color: #cbd5e1;
+      border: 1px solid #1e3a8a;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .tab-btn.active { background: #facc15; color: #061838; border-color: #facc15; }
+    .upload-card {
+      background: #0b224d;
+      border: 1px solid #1e3a8a;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-swap { background: #facc15; color: #061838; flex: 1; }
+    .btn-util { background: #1e3a8a; color: #f8fafc; }
+    .btn-approve { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; }
+    .btn-approve.active { background: #16a34a; color: #fff; border-color: #22c55e; }
+    .footer-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(6, 24, 56, 0.97);
+      border-top: 2px solid #facc15;
+      padding: 8px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      z-index: 100;
+    }
+    .status-strip {
+      font-size: 11px;
+      color: #93c5fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .footer-row-1 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+    .schedule-select, .manual-time-input {
+      background: #0b224d;
+      color: #f8fafc;
+      border: 1px solid #facc15;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      height: 34px;
+    }
+    .schedule-select { flex: 1; min-width: 110px; }
+    .manual-time-input { width: 106px; }
+    .btn-del-compact {
+      background: #1e3a8a;
+      color: #f8fafc;
+      padding: 6px 10px;
+      font-size: 12px;
+      height: 34px;
+      white-space: nowrap;
+    }
+    .btn-build {
+      background: #dc2626;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      width: 100%;
+      height: 44px;
+      padding: 0 16px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">NEWS YATRA — इमेज मंज़ूरी पैनल (Step 7)</div>
+      <div class="sub" id="meta-summary">Loading review_data.json...</div>
+    </div>
+    <button class="btn-approve active" onclick="approveAllSlots()">सभी को ✓ ठीक करें</button>
+  </header>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tab-btn-review" onclick="switchTab('review')">इमेज रिव्यू (Review)</button>
+    <button class="tab-btn" id="tab-btn-uploads" onclick="switchTab('uploads')">Upload Videos</button>
+  </div>
+
+  <div id="stories-container"></div>
+  <div id="uploads-container" style="display:none"></div>
+
+  <div class="footer-bar">
+    <div class="status-strip" id="build-status">प्रसारण समय (IST): अभी (तुरंत)</div>
+    <div class="footer-row-1">
+      <select class="schedule-select" id="schedule-slot" onchange="onScheduleChange()">
+        <option value="now">अभी चलाएँ (Now)</option>
+        <option value="08:00">08:00 AM IST</option>
+        <option value="12:00">12:00 PM IST</option>
+        <option value="18:00">06:00 PM IST</option>
+        <option value="21:00">09:00 PM IST</option>
+        <option value="manual">Manual Time (IST)</option>
+      </select>
+      <select class="schedule-select" id="voice-engine" title="Voice Engine">
+        <option value="default">Default TTS</option>
+        <option value="local">Local AI Voice</option>
+      </select>
+      <input type="time" class="manual-time-input" id="manual-ist-time" style="display:none" onchange="updateIstPreview()" />
+      <button class="btn-del-compact" onclick="markUploaded()">Uploaded / डिलीट</button>
+    </div>
+    <button class="btn-build" id="build-btn" onclick="approveAndBuild()">मंज़ूरी दें / वीडियो बनाएं</button>
+  </div>
+
+  <script id="inline-review-data">
+window.__REVIEW_DATA__ = null;
+  </script>
+  <script>
+    let reviewData = null;
+
+    async function init() {
+      if (window.__REVIEW_DATA__) {
+        reviewData = window.__REVIEW_DATA__;
+      } else {
+        const res = await fetch('review_data.json');
+        reviewData = await res.json();
+      }
+      document.getElementById('meta-summary').textContent =
+        `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Generated: ${reviewData.generated_at || ''}`;
+      render();
+    }
+
+    function render() {
+      const root = document.getElementById('stories-container');
+      root.innerHTML = '';
+      (reviewData.stories || []).forEach((story, sIdx) => {
+        const card = document.createElement('div');
+        card.className = 'story-card';
+        card.innerHTML = `
+          <div class="story-head">
+            <div class="story-title">${sIdx + 1}. ${story.headline}</div>
+            <div class="badges">
+              <span class="badge type">${story.story_type}</span>
+              <span class="badge">${story.category || 'खबर'}</span>
+            </div>
+          </div>
+          <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>
+          ${story.audioFile ? `
+            <div class="audio-panel">
+              <audio controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
+              <span class="dur-pill">⏱ ${Number(story.audioDuration || 0).toFixed(1)}s</span>
+            </div>
+          ` : ''}
+          ${story.script ? `
+            <details class="script-box">
+              <summary>स्क्रिप्ट पढ़ें (Show Script)</summary>
+              <p>${story.script}</p>
+            </details>
+          ` : ''}
+          <div class="scenes-grid" id="grid-${sIdx}"></div>
+        `;
+        root.appendChild(card);
+
+        const grid = card.querySelector(`#grid-${sIdx}`);
+        (story.scenes || []).forEach((sc, scIdx) => {
+          const opts = sc.options || [];
+          const selIdx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+          const cur = opts[selIdx];
+          const box = document.createElement('div');
+          box.className = 'scene-box' + (sc.approved ? ' approved' : '');
+          box.innerHTML = `
+            <div class="scene-img-wrap">
+              ${cur ? `<img src="${cur.file}" alt="Scene ${sc.scene_index}" />` : ''}
+              <span class="slot-pill">Scene ${sc.scene_index} (${selIdx + 1}/${opts.length || 0})</span>
+              ${cur ? `<span class="score-pill">${cur.source} · ★${cur.score}</span>` : ''}
+            </div>
+            <div class="scene-body">
+              <div class="spoken">${sc.spoken_part || ''}</div>
+              <div class="actions">
+                <button class="btn-swap" onclick="swapOption(${sIdx}, ${scIdx})">${opts.length > 1 ? 'बदलो (Swap)' : 'बदलो (1 फोटो)'}</button>
+                <button class="btn-util" onclick="pasteImageUrl(${sIdx}, ${scIdx})">URL पेस्ट करें</button>
+                <button class="btn-util" onclick="triggerUpload(${sIdx}, ${scIdx})">अपलोड</button>
+                <input type="file" accept="image/*" style="display:none" id="upload-${sIdx}-${scIdx}" onchange="handleFileUpload(${sIdx}, ${scIdx}, this)" />
+                <button class="btn-approve ${sc.approved ? 'active' : ''}" onclick="toggleApprove(${sIdx}, ${scIdx})">${sc.approved ? '✓ मंज़ूर' : '✓ ठीक है'}</button>
+              </div>
+            </div>
+          `;
+          grid.appendChild(box);
+        });
+      });
+    }
+
+    function swapOption(sIdx, scIdx) {
+      const sc = reviewData.stories[sIdx].scenes[scIdx];
+      if (!sc.options || sc.options.length <= 1) {
+        pasteImageUrl(sIdx, scIdx);
+        return;
+      }
+      sc.selected_index = ((sc.selected_index || 0) + 1) % sc.options.length;
+      render();
+    }
+
+    async function pasteImageUrl(sIdx, scIdx) {
+      const url = prompt('इस सीन के लिए नया इमेज URL पेस्ट करें (या Cancel दबाकर अपलोड बटन का उपयोग करें):');
+      if (!url || !url.trim().startsWith('http')) return;
+      const sc = reviewData.stories[sIdx].scenes[scIdx];
+      if (location.protocol.startsWith('http')) {
+        try {
+          const res = await fetch('/api/fetch-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url: url.trim(), storyIndex: sIdx, sceneIndex: scIdx })
+          });
+          const data = await res.json();
+          if (data.ok && data.localPath) {
+            sc.options.push({ file: data.localPath, source: 'manual_url', query: url.trim(), score: 10, india_context: true });
+            sc.selected_index = sc.options.length - 1;
+            sc.approved = true;
+            render();
+            return;
+          }
+          alert('URL डाउनलोड नहीं हो सका: ' + (data.error || 'Unknown error'));
+        } catch (err) {
+          alert('Error: ' + err.message);
+        }
+      } else {
+        sc.options.push({ file: url.trim(), source: 'manual_url', query: url.trim(), score: 10, india_context: true });
+        sc.selected_index = sc.options.length - 1;
+        sc.approved = true;
+        render();
+      }
+    }
+
+    function triggerUpload(sIdx, scIdx) {
+      const el = document.getElementById(`upload-${sIdx}-${scIdx}`);
+      if (el) el.click();
+    }
+
+    function handleFileUpload(sIdx, scIdx, inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const sc = reviewData.stories[sIdx].scenes[scIdx];
+        const dataUrl = reader.result;
+        if (location.protocol.startsWith('http')) {
+          try {
+            const res = await fetch('/api/upload-image', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ storyIndex: sIdx, sceneIndex: scIdx, dataUrl })
+            });
+            const data = await res.json();
+            if (data.ok && data.localPath) {
+              sc.options.push({ file: data.localPath, source: 'manual_upload', query: 'manual', score: 10, india_context: true });
+              sc.selected_index = sc.options.length - 1;
+              sc.approved = true;
+              render();
+              return;
+            }
+          } catch {}
+        }
+        sc.options.push({ file: dataUrl, source: 'manual_upload', query: 'manual', score: 10, india_context: true });
+        sc.selected_index = sc.options.length - 1;
+        sc.approved = true;
+        render();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function toggleApprove(sIdx, scIdx) {
+      const sc = reviewData.stories[sIdx].scenes[scIdx];
+      sc.approved = !sc.approved;
+      render();
+    }
+
+    function approveAllSlots() {
+      (reviewData.stories || []).forEach((s) => (s.scenes || []).forEach((sc) => { sc.approved = true; }));
+      render();
+    }
+
+    function highlightPlayingScene(sIdx, audioEl) {
+      const grid = document.getElementById(`grid-${sIdx}`);
+      if (!grid) return;
+      const boxes = [...grid.querySelectorAll('.scene-box')];
+      if (!boxes.length) return;
+      const dur = (audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 0)
+        ? audioEl.duration
+        : Number(reviewData.stories[sIdx].audioDuration || 10);
+      const activeIdx = Math.min(boxes.length - 1, Math.floor((audioEl.currentTime / dur) * boxes.length));
+      boxes.forEach((b, idx) => b.classList.toggle('playing-scene', idx === activeIdx));
+    }
+
+    function clearPlayingScene(sIdx) {
+      const grid = document.getElementById(`grid-${sIdx}`);
+      if (!grid) return;
+      grid.querySelectorAll('.scene-box').forEach((b) => b.classList.remove('playing-scene'));
+    }
+
+    function defaultManualIstTime() {
+      const plus15 = new Date(Date.now() + 15 * 60 * 1000);
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(plus15).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+      return `${parts.hour}:${parts.minute}`;
+    }
+
+    function onScheduleChange() {
+      const slot = document.getElementById('schedule-slot').value;
+      const timeEl = document.getElementById('manual-ist-time');
+      if (slot === 'manual') {
+        if (!timeEl.value) timeEl.value = defaultManualIstTime();
+        timeEl.style.display = 'block';
+      } else {
+        timeEl.style.display = 'none';
+      }
+      updateIstPreview();
+    }
+
+    function getScheduledIstInfo(slot) {
+      const now = new Date();
+      const istParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(now).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+      if (!slot || slot === 'now') {
+        const label = now.toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit', hour12: true
+        }) + ' IST (तुरंत)';
+        return { slot: 'now', label, timestampMs: Date.now() };
+      }
+      const chosenHHMM = slot === 'manual'
+        ? (document.getElementById('manual-ist-time').value || defaultManualIstTime())
+        : slot;
+      const [hh, mm] = chosenHHMM.split(':').map(Number);
+      let target = new Date(`${istParts.year}-${istParts.month}-${istParts.day}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+05:30`);
+      if (target.getTime() <= Date.now()) {
+        target = new Date(target.getTime() + 86400000);
+      }
+      const label = target.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: true
+      }) + ' IST';
+      return { slot: slot === 'manual' ? `manual:${chosenHHMM}` : slot, label, timestampMs: target.getTime() };
+    }
+
+    function updateIstPreview() {
+      const slot = document.getElementById('schedule-slot').value;
+      const info = getScheduledIstInfo(slot);
+      document.getElementById('build-status').textContent = `प्रसारण समय (IST): ${info.label}`;
+    }
+
+    function switchTab(tab) {
+      document.getElementById('tab-btn-review').classList.toggle('active', tab === 'review');
+      document.getElementById('tab-btn-uploads').classList.toggle('active', tab === 'uploads');
+      document.getElementById('stories-container').style.display = tab === 'review' ? 'block' : 'none';
+      document.getElementById('uploads-container').style.display = tab === 'uploads' ? 'block' : 'none';
+      if (tab === 'uploads') loadUploadsList();
+    }
+
+    async function loadUploadsList() {
+      const box = document.getElementById('uploads-container');
+      box.innerHTML = '<div class="meta-line">Loading *_upload.mp4 files...</div>';
+      try {
+        const res = await fetch('/api/uploads');
+        const data = await res.json();
+        const list = data.uploads || [];
+        if (!list.length) {
+          box.innerHTML = '<div class="story-card">कोई नया *_upload.mp4 अभी तैयार नहीं है।</div>';
+          return;
+        }
+        box.innerHTML = list.map((u) => `
+          <div class="upload-card">
+            <div>
+              <div style="font-weight:700;color:#fff">${u.name}</div>
+              <div class="meta-line" style="margin:4px 0 0">${u.sizeMB} MB · ${u.modifiedIst}</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <a href="${u.downloadUrl}" download="${u.name}" style="text-decoration:none;background:#16a34a;color:#fff;padding:8px 12px;border-radius:7px;font-weight:700;font-size:12px">Download MP4</a>
+              <button class="btn-del-compact" onclick="deleteUploadItem('${u.name}')">Uploaded / Delete</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<div class="story-card">Error: ${err.message}</div>`;
+      }
+    }
+
+    async function deleteUploadItem(name) {
+      const res = await fetch('/api/mark-uploaded', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadFile: name })
+      });
+      const data = await res.json();
+      if (data.ok) loadUploadsList();
+    }
+
+    async function markUploaded() {
+      if (!location.protocol.startsWith('http')) return;
+      const statusEl = document.getElementById('build-status');
+      try {
+        const res = await fetch('/api/mark-uploaded', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json();
+        statusEl.textContent = data.deleted
+          ? `✅ अपलोड पूरा — ${data.deleted} को स्टोरेज से हटा दिया गया।`
+          : 'कोई नया _upload.mp4 डिलीट करने के लिए नहीं मिला।';
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+      }
+    }
+
+    async function approveAndBuild() {
+      const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'now';
+      const voiceEngine = document.getElementById('voice-engine') ? document.getElementById('voice-engine').value : 'default';
+      const schedInfo = getScheduledIstInfo(slot);
+      const finalPayload = {
+        approved_at: new Date().toISOString(),
+        voiceEngine,
+        scheduledTime: schedInfo.slot,
+        scheduledIst: schedInfo.label,
+        scheduledTimestampMs: schedInfo.timestampMs,
+        stories: (reviewData.stories || []).map((s) => ({
+          id: s.id,
+          headline: s.headline,
+          story_type: s.story_type,
+          images: (s.scenes || [])
+            .map((sc) => {
+              const opts = sc.options || [];
+              const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+              return opts[idx] ? opts[idx].file : null;
+            })
+            .filter(Boolean)
+        }))
+      };
+
+      const statusEl = document.getElementById('build-status');
+      const btn = document.getElementById('build-btn');
+      if (location.protocol.startsWith('http')) {
+        btn.disabled = true;
+        statusEl.textContent = 'selected_final.json सेव हो रहा है और वीडियो रेंडर शुरू हो रहा है...';
+        try {
+          const res = await fetch('/api/approve', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(finalPayload)
+          });
+          const data = await res.json();
+          statusEl.textContent = data.message || 'वीडियो बनना शुरू हो गया!';
+        } catch (err) {
+          statusEl.textContent = 'Error: ' + err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      } else {
+        const blob = new Blob([JSON.stringify(finalPayload, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'selected_final.json';
+        a.click();
+        statusEl.textContent = 'selected_final.json डाउनलोड हो गया! इसे E:\\news live\\ में रखकर node build-video.js चलाएँ।';
+      }
+    }
+
+    init();
+  </script>
+</body>
+</html>

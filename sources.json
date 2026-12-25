@@ -1,0 +1,102 @@
+{
+  "jharkhand": [
+    {
+      "name": "Google News - Jharkhand",
+      "url": "https://news.google.com/rss/search?q=Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Ranchi",
+      "url": "https://news.google.com/rss/search?q=Ranchi+Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Jamshedpur",
+      "url": "https://news.google.com/rss/search?q=Jamshedpur+Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Bokaro",
+      "url": "https://news.google.com/rss/search?q=Bokaro+Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Deoghar",
+      "url": "https://news.google.com/rss/search?q=Deoghar+Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Giridih",
+      "url": "https://news.google.com/rss/search?q=Giridih+Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Prabhat Khabar",
+      "url": "https://www.prabhatkhabar.com/rss/jharkhand.xml"
+    },
+    {
+      "name": "Dainik Jagran",
+      "url": "https://www.jagran.com/rss/jharkhand.xml"
+    },
+    {
+      "name": "Hindustan",
+      "url": "https://www.livehindustan.com/rss/jharkhand.xml"
+    }
+  ],
+  "dhanbad_local": [
+    {
+      "name": "Google News - Dhanbad",
+      "url": "https://news.google.com/rss/search?q=Dhanbad+when:2d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Jharia",
+      "url": "https://news.google.com/rss/search?q=Jharia+Dhanbad+when:3d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Nirsa",
+      "url": "https://news.google.com/rss/search?q=Nirsa+Dhanbad+when:3d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Govindpur",
+      "url": "https://news.google.com/rss/search?q=Govindpur+Dhanbad+when:3d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Katras",
+      "url": "https://news.google.com/rss/search?q=Katras+Dhanbad+when:3d&hl=hi&gl=IN&ceid=IN:hi"
+    }
+  ],
+  "jobs_schemes": [
+    {
+      "name": "Google News - JSSC JPSC",
+      "url": "https://news.google.com/rss/search?q=Jharkhand+JSSC+JPSC+vacancy+when:7d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Jharkhand Schemes",
+      "url": "https://news.google.com/rss/search?q=Jharkhand+government+scheme+when:7d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Maiya Samman Abua Awas",
+      "url": "https://news.google.com/rss/search?q=Maiya+Samman+OR+Abua+Awas+Jharkhand+when:7d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - e-Kalyan",
+      "url": "https://news.google.com/rss/search?q=e-Kalyan+Jharkhand+when:7d&hl=hi&gl=IN&ceid=IN:hi"
+    }
+  ],
+  "official": [
+    {
+      "name": "PIB India",
+      "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3"
+    }
+  ],
+  "sensitiveKeywords": [
+    "दुर्घटना",
+    "हादसा",
+    "मौत",
+    "शव",
+    "खून",
+    "हत्या",
+    "हमला",
+    "आग",
+    "रेप",
+    "सुसाइड",
+    "आत्महत्या",
+    "गिरफ्तार",
+    "फायरिंग",
+    "गोली"
+  ]
+}

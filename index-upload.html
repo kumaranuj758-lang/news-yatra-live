@@ -1,0 +1,709 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>News Yatra - Prime-Time Upload Frame</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+      font-family: 'Noto Sans Devanagari', sans-serif;
+    }
+
+    body {
+      width: 1920px;
+      height: 1080px;
+      overflow: hidden;
+      background: #060b19;
+      color: #ffffff;
+      position: relative;
+    }
+
+    /* Animated subtle broadcast grid + metallic glow */
+    .bg-layer {
+      position: absolute;
+      inset: 0;
+      background:
+        radial-gradient(circle at 80% 15%, rgba(245, 158, 11, 0.18), transparent 38%),
+        radial-gradient(circle at 12% 85%, rgba(37, 99, 235, 0.22), transparent 42%),
+        linear-gradient(135deg, #060b19 0%, #0f1b38 50%, #091024 100%);
+      z-index: 0;
+    }
+
+    .bg-grid {
+      position: absolute;
+      inset: 0;
+      background-image:
+        linear-gradient(rgba(255, 255, 255, 0.03) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255, 255, 255, 0.03) 1px, transparent 1px);
+      background-size: 64px 64px;
+      z-index: 1;
+    }
+
+    /* ===== TOP BROADCAST HEADER ===== */
+    .top-bar {
+      position: relative;
+      z-index: 20;
+      height: 112px;
+      padding: 0 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: linear-gradient(90deg, rgba(10, 18, 40, 0.96), rgba(19, 32, 66, 0.94));
+      border-bottom: 4px solid #f59e0b;
+      box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+    }
+
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 18px;
+      animation: slideInLeft 0.7s ease-out both;
+    }
+
+    .brand-logo {
+      background: linear-gradient(135deg, #f59e0b 0%, #d97706 100%);
+      color: #060b19;
+      font-size: 36px;
+      font-weight: 900;
+      padding: 10px 22px;
+      border-radius: 12px;
+      box-shadow: 0 0 24px rgba(245, 158, 11, 0.45);
+      letter-spacing: 1px;
+    }
+
+    .brand-text h2 {
+      font-size: 38px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      line-height: 1.05;
+    }
+
+    .brand-text span {
+      font-size: 16px;
+      font-weight: 600;
+      color: #93c5fd;
+      letter-spacing: 2.5px;
+      text-transform: uppercase;
+    }
+
+    .header-center {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      background: rgba(245, 158, 11, 0.14);
+      border: 1.5px solid rgba(245, 158, 11, 0.75);
+      padding: 12px 32px;
+      border-radius: 999px;
+      font-size: 26px;
+      font-weight: 800;
+      color: #fde68a;
+      animation: slideInTop 0.7s ease-out 0.1s both;
+    }
+
+    .header-right {
+      display: flex;
+      align-items: center;
+      gap: 16px;
+      animation: slideInRight 0.7s ease-out 0.15s both;
+    }
+
+    .bulletin-pill {
+      background: rgba(37, 99, 235, 0.22);
+      border: 1.5px solid rgba(96, 165, 250, 0.65);
+      color: #dbeafe;
+      font-size: 22px;
+      font-weight: 700;
+      padding: 10px 22px;
+      border-radius: 10px;
+    }
+
+    /* ===== MAIN STUDIO STAGE ===== */
+    .main-stage {
+      position: relative;
+      z-index: 10;
+      height: 828px;
+      padding: 32px 48px 24px;
+      display: grid;
+      grid-template-columns: 1.32fr 0.68fr;
+      gap: 34px;
+    }
+
+    /* LEFT: Rich Media Frame + Breaking News Banner + Progress */
+    .left-column {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .media-card {
+      position: relative;
+      width: 100%;
+      height: 560px;
+      border-radius: 22px;
+      overflow: hidden;
+      border: 3px solid rgba(245, 158, 11, 0.7);
+      box-shadow: 0 24px 60px rgba(0, 0, 0, 0.65);
+      background: #0a1228;
+    }
+
+    .media-card img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      animation: kenBurns 14s ease-in-out infinite alternate;
+    }
+
+    .media-vignette {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(6, 11, 25, 0.25) 0%, transparent 45%, rgba(6, 11, 25, 0.88) 100%);
+      pointer-events: none;
+    }
+
+    .category-badge {
+      position: absolute;
+      top: 22px;
+      left: 22px;
+      background: linear-gradient(135deg, #dc2626, #991b1b);
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: 800;
+      padding: 9px 24px;
+      border-radius: 8px;
+      border: 1.5px solid rgba(255, 255, 255, 0.28);
+      box-shadow: 0 8px 20px rgba(220, 38, 38, 0.4);
+      animation: slideInLeft 0.6s ease-out both;
+    }
+
+    .scene-counter {
+      position: absolute;
+      top: 22px;
+      right: 22px;
+      background: rgba(6, 11, 25, 0.82);
+      border: 1.5px solid #f59e0b;
+      color: #fde68a;
+      font-size: 22px;
+      font-weight: 800;
+      padding: 8px 20px;
+      border-radius: 8px;
+      backdrop-filter: blur(8px);
+    }
+
+    /* Animated Headline Banner Overlaid at Bottom of Image */
+    .lower-third {
+      position: absolute;
+      bottom: 22px;
+      left: 22px;
+      right: 22px;
+      background: rgba(8, 15, 36, 0.88);
+      border-left: 8px solid #f59e0b;
+      border-radius: 14px;
+      padding: 16px 26px;
+      backdrop-filter: blur(10px);
+      animation: slideInUp 0.75s cubic-bezier(0.22, 1, 0.36, 1) both;
+    }
+
+    .lower-third .kicker {
+      font-size: 18px;
+      font-weight: 800;
+      color: #fbbf24;
+      letter-spacing: 1px;
+      margin-bottom: 4px;
+    }
+
+    .lower-third .headline {
+      font-size: 35px;
+      font-weight: 900;
+      line-height: 1.32;
+      color: #ffffff;
+    }
+
+    /* BIG BOLD BREAKING NEWS STRIP (fills the blue gap cleanly) */
+    .breaking-news-strip {
+      height: 112px;
+      border-radius: 18px;
+      background: linear-gradient(90deg, #b91c1c 0%, #dc2626 30%, #1d4ed8 70%, #0f2b66 100%);
+      border: 2.5px solid #f59e0b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 28px;
+      box-shadow: 0 12px 30px rgba(220, 38, 38, 0.35);
+      position: relative;
+      overflow: hidden;
+    }
+
+    .breaking-news-strip::after {
+      content: "";
+      position: absolute;
+      top: 0;
+      left: -60%;
+      width: 40%;
+      height: 100%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.25), transparent);
+      transform: skewX(-25deg);
+      animation: shimmerSweep 4s ease-in-out infinite;
+    }
+
+    .bn-dot {
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #fde047;
+      box-shadow: 0 0 18px #fde047;
+      animation: pulseDot 1s ease-in-out infinite alternate;
+    }
+
+    .bn-text {
+      font-size: 54px;
+      font-weight: 900;
+      color: #ffffff;
+      letter-spacing: 3px;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.65);
+    }
+
+    .bn-sub {
+      background: rgba(6, 11, 25, 0.78);
+      border: 1.5px solid #fde047;
+      color: #fde047;
+      font-size: 24px;
+      font-weight: 800;
+      padding: 8px 20px;
+      border-radius: 10px;
+      letter-spacing: 1.5px;
+    }
+
+    /* Bottom Progress Bar inside Left Column */
+    .progress-strip {
+      background: rgba(15, 27, 56, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      border-radius: 16px;
+      padding: 14px 26px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 24px;
+    }
+
+    .mini-stats {
+      display: flex;
+      align-items: center;
+      gap: 28px;
+      font-size: 22px;
+      font-weight: 700;
+      color: #e2e8f0;
+      white-space: nowrap;
+    }
+
+    .mini-stats span strong {
+      color: #fbbf24;
+    }
+
+    .progress-track {
+      flex: 1;
+      height: 10px;
+      background: rgba(255, 255, 255, 0.14);
+      border-radius: 999px;
+      overflow: hidden;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 0%;
+      background: linear-gradient(90deg, #f59e0b, #ef4444);
+      border-radius: 999px;
+      animation: fillProgress 15s linear infinite;
+    }
+
+    /* RIGHT: Glassmorphism Key Highlights Panel */
+    .right-panel {
+      height: 772px;
+      background: linear-gradient(160deg, rgba(255, 255, 255, 0.08) 0%, rgba(15, 27, 56, 0.72) 100%);
+      border: 1.5px solid rgba(245, 158, 11, 0.42);
+      border-radius: 22px;
+      padding: 28px;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      backdrop-filter: blur(14px);
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+    }
+
+    .panel-title {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 28px;
+      font-weight: 900;
+      color: #fde68a;
+      border-bottom: 2px solid rgba(245, 158, 11, 0.35);
+      padding-bottom: 14px;
+      margin-bottom: 20px;
+    }
+
+    .panel-title::before {
+      content: "";
+      width: 10px;
+      height: 28px;
+      background: #f59e0b;
+      border-radius: 4px;
+    }
+
+    .bullet-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 18px;
+    }
+
+    .bullet-item {
+      background: rgba(6, 11, 25, 0.68);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-left: 5px solid #3b82f6;
+      border-radius: 14px;
+      padding: 18px 20px;
+      font-size: 25px;
+      font-weight: 600;
+      line-height: 1.44;
+      color: #f1f5f9;
+      opacity: 0;
+      transform: translateX(48px);
+      animation: slideInBullet 0.65s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+
+    .bullet-item:nth-child(1) { animation-delay: 0.35s; }
+    .bullet-item:nth-child(2) { animation-delay: 1.15s; border-left-color: #f59e0b; }
+    .bullet-item:nth-child(3) { animation-delay: 1.95s; border-left-color: #ef4444; }
+
+    /* Highlight Context Box at Bottom of Right Panel */
+    .context-box {
+      background: linear-gradient(135deg, rgba(245, 158, 11, 0.16), rgba(37, 99, 235, 0.14));
+      border: 1.5px solid rgba(245, 158, 11, 0.45);
+      border-radius: 16px;
+      padding: 18px 22px;
+      margin-top: 18px;
+    }
+
+    .context-box .ctx-label {
+      font-size: 18px;
+      font-weight: 800;
+      color: #fbbf24;
+      margin-bottom: 6px;
+    }
+
+    .context-box .ctx-text {
+      font-size: 22px;
+      font-weight: 700;
+      color: #f8fafc;
+      line-height: 1.4;
+    }
+
+    /* ===== PERIODIC SUBSCRIBE + BELL ICON POPUP ===== */
+    .sub-popup {
+      position: fixed;
+      bottom: 166px;
+      left: 50%;
+      transform: translateX(-50%) translateY(40px) scale(0.92);
+      z-index: 99;
+      display: flex;
+      align-items: center;
+      gap: 20px;
+      background: rgba(11, 19, 43, 0.96);
+      border: 3px solid #f59e0b;
+      border-radius: 999px;
+      padding: 16px 34px;
+      box-shadow: 0 20px 55px rgba(0, 0, 0, 0.75), 0 0 30px rgba(245, 158, 11, 0.35);
+      opacity: 0;
+      pointer-events: none;
+      animation: subscribePop 18s ease-in-out infinite;
+    }
+
+    .sub-btn {
+      background: linear-gradient(135deg, #ef4444, #b91c1c);
+      color: #ffffff;
+      font-size: 28px;
+      font-weight: 900;
+      padding: 10px 30px;
+      border-radius: 999px;
+      letter-spacing: 0.6px;
+      box-shadow: 0 0 18px rgba(239, 68, 68, 0.55);
+    }
+
+    .bell-icon {
+      width: 58px;
+      height: 58px;
+      border-radius: 50%;
+      background: #f59e0b;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 32px;
+      box-shadow: 0 0 18px rgba(245, 158, 11, 0.6);
+      animation: bellRing 1.4s ease-in-out infinite;
+    }
+
+    .sub-text {
+      font-size: 25px;
+      font-weight: 800;
+      color: #fde68a;
+      white-space: nowrap;
+    }
+
+    /* ===== BOTTOM SLIDING SUMMARY BAR ===== */
+    .bottom-bar {
+      position: relative;
+      z-index: 20;
+      height: 140px;
+      background: linear-gradient(90deg, #0b132b, #14224a, #0b132b);
+      border-top: 4px solid #f59e0b;
+      padding: 0 48px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 28px;
+    }
+
+    .summary-label {
+      background: #dc2626;
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: 900;
+      padding: 12px 26px;
+      border-radius: 10px;
+      white-space: nowrap;
+      box-shadow: 0 0 18px rgba(220, 38, 38, 0.45);
+    }
+
+    .marquee-wrap {
+      flex: 1;
+      overflow: hidden;
+      white-space: nowrap;
+      background: rgba(255, 255, 255, 0.05);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      border-radius: 10px;
+      padding: 14px 0;
+    }
+
+    .marquee-text {
+      display: inline-block;
+      font-size: 28px;
+      font-weight: 700;
+      color: #f8fafc;
+      padding-left: 100%;
+      animation: marqueeScroll 22s linear infinite;
+    }
+
+    .cta-badge {
+      background: linear-gradient(135deg, #f59e0b, #d97706);
+      color: #060b19;
+      font-size: 24px;
+      font-weight: 900;
+      padding: 14px 28px;
+      border-radius: 12px;
+      white-space: nowrap;
+    }
+
+    /* ===== ANIMATIONS ===== */
+    @keyframes kenBurns {
+      0% { transform: scale(1.0) translate(0, 0); }
+      100% { transform: scale(1.09) translate(-1%, -1%); }
+    }
+
+    @keyframes slideInLeft {
+      from { opacity: 0; transform: translateX(-45px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes slideInRight {
+      from { opacity: 0; transform: translateX(45px); }
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes slideInTop {
+      from { opacity: 0; transform: translateY(-28px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes slideInUp {
+      from { opacity: 0; transform: translateY(38px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+
+    @keyframes slideInBullet {
+      to { opacity: 1; transform: translateX(0); }
+    }
+
+    @keyframes fillProgress {
+      from { width: 0%; }
+      to { width: 100%; }
+    }
+
+    @keyframes marqueeScroll {
+      0% { transform: translateX(0); }
+      100% { transform: translateX(-100%); }
+    }
+
+    @keyframes shimmerSweep {
+      0% { left: -60%; }
+      60%, 100% { left: 130%; }
+    }
+
+    @keyframes pulseDot {
+      from { transform: scale(0.85); opacity: 0.7; }
+      to { transform: scale(1.2); opacity: 1; }
+    }
+
+    /* Shows popup between ~25% and ~55% of each 18-second cycle */
+    @keyframes subscribePop {
+      0%, 22% { opacity: 0; transform: translateX(-50%) translateY(40px) scale(0.92); }
+      28%, 52% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1); }
+      58%, 100% { opacity: 0; transform: translateX(-50%) translateY(40px) scale(0.92); }
+    }
+
+    @keyframes bellRing {
+      0%, 100% { transform: rotate(0deg); }
+      15% { transform: rotate(16deg); }
+      30% { transform: rotate(-16deg); }
+      45% { transform: rotate(12deg); }
+      60% { transform: rotate(-10deg); }
+      75% { transform: rotate(0deg); }
+    }
+  </style>
+</head>
+<body>
+  <div class="bg-layer"></div>
+  <div class="bg-grid"></div>
+
+  <!-- Top Header -->
+  <header class="top-bar">
+    <div class="brand">
+      <div class="brand-logo">NY</div>
+      <div class="brand-text">
+        <h2>NEWS YATRA</h2>
+        <span>DIGITAL PRIME BULLETIN</span>
+      </div>
+    </div>
+    <div class="header-center" id="slotLabel">सुबह 6 बजे की बड़ी ख़बरें</div>
+    <div class="header-right">
+      <div class="bulletin-pill" id="storyCounter">ख़बर 1 / 6</div>
+    </div>
+  </header>
+
+  <!-- Main Broadcast Stage -->
+  <main class="main-stage">
+    <!-- Left Column -->
+    <div class="left-column">
+      <div class="media-card">
+        <img id="sceneImage" src="" alt="News Visual" />
+        <div class="media-vignette"></div>
+        <div class="category-badge" id="categoryTag">प्रमुख ख़बर</div>
+        <div class="scene-counter" id="sceneLabel">दृश्य 1 / 4</div>
+
+        <div class="lower-third" id="lowerThirdBox">
+          <div class="kicker">★ बड़ी ख़बर | NEWS YATRA SPECIAL</div>
+          <h1 class="headline" id="headlineText">ताज़ा हिंदी समाचार बुलेटिन लोड हो रहा है...</h1>
+        </div>
+      </div>
+
+      <!-- BIG BOLD BREAKING NEWS BANNER -->
+      <div class="breaking-news-strip">
+        <div class="bn-dot"></div>
+        <div class="bn-text">ब्रेकिंग न्यूज़</div>
+        <div class="bn-sub">BREAKING NEWS</div>
+        <div class="bn-dot"></div>
+      </div>
+
+      <div class="progress-strip">
+        <div class="mini-stats">
+          <span>स्रोत: <strong>News Yatra डेस्क</strong></span>
+          <span>फ़ॉर्मेट: <strong>HD 16:9</strong></span>
+        </div>
+        <div class="progress-track">
+          <div class="progress-fill" id="progressBar"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Right Column -->
+    <aside class="right-panel">
+      <div>
+        <div class="panel-title">इस ख़बर की मुख्य बातें</div>
+        <ul class="bullet-list" id="bulletList">
+          <li class="bullet-item">झारखंड और देश-दुनिया की प्रमुख ख़बरें एक नज़र में।</li>
+          <li class="bullet-item">सत्यापित जानकारी और सटीक विजुअल विश्लेषण।</li>
+          <li class="bullet-item">हर बड़े अपडेट के लिए News Yatra से जुड़े रहें।</li>
+        </ul>
+      </div>
+
+      <div class="context-box">
+        <div class="ctx-label">महत्वपूर्ण अपडेट</div>
+        <div class="ctx-text" id="contextText">अगली बड़ी ख़बर और पूरा विश्लेषण सिर्फ़ News Yatra पर।</div>
+      </div>
+    </aside>
+  </main>
+
+  <!-- Periodic Subscribe + Bell Icon Overlay -->
+  <div class="sub-popup">
+    <div class="sub-btn">SUBSCRIBE करें</div>
+    <div class="bell-icon">🔔</div>
+    <div class="sub-text">और बेल आइकन दबाएँ!</div>
+  </div>
+
+  <!-- Bottom Sliding Summary Strip -->
+  <footer class="bottom-bar">
+    <div class="summary-label">मुख्य हाइलाइट</div>
+    <div class="marquee-wrap">
+      <div class="marquee-text" id="marqueeText">News Yatra विशेष बुलेटिन • आज की सभी प्रमुख ख़बरें विस्तार से • लाइक, शेयर और SUBSCRIBE करना न भूलें •</div>
+    </div>
+    <div class="cta-badge">SUBSCRIBE करें</div>
+  </footer>
+
+  <script>
+    function restartAnim(el) {
+      el.style.animation = 'none';
+      void el.offsetWidth;
+      el.style.animation = '';
+    }
+
+    window.setStoryData = function (data) {
+      if (data.slotLabel) document.getElementById('slotLabel').textContent = data.slotLabel;
+      if (data.category) document.getElementById('categoryTag').textContent = data.category;
+      if (data.index != null && data.total != null) {
+        document.getElementById('storyCounter').textContent = `ख़बर ${data.index} / ${data.total}`;
+      }
+      if (data.sceneIndex != null && data.sceneTotal != null) {
+        document.getElementById('sceneLabel').textContent = `दृश्य ${data.sceneIndex} / ${data.sceneTotal}`;
+      }
+      if (data.headline) {
+        document.getElementById('headlineText').textContent = data.headline;
+        restartAnim(document.getElementById('lowerThirdBox'));
+      }
+      if (data.image) {
+        const img = document.getElementById('sceneImage');
+        img.src = data.image;
+        restartAnim(img);
+      }
+      if (data.contextText) {
+        document.getElementById('contextText').textContent = data.contextText;
+      }
+      if (data.marquee) {
+        document.getElementById('marqueeText').textContent = data.marquee;
+      }
+      if (Array.isArray(data.bullets) && data.bullets.length > 0) {
+        const list = document.getElementById('bulletList');
+        list.innerHTML = data.bullets
+          .slice(0, 3)
+          .map(b => `<li class="bullet-item">${b}</li>`)
+          .join('');
+      }
+      restartAnim(document.getElementById('progressBar'));
+    };
+  </script>
+</body>
+</html>
