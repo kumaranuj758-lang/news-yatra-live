@@ -1,11 +1,11 @@
 name: Render and Schedule News Yatra
-# Workflow for manual News Yatra 1080p video rendering
+# Workflow for dual-frame 1080p video rendering (Live + Upload) using pre-generated local XTTS audio
 
 on:
   workflow_dispatch:
     inputs:
       session:
-        description: "Broadcast session (IST)"
+        description: "Broadcast cycle (IST)"
         required: true
         default: "morning"
         type: choice
@@ -13,15 +13,6 @@ on:
           - morning
           - afternoon
           - evening
-          - night
-      template:
-        description: "Video frame template"
-        required: true
-        default: "live"
-        type: choice
-        options:
-          - live
-          - upload
 
 jobs:
   render-and-schedule:
@@ -51,20 +42,29 @@ jobs:
         with:
           name: news-yatra-drafts
 
-      - name: Generate Hindi TTS audio
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          VOICE_ENGINE: "default"
-        run: node generate-audio.js
+      - name: Verify pre-generated local XTTS audio files
+        run: |
+          if ! ls audio/story-*.mp3 1> /dev/null 2>&1; then
+            echo "ERROR: Pre-generated audio/story-*.mp3 files not found. Run local XTTS (node generate-audio.js) first and include audio/."
+            exit 1
+          fi
+          ls -lh audio/story-*.mp3
 
-      - name: Render 1080p bulletin video
+      - name: Render Live 1080p video (index.html, hideClock=true)
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node build-video.js --session=${{ inputs.session }} --template=${{ inputs.template }}
+        run: node build-video.js --session=${{ inputs.session }} --template=live --out=live_${{ inputs.session }}.mp4
 
-      - name: Upload rendered MP4 artifact
+      - name: Render Upload 1080p video (index-upload.html)
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node build-video.js --session=${{ inputs.session }} --template=upload --out=upload_${{ inputs.session }}.mp4
+
+      - name: Upload rendered Live & Upload MP4 artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: news-yatra-rendered-video
-          path: news-yatra-live-test.mp4
+          name: news-yatra-rendered-${{ inputs.session }}
+          path: |
+            live_${{ inputs.session }}.mp4
+            upload_${{ inputs.session }}.mp4
           retention-days: 7

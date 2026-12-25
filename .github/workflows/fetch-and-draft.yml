@@ -1,11 +1,22 @@
 name: Fetch and Draft News Yatra
-# Workflow for scheduled and manual News Yatra draft generation
+# Workflow for 3-cycle scheduled and manual News Yatra draft generation
 
 on:
   schedule:
-    - cron: "30 0 * * *"   # 06:00 AM IST
-    - cron: "30 12 * * *"  # 06:00 PM IST
+    - cron: "0 23 * * *"   # 04:30 AM IST (Morning draft ready before 05:00 AM IST -> 06:00 AM live)
+    - cron: "0 4 * * *"    # 09:30 AM IST (Afternoon draft ready by 10:00 AM IST -> 12:00 PM live)
+    - cron: "0 10 * * *"   # 03:30 PM IST (Evening draft ready by 04:00 PM IST -> 06:00 PM live)
   workflow_dispatch:
+    inputs:
+      session:
+        description: "Broadcast cycle (IST)"
+        required: false
+        default: "morning"
+        type: choice
+        options:
+          - morning
+          - afternoon
+          - evening
 
 jobs:
   fetch-and-draft:

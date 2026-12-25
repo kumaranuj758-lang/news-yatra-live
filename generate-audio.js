@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { MsEdgeTTS, OUTPUT_FORMAT } = require('msedge-tts');
 
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) {
@@ -40,8 +39,7 @@ async function synthesizeLocalAiVoice(text, rawOutFile) {
         }
         return true;
       }
-    } catch (err) {
-      console.warn(`[Local XTTS Fallback] ${err.message || err} -> falling back to default TTS`);
+      throw new Error('XTTS bridge produced empty audio');
     } finally {
       if (fs.existsSync(tmpTxt)) fs.unlinkSync(tmpTxt);
       if (fs.existsSync(wavOut) && wavOut !== rawOutFile) {
@@ -50,9 +48,9 @@ async function synthesizeLocalAiVoice(text, rawOutFile) {
     }
   }
 
-  const ttsUrl = (process.env.LOCAL_TTS_URL || 'http://127.0.0.1:8000/tts').trim();
+  const ttsUrl = (process.env.LOCAL_TTS_URL || '').trim();
   const model = (process.env.LOCAL_VOICE_MODEL || 'default').trim();
-  try {
+  if (ttsUrl) {
     const res = await fetch(ttsUrl, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
@@ -60,20 +58,19 @@ async function synthesizeLocalAiVoice(text, rawOutFile) {
       signal: AbortSignal.timeout(10000)
     });
     if (!res.ok) {
-      console.warn(`[Local AI Voice Fallback] HTTP ${res.status} from ${ttsUrl} -> falling back to default TTS`);
-      return false;
+      throw new Error(`LOCAL_TTS_URL HTTP ${res.status} from ${ttsUrl}`);
     }
     const buf = Buffer.from(await res.arrayBuffer());
     if (buf.length < 2048) {
-      console.warn(`[Local AI Voice Fallback] Empty audio (${buf.length}B) -> falling back to default TTS`);
-      return false;
+      throw new Error(`LOCAL_TTS_URL returned empty audio (${buf.length}B)`);
     }
     fs.writeFileSync(rawOutFile, buf);
     return true;
-  } catch (err) {
-    console.warn(`[Local AI Voice Fallback] ${err.message || err} -> falling back to default TTS`);
-    return false;
   }
+
+  throw new Error(
+    'Local XTTS voice engine not configured or speaker WAV missing. Check LOCAL_XTTS_PYTHON, LOCAL_XTTS_DIR, and LOCAL_SPEAKER_WAV in .env (robotic TTS fallbacks are disabled).'
+  );
 }
 
 function cleanHindiSpeech(text) {
@@ -94,65 +91,6 @@ function cleanHindiSpeech(text) {
     .trim();
 }
 
-function splitChunks(text, maxLen = 170) {
-  const words = text.split(/\s+/);
-  const chunks = [];
-  let cur = '';
-  for (const w of words) {
-    if ((cur + ' ' + w).trim().length > maxLen) {
-      if (cur) chunks.push(cur.trim());
-      cur = w;
-    } else {
-      cur = (cur + ' ' + w).trim();
-    }
-  }
-  if (cur) chunks.push(cur.trim());
-  return chunks;
-}
-
-async function synthesizeGoogleHindi(text, outFile, workDir) {
-  const chunks = splitChunks(text, 170);
-  const partFiles = [];
-  for (let idx = 0; idx < chunks.length; idx++) {
-    const url = `https://translate.google.com/translate_tts?ie=UTF-8&q=${encodeURIComponent(chunks[idx])}&tl=hi&client=tw-ob`;
-    const res = await fetch(url, {
-      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' }
-    });
-    if (!res.ok) throw new Error(`Google Hindi TTS HTTP ${res.status}`);
-    const buf = Buffer.from(await res.arrayBuffer());
-    const partPath = path.join(workDir, `_part_${idx}.mp3`);
-    fs.writeFileSync(partPath, buf);
-    partFiles.push(partPath);
-  }
-  if (partFiles.length === 1) {
-    fs.renameSync(partFiles[0], outFile);
-  } else {
-    const listFile = path.join(workDir, '_concat.txt');
-    fs.writeFileSync(listFile, partFiles.map((f) => `file '${f.replace(/'/g, "'\\''")}'`).join('\n'));
-    execFileSync('ffmpeg', ['-y', '-f', 'concat', '-safe', '0', '-i', listFile, '-c', 'copy', outFile], { stdio: 'ignore' });
-    fs.unlinkSync(listFile);
-    partFiles.forEach((f) => fs.existsSync(f) && fs.unlinkSync(f));
-  }
-}
-
-async function synthEdgeSegment(text, voice, prosody, outFile, audioDir) {
-  const delays = [3000, 6000, 10000, 15000];
-  for (let attempt = 1; attempt <= 5; attempt++) {
-    try {
-      const tts = new MsEdgeTTS();
-      await tts.setMetadata(voice, OUTPUT_FORMAT.AUDIO_24KHZ_48KBITRATE_MONO_MP3);
-      const { audioFilePath } = await tts.toFile(audioDir, text, prosody);
-      if (audioFilePath && audioFilePath !== outFile) {
-        fs.renameSync(audioFilePath, outFile);
-      }
-      return true;
-    } catch (e) {
-      if (attempt < 5) await new Promise((r) => setTimeout(r, delays[attempt - 1] || 15000));
-    }
-  }
-  return false;
-}
-
 const MASTERING_FILTER = [
   'atempo=1.07',
   'highpass=f=80',
@@ -166,9 +104,6 @@ const MASTERING_FILTER = [
 ].join(',');
 
 async function main() {
-  const voiceArg = process.argv.find((a) => a.startsWith('--voice='));
-  const voiceMode = voiceArg ? voiceArg.split('=')[1].toLowerCase() : 'madhur';
-
   const workDir = __dirname;
   const storiesPath = path.join(workDir, 'stories.json');
   const audioDir = path.join(workDir, 'audio');
@@ -178,8 +113,6 @@ async function main() {
   const stories = Array.isArray(data.stories) ? data.stories : [];
   if (!stories.length) throw new Error('No stories found in stories.json');
 
-  const engineArg = process.argv.find((a) => a.startsWith('--voice-engine='));
-  const voiceEngine = (engineArg ? engineArg.split('=')[1] : (process.env.VOICE_ENGINE || 'default')).toLowerCase();
   const storyArg = process.argv.find((a) => a.startsWith('--story='));
   const onlyStoryIdx = storyArg ? Number(storyArg.split('=')[1]) - 1 : -1;
   const forceRegen = process.argv.includes('--force');
@@ -188,14 +121,7 @@ async function main() {
     if (onlyStoryIdx >= 0 && i !== onlyStoryIdx) continue;
     const story = stories[i];
     const outFile = path.join(audioDir, `story-${i + 1}.mp3`);
-    const rawFile = path.join(audioDir, `_raw-${i + 1}.mp3`);
-
-    const voice =
-      voiceMode === 'swara'
-        ? 'hi-IN-SwaraNeural'
-        : voiceMode === 'alternate' && i % 2 === 1
-          ? 'hi-IN-SwaraNeural'
-          : 'hi-IN-MadhurNeural';
+    const rawFile = path.join(audioDir, `_raw-${i + 1}.wav`);
 
     const cleanHead = cleanHindiSpeech(story.headline || '');
     const anchorOnly = story.anchorScript ? cleanHindiSpeech(story.anchorScript) : '';
@@ -214,53 +140,12 @@ async function main() {
           )
           .slice(0, 2);
 
-    let usedLabel = voice;
+    let usedLabel = 'local:xtts_v2';
     if (!forceRegen && fs.existsSync(outFile) && fs.statSync(outFile).size > 5120) {
       usedLabel = 'cached';
     } else {
-      const primaryText = anchorOnly || cleanHead;
-      let localOk = false;
-      if (voiceEngine === 'local') {
-        localOk = await synthesizeLocalAiVoice(primaryText, rawFile);
-        if (localOk) usedLabel = `local:${process.env.LOCAL_VOICE_MODEL || 'default'}`;
-      }
-
-      if (!localOk) {
-        if (i > 0) await new Promise((r) => setTimeout(r, 2000));
-
-        const headPart = path.join(audioDir, `_head-${i + 1}.mp3`);
-        const bodyPart = path.join(audioDir, `_body-${i + 1}.mp3`);
-
-        const headOk = await synthEdgeSegment(primaryText, voice, { rate: '+9%', pitch: '+0Hz' }, headPart, audioDir);
-        if (!headOk) {
-          throw new Error(`msedge-tts (${voice}) failed for story ${i + 1} after retries`);
-        }
-
-        if (!anchorOnly && extraBullets.length > 0) {
-          const bodyText = extraBullets.join('। ');
-          const bodyOk = await synthEdgeSegment(bodyText, voice, { rate: '+6%', pitch: '-2Hz' }, bodyPart, audioDir);
-          if (bodyOk) {
-            execFileSync(
-              'ffmpeg',
-              [
-                '-y',
-                '-i', headPart,
-                '-i', bodyPart,
-                '-filter_complex', '[0:a][1:a]concat=n=2:v=0:a=1[raw]',
-                '-map', '[raw]',
-                rawFile
-              ],
-              { stdio: 'ignore' }
-            );
-            fs.unlinkSync(headPart);
-            fs.unlinkSync(bodyPart);
-          } else {
-            fs.renameSync(headPart, rawFile);
-          }
-        } else {
-          fs.renameSync(headPart, rawFile);
-        }
-      }
+      const primaryText = anchorOnly || (extraBullets.length ? `${cleanHead}। ${extraBullets.join('। ')}` : cleanHead);
+      await synthesizeLocalAiVoice(primaryText, rawFile);
 
       // Apply Broadcast Studio FFmpeg Mastering Chain
       execFileSync(
@@ -285,7 +170,7 @@ async function main() {
   }
 
   fs.writeFileSync(storiesPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
-  console.log('Updated stories.json with studio-mastered TTS durations.');
+  console.log('Updated stories.json with studio-mastered local XTTS durations.');
 }
 
 main().catch((err) => {
