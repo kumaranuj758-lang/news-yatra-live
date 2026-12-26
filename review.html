@@ -333,6 +333,73 @@ window.__REVIEW_DATA__ = null;
   <script>
     let reviewData = null;
     let activeFilter = 'all';
+    const IS_LOCAL_SERVER = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3456';
+
+    function getFallbackSessionIST() {
+      const h = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }));
+      if (h >= 4 && h < 10) return 'morning';
+      if (h >= 10 && h < 16) return 'afternoon';
+      return 'evening';
+    }
+
+    function getActiveSession() {
+      return (reviewData?.session || getFallbackSessionIST()).toLowerCase();
+    }
+
+    function toFirestoreValue(val) {
+      if (val === null || val === undefined) return { nullValue: null };
+      if (typeof val === 'boolean') return { booleanValue: val };
+      if (typeof val === 'number') return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+      if (typeof val === 'string') return { stringValue: val };
+      if (Array.isArray(val)) return { arrayValue: { values: val.map(toFirestoreValue) } };
+      if (typeof val === 'object') {
+        const fields = {};
+        for (const [k, v] of Object.entries(val)) {
+          if (v !== undefined) fields[k] = toFirestoreValue(v);
+        }
+        return { mapValue: { fields } };
+      }
+      return { stringValue: String(val) };
+    }
+
+    async function patchFirestoreFields(fieldsObj) {
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const session = getActiveSession();
+      const maskParams = Object.keys(fieldsObj).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}?${maskParams}`;
+      const fsFields = {};
+      for (const [k, v] of Object.entries(fieldsObj)) {
+        fsFields[k] = toFirestoreValue(v);
+      }
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ fields: fsFields })
+      });
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`Firestore HTTP ${res.status}: ${txt.slice(0, 120)}`);
+      }
+      return await res.json();
+    }
+
+    function checkStaticPinGate() {
+      if (IS_LOCAL_SERVER || location.protocol === 'file:') return true;
+      const params = new URLSearchParams(location.search);
+      const qPin = (params.get('pin') || '').trim();
+      const savedPin = (localStorage.getItem('ny_pin') || '').trim();
+      if (qPin === '2468' || savedPin === '2468') {
+        if (qPin) localStorage.setItem('ny_pin', qPin);
+        return true;
+      }
+      const entered = prompt('News Yatra Review PIN डालें:');
+      if (entered && entered.trim() === '2468') {
+        localStorage.setItem('ny_pin', entered.trim());
+        return true;
+      }
+      document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#facc15;font-family:sans-serif"><h2>Unauthorized</h2><p>कृपया सही PIN (?pin=2468) के साथ खोलें।</p></div>';
+      return false;
+    }
 
     function getStoryStatus(story) {
       if (story.needs_fix) return 'needs_fix';
@@ -384,26 +451,46 @@ window.__REVIEW_DATA__ = null;
     }
 
     async function saveStoryFeedback(story, status, feedbackNote = '') {
-      if (!location.protocol.startsWith('http')) return;
-      try {
-        await fetch('/api/story-feedback', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            session: reviewData?.session || '',
-            id: story.id,
-            headline: story.headline,
-            status,
-            feedbackNote,
-            edited: Boolean(story.edited),
-            images: (story.scenes || []).map((sc) => {
-              const opts = sc.options || [];
-              const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
-              return opts[idx] ? opts[idx].file : null;
-            }).filter(Boolean)
-          })
-        });
-      } catch {}
+      if (IS_LOCAL_SERVER) {
+        try {
+          await fetch('/api/story-feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              session: getActiveSession(),
+              id: story.id,
+              headline: story.headline,
+              status,
+              feedbackNote,
+              edited: Boolean(story.edited),
+              images: (story.scenes || []).map((sc) => {
+                const opts = sc.options || [];
+                const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+                return opts[idx] ? opts[idx].file : null;
+              }).filter(Boolean)
+            })
+          });
+        } catch {}
+        return;
+      }
+      if (location.protocol.startsWith('http')) {
+        try {
+          const allItems = {};
+          for (const s of reviewData?.stories || []) {
+            const st = getStoryStatus(s);
+            if (st === 'approved' || st === 'needs_fix' || s.edited) {
+              allItems[String(s.id)] = {
+                id: s.id,
+                headline: s.headline,
+                status: st,
+                feedbackNote: s.feedbackNote || '',
+                edited: Boolean(s.edited)
+              };
+            }
+          }
+          await patchFirestoreFields({ reviewFeedback: allItems });
+        } catch {}
+      }
     }
 
     async function approveStory(sIdx) {
@@ -433,14 +520,14 @@ window.__REVIEW_DATA__ = null;
       st.edited = true;
       st._showEdit = false;
       render();
-      if (location.protocol.startsWith('http')) {
+      if (IS_LOCAL_SERVER) {
         const statusEl = document.getElementById('build-status');
         try {
           const res = await fetch('/api/edit-story', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
-              session: reviewData?.session || '',
+              session: getActiveSession(),
               id: st.id,
               storyIndex: sIdx,
               headline: st.headline,
@@ -451,6 +538,14 @@ window.__REVIEW_DATA__ = null;
           const data = await res.json();
           if (data.ok) statusEl.textContent = `✅ खबर #${sIdx + 1} एडिट होकर सेव हो गई।`;
         } catch {}
+      } else if (location.protocol.startsWith('http')) {
+        const statusEl = document.getElementById('build-status');
+        try {
+          await saveStoryFeedback(st, getStoryStatus(st), st.feedbackNote || '');
+          statusEl.textContent = `✅ खबर #${sIdx + 1} Firestore में एडिट सेव हो गई।`;
+        } catch (err) {
+          statusEl.textContent = 'Firestore Error: ' + err.message;
+        }
       }
     }
 
@@ -481,23 +576,31 @@ window.__REVIEW_DATA__ = null;
         return;
       }
       statusEl.textContent = `${flagged.length} चिह्नित कहानियों को Firestore में री-रन के लिए भेजा जा रहा है...`;
+      const flaggedList = flagged.map((s) => ({
+        id: s.id,
+        headline: s.headline,
+        story_type: s.story_type,
+        feedbackNote: s.feedbackNote || ''
+      }));
       try {
-        const res = await fetch('/api/rerun-flagged', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({
-            session: reviewData?.session || '',
-            stories: flagged.map((s) => ({
-              id: s.id,
-              headline: s.headline,
-              story_type: s.story_type,
-              feedbackNote: s.feedbackNote || ''
-            }))
-          })
-        });
-        const data = await res.json();
-        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed');
-        statusEl.textContent = `✅ ${data.count} Flagged कहानियाँ री-रन के लिए Firestore में सेव हो गईं (Approved कहानियाँ सुरक्षित हैं)।`;
+        if (IS_LOCAL_SERVER) {
+          const res = await fetch('/api/rerun-flagged', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session: getActiveSession(), stories: flaggedList })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Failed');
+          statusEl.textContent = `✅ ${data.count} Flagged कहानियाँ री-रन के लिए Firestore में सेव हो गईं (Approved कहानियाँ सुरक्षित हैं)।`;
+        } else {
+          await patchFirestoreFields({
+            session: getActiveSession(),
+            status: 'needs_fix_rerun',
+            needsFixStories: flaggedList,
+            needsFixCount: flaggedList.length
+          });
+          statusEl.textContent = `✅ ${flaggedList.length} Flagged कहानियाँ सीधे Firestore में सेव हो गईं (Approved कहानियाँ सुरक्षित हैं)।`;
+        }
       } catch (err) {
         statusEl.textContent = 'Error: ' + err.message;
       }
@@ -507,7 +610,7 @@ window.__REVIEW_DATA__ = null;
       if (window.__REVIEW_DATA__) {
         reviewData = window.__REVIEW_DATA__;
       } else {
-        const res = await fetch('review_data.json');
+        const res = await fetch('review_data.json?t=' + Date.now(), { cache: 'no-store' });
         reviewData = await res.json();
       }
       document.getElementById('meta-summary').textContent =
@@ -632,7 +735,7 @@ window.__REVIEW_DATA__ = null;
       const url = (inputEl && inputEl.value ? inputEl.value : prompt('इस सीन के लिए नया इमेज URL पेस्ट करें (या Cancel दबाकर अपलोड बटन का उपयोग करें):') || '').trim();
       if (!url || !url.startsWith('http')) return;
       const sc = reviewData.stories[sIdx].scenes[scIdx];
-      if (location.protocol.startsWith('http')) {
+      if (IS_LOCAL_SERVER) {
         try {
           const res = await fetch('/api/fetch-url', {
             method: 'POST',
@@ -673,7 +776,7 @@ window.__REVIEW_DATA__ = null;
       reader.onload = async () => {
         const sc = reviewData.stories[sIdx].scenes[scIdx];
         const dataUrl = reader.result;
-        if (location.protocol.startsWith('http')) {
+        if (IS_LOCAL_SERVER) {
           try {
             const res = await fetch('/api/upload-image', {
               method: 'POST',
@@ -877,7 +980,7 @@ window.__REVIEW_DATA__ = null;
 
       const statusEl = document.getElementById('build-status');
       const btn = document.getElementById('build-btn');
-      if (location.protocol.startsWith('http')) {
+      if (IS_LOCAL_SERVER) {
         btn.disabled = true;
         statusEl.textContent = 'selected_final.json सेव हो रहा है और वीडियो रेंडर शुरू हो रहा है...';
         try {
@@ -893,6 +996,22 @@ window.__REVIEW_DATA__ = null;
         } finally {
           btn.disabled = false;
         }
+      } else if (location.protocol.startsWith('http')) {
+        btn.disabled = true;
+        statusEl.textContent = 'मंज़ूरी सीधे Firestore में सेव हो रही है...';
+        try {
+          await patchFirestoreFields({
+            session: getActiveSession(),
+            status: 'approved',
+            selectedFinal: finalPayload,
+            approvedAt: new Date().toISOString()
+          });
+          statusEl.textContent = '✅ मंज़ूरी Firestore में सेव हो गई! अब GitHub Actions (render-and-schedule) इसे रेंडर कर सकता है।';
+        } catch (err) {
+          statusEl.textContent = 'Firestore Error: ' + err.message;
+        } finally {
+          btn.disabled = false;
+        }
       } else {
         const blob = new Blob([JSON.stringify(finalPayload, null, 2)], { type: 'application/json' });
         const a = document.createElement('a');
@@ -903,7 +1022,7 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
-    init();
+    if (checkStaticPinGate()) init();
   </script>
 </body>
 </html>

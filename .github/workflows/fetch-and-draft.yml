@@ -1,6 +1,9 @@
 name: Fetch and Draft News Yatra
 # Workflow for 3-cycle scheduled and manual News Yatra draft generation
 
+permissions:
+  contents: write
+
 on:
   schedule:
     - cron: "0 23 * * *"   # 04:30 AM IST (Morning draft ready before 05:00 AM IST -> 06:00 AM live)
@@ -101,6 +104,37 @@ jobs:
             output/*/stories.json
           retention-days: 7
 
+      - name: Prepare public-review bundle for GitHub Pages
+        run: |
+          rm -rf public-review
+          mkdir -p public-review/images
+          cp review.html public-review/review.html
+          cp review.html public-review/index.html
+          cp stories.json public-review/stories.json
+          node -e "
+            const fs = require('fs');
+            const d = JSON.parse(fs.readFileSync('review_data.json', 'utf8'));
+            d.session = '${{ steps.cycle.outputs.session }}';
+            d.firebaseProjectId = 'news-yatra-live';
+            fs.writeFileSync('public-review/review_data.json', JSON.stringify(d, null, 2));
+          "
+          if [ -d images/review_candidates ]; then
+            cp -r images/review_candidates public-review/images/
+          fi
+          if [ -d output ]; then
+            mkdir -p public-review/output
+            cp -r output/* public-review/output/ 2>/dev/null || true
+          fi
+          touch public-review/.nojekyll
+
+      - name: Deploy Co-Review Panel to GitHub Pages
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public-review
+          publish_branch: gh-pages
+          force_orphan: true
+
       - name: Send Telegram approval notification
         if: always()
         env:
@@ -118,11 +152,11 @@ jobs:
           PIN_VAL="${REVIEW_PIN:-2468}"
           BASE_CLEAN="${REVIEW_BASE_URL%/}"
           if [ -z "$BASE_CLEAN" ]; then
-            TARGET_URL="http://127.0.0.1:3456/review.html?pin=${PIN_VAL}"
+            TARGET_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/review.html?pin=${PIN_VAL}"
           elif [[ "$BASE_CLEAN" == *".html"* ]]; then
             TARGET_URL="${BASE_CLEAN}?pin=${PIN_VAL}"
           else
             TARGET_URL="${BASE_CLEAN}/review.html?pin=${PIN_VAL}"
           fi
-          MSG=$(printf "⏰ News Yatra (%s): %s stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link: %s\n\n💡 लिंक पर क्लिक करके सीधे Co-Review पैनल खोलें (PC पर चला रहे हैं तो node review-server.js चालू रखें)।" "${{ steps.cycle.outputs.session }}" "$COUNT" "$TARGET_URL")
+          MSG=$(printf "⏰ News Yatra (%s): %s stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link (24/7): %s\n\n💡 किसी भी मोबाइल/Wi-Fi से सीधे खोलें (PC बंद होने पर भी काम करेगा)।" "${{ steps.cycle.outputs.session }}" "$COUNT" "$TARGET_URL")
           node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);console.log('Telegram notification sent.');})" "$MSG"
