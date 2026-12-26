@@ -73,14 +73,17 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --pull-approved --session=${{ inputs.session }}
 
-      - name: Generate XTTS-v2 audio via Kaggle GPU (if configured)
-        if: env.KAGGLE_USERNAME != '' && env.KAGGLE_KEY != ''
+      - name: Generate F5-TTS audio via Kaggle GPU (if configured)
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
         run: |
-          pip install -q kaggle
-          node generate-audio.js --session=${{ inputs.session }} --date=${{ steps.meta.outputs.ist_date }}
+          if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
+            pip install -q kaggle
+            node generate-audio.js --session=${{ inputs.session }} --date=${{ steps.meta.outputs.ist_date }}
+          else
+            echo "Skipping Kaggle F5-TTS: missing secrets"
+          fi
 
       - name: Verify XTTS audio files exist (Kaggle or pre-generated)
         run: |
