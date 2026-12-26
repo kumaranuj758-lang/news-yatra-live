@@ -305,12 +305,6 @@ window.__REVIEW_DATA__ = null;
             </div>
           </div>
           <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>
-          ${story.audioFile ? `
-            <div class="audio-panel">
-              <audio controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
-              <span class="dur-pill">⏱ ${Number(story.audioDuration || 0).toFixed(1)}s</span>
-            </div>
-          ` : ''}
           ${story.script ? `
             <details class="script-box">
               <summary>स्क्रिप्ट पढ़ें (Show Script)</summary>
@@ -318,6 +312,12 @@ window.__REVIEW_DATA__ = null;
             </details>
           ` : ''}
           <div class="scenes-grid" id="grid-${sIdx}"></div>
+          ${story.audioFile ? `
+            <div class="audio-panel">
+              <audio controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
+              <span class="dur-pill">⏱ ${Number(story.audioDuration || 0).toFixed(1)}s</span>
+            </div>
+          ` : ''}
         `;
         root.appendChild(card);
 
