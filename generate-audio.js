@@ -34,15 +34,25 @@ async function runKaggleXtts(workDir, storiesPath, audioDir) {
   console.log(`Triggering Kaggle GPU F5-TTS kernel (${kernelSlug})...`);
   execFileSync('kaggle', ['kernels', 'push', '-p', tmpKaggle], { stdio: 'inherit' });
 
-  const deadline = Date.now() + 25 * 60 * 1000;
+  const deadline = Date.now() + 10 * 60 * 1000;
+  let completed = false;
   while (Date.now() < deadline) {
     await new Promise((r) => setTimeout(r, 20000));
     const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' });
     console.log('Kaggle status:', statusOut.trim());
-    if (/complete/i.test(statusOut)) break;
+    if (/complete/i.test(statusOut)) {
+      completed = true;
+      break;
+    }
     if (/error|cancel/i.test(statusOut)) {
       throw new Error(`Kaggle XTTS kernel failed: ${statusOut.trim()}`);
     }
+  }
+
+  if (!completed) {
+    console.warn('⚠️ Kaggle F5-TTS timed out after 10 minutes (still QUEUED/RUNNING); skipping audio download for now.');
+    fs.rmSync(tmpKaggle, { recursive: true, force: true });
+    return 'timed_out';
   }
 
   execFileSync('kaggle', ['kernels', 'output', kernelSlug, '-p', audioDir], { stdio: 'inherit' });
@@ -158,7 +168,12 @@ async function main() {
   const forceRegen = process.argv.includes('--force');
 
   // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU XTTS-v2 batch
-  const usedKaggle = await runKaggleXtts(workDir, storiesPath, ctx.audioDir);
+  const kaggleResult = await runKaggleXtts(workDir, storiesPath, ctx.audioDir);
+  if (kaggleResult === 'timed_out') {
+    console.warn('⚠️ Skipping audio metadata update because Kaggle F5-TTS timed out while QUEUED.');
+    return;
+  }
+  const usedKaggle = kaggleResult === true;
 
   for (let i = 0; i < stories.length; i++) {
     if (onlyStoryIdx >= 0 && i !== onlyStoryIdx) continue;

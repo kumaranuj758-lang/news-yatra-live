@@ -75,6 +75,7 @@ jobs:
           python3 image_selector.py --review-all
 
       - name: Generate F5-TTS audio via Kaggle GPU (if configured)
+        continue-on-error: true
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
