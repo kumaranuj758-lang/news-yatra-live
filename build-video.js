@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { chromium } = require('playwright');
+const { resolveRunContext, formatIST } = require('./ist-helper');
 
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) {
@@ -11,34 +12,6 @@ if (fs.existsSync(envPath)) {
       process.env[m[1]] = m[2].replace(/^["']|["']$/g, '').trim();
     }
   }
-}
-
-const SESSIONS = {
-  morning: 'सुबह की फटाफट खबरें',
-  afternoon: '12:00 बजे की फटाफट खबरें',
-  evening: '6:00 बजे की फटाफट खबरें'
-};
-
-function formatIST(date = new Date()) {
-  return date.toLocaleString('en-IN', {
-    timeZone: 'Asia/Kolkata',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: true
-  }) + ' IST';
-}
-
-function getSessionFromIST() {
-  const istHour = Number(
-    new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })
-  );
-  if (istHour >= 6 && istHour < 12) return 'morning';
-  if (istHour >= 12 && istHour < 18) return 'afternoon';
-  return 'evening';
 }
 
 function getAudioDurationSec(filePath) {
@@ -207,19 +180,18 @@ async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, 
 }
 
 async function main() {
-  const sessionArg = process.argv.find((a) => a.startsWith('--session='));
-  const requestedSession = sessionArg ? sessionArg.split('=')[1].toLowerCase() : getSessionFromIST();
-  const sessionKey = SESSIONS[requestedSession] ? requestedSession : getSessionFromIST();
-  const sessionTitle = SESSIONS[sessionKey];
+  const workDir = __dirname;
+  const ctx = resolveRunContext(workDir, process.argv, 'render');
+  const sessionKey = ctx.session;
+  const sessionTitle = ctx.sessionTitle;
 
   const templateArg = process.argv.find((a) => a.startsWith('--template='));
   const templateMode = templateArg ? templateArg.split('=')[1].toLowerCase() : 'live';
   const engineArg = process.argv.find((a) => a.startsWith('--voice-engine='));
-  const voiceEngine = (engineArg ? engineArg.split('=')[1] : (process.env.VOICE_ENGINE || 'default')).toLowerCase();
-  const workDir = __dirname;
+  const voiceEngine = (engineArg ? engineArg.split('=')[1] : (process.env.VOICE_ENGINE || 'local')).toLowerCase();
   if (process.argv.includes('--regen-audio')) {
     console.log(`[${formatIST()}] Regenerating audio with VOICE_ENGINE=${voiceEngine}...`);
-    execFileSync(process.execPath, [path.join(workDir, 'generate-audio.js'), `--voice-engine=${voiceEngine}`, '--force'], {
+    execFileSync(process.execPath, [path.join(workDir, 'generate-audio.js'), `--session=${sessionKey}`, `--date=${ctx.istDate}`, '--force'], {
       cwd: workDir,
       stdio: 'inherit'
     });
@@ -231,9 +203,9 @@ async function main() {
   const bumperPath = path.join(workDir, 'bumper.mp4');
   const hasBumper = fs.existsSync(bumperPath);
   const outArg = process.argv.find((a) => a.startsWith('--out='));
-  const outputMp4 = outArg
-    ? path.resolve(workDir, outArg.split('=')[1])
-    : path.join(workDir, 'news-yatra-live-test.mp4');
+  const defaultOut = templateMode === 'upload' ? ctx.uploadMp4 : ctx.liveMp4;
+  const outputMp4 = outArg ? path.resolve(workDir, outArg.split('=')[1]) : defaultOut;
+  fs.mkdirSync(ctx.clipsDir, { recursive: true });
   fs.mkdirSync(path.dirname(outputMp4), { recursive: true });
   const tempDir = path.join(workDir, '.tmp-clips');
 
@@ -322,7 +294,11 @@ async function main() {
     // 2) हर खबर का अलग-अलग क्लिप (ठीक उसके ऑडियो की लंबाई जितना)
     for (let i = 0; i < stories.length; i++) {
       const s = stories[i];
-      const voPath = s.audioFile ? path.join(workDir, s.audioFile) : '';
+      const numPad = String(i + 1).padStart(2, '0');
+      const runAudioCandidate = path.join(ctx.audioDir, `story_${numPad}.mp3`);
+      const voPath = fs.existsSync(runAudioCandidate)
+        ? runAudioCandidate
+        : (s.audioFile ? path.resolve(workDir, s.audioFile) : '');
       const exactVoSec = voPath && fs.existsSync(voPath) ? getAudioDurationSec(voPath) : 0;
       let voSec = exactVoSec > 0 ? exactVoSec : (Number(s.audioMs || 0) / 1000);
       let trimmedVoPath = voPath;
@@ -386,7 +362,7 @@ async function main() {
         `clip-${String(i + 1).padStart(2, '0')}`
       );
 
-      const storyMp4 = path.join(tempDir, `clip-${String(i + 1).padStart(2, '0')}.mp4`);
+      const storyMp4 = path.join(ctx.clipsDir, `story_${String(i + 1).padStart(2, '0')}.mp4`);
       const ffArgs = ['-y', '-ss', String(storyTrim), '-i', storyWebm];
       const hasWhoosh = fs.existsSync(whooshPath);
       if (trimmedVoPath && fs.existsSync(trimmedVoPath) && hasWhoosh) {

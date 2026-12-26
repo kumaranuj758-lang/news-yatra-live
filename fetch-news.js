@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
+const { resolveRunContext } = require('./ist-helper');
 
 // Load .env if present
 const envPath = path.join(__dirname, '.env');
@@ -778,18 +779,21 @@ async function main() {
     s.index = `खबर ${i + 1}/${stories.length}`;
   });
 
-  const sessionArg = process.argv.find((a) => a.startsWith('--session='));
-  const reqSession = sessionArg ? sessionArg.split('=')[1].trim().toLowerCase() : '';
-  const sessionKey = SESSIONS[reqSession] ? reqSession : getSessionFromIST();
+  const ctx = resolveRunContext(workDir, process.argv, 'fetch');
+  fs.mkdirSync(ctx.runDir, { recursive: true });
+  const sessionKey = ctx.session;
   const out = {
-    title: SESSIONS[sessionKey],
+    istDate: ctx.istDate,
+    session: sessionKey,
+    title: ctx.sessionTitle,
     introDuration: 4,
     stories
   };
 
   const storiesPath = path.join(workDir, 'stories.json');
   fs.writeFileSync(storiesPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
-  console.log(`Fetched ${stories.length} stories -> stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_API_KEY ? 'ON' : 'OFF'}, Google CSE: ${GOOGLE_API_KEY && GOOGLE_CSE_CX ? 'ON' : 'OFF (using Bing Clean Search)'})`);
+  fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
+  console.log(`Fetched ${stories.length} stories -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_API_KEY ? 'ON' : 'OFF'}, Google CSE: ${GOOGLE_API_KEY && GOOGLE_CSE_CX ? 'ON' : 'OFF (using Bing Clean Search)'})`);
   for (const s of stories) {
     console.log(`  [${s.id}] (${s.imageMode}) ${s.headline}`);
     if (s.searchQuery) console.log(`       QUERY  -> "${s.searchQuery}"`);

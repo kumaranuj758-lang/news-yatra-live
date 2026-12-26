@@ -1,6 +1,7 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
+const { resolveRunContext } = require('./ist-helper');
 
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) {
@@ -10,6 +11,51 @@ if (fs.existsSync(envPath)) {
       process.env[m[1]] = m[2].replace(/^["']|["']$/g, '').trim();
     }
   }
+}
+
+async function runKaggleXtts(workDir, storiesPath, audioDir) {
+  const kUser = (process.env.KAGGLE_USERNAME || '').trim();
+  const kKey = (process.env.KAGGLE_KEY || '').trim();
+  if (!kUser || !kKey) return false;
+
+  const kaggleSrc = path.join(workDir, 'kaggle-xtts');
+  const tmpKaggle = path.join(workDir, '.tmp-kaggle-xtts');
+  fs.rmSync(tmpKaggle, { recursive: true, force: true });
+  fs.mkdirSync(tmpKaggle, { recursive: true });
+
+  fs.copyFileSync(path.join(kaggleSrc, 'generate_xtts.py'), path.join(tmpKaggle, 'generate_xtts.py'));
+  fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
+
+  const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')
+    .replace(/<KAGGLE_USERNAME>/g, kUser);
+  fs.writeFileSync(path.join(tmpKaggle, 'kernel-metadata.json'), metaRaw, 'utf8');
+  const kernelSlug = `${kUser}/news-yatra-xtts`;
+
+  console.log(`Triggering Kaggle GPU XTTS-v2 kernel (${kernelSlug})...`);
+  execFileSync('kaggle', ['kernels', 'push', '-p', tmpKaggle], { stdio: 'inherit' });
+
+  const deadline = Date.now() + 25 * 60 * 1000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 20000));
+    const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' });
+    console.log('Kaggle status:', statusOut.trim());
+    if (/complete/i.test(statusOut)) break;
+    if (/error|cancel/i.test(statusOut)) {
+      throw new Error(`Kaggle XTTS kernel failed: ${statusOut.trim()}`);
+    }
+  }
+
+  execFileSync('kaggle', ['kernels', 'output', kernelSlug, '-p', audioDir], { stdio: 'inherit' });
+  const nestedAudio = path.join(audioDir, 'audio');
+  if (fs.existsSync(nestedAudio)) {
+    for (const f of fs.readdirSync(nestedAudio)) {
+      if (/^story_\d+\.mp3$/i.test(f)) {
+        fs.renameSync(path.join(nestedAudio, f), path.join(audioDir, f));
+      }
+    }
+  }
+  fs.rmSync(tmpKaggle, { recursive: true, force: true });
+  return true;
 }
 
 async function synthesizeLocalAiVoice(text, rawOutFile) {
@@ -34,9 +80,7 @@ async function synthesizeLocalAiVoice(text, rawOutFile) {
         { stdio: 'inherit', timeout: 180000 }
       );
       if (fs.existsSync(wavOut) && fs.statSync(wavOut).size >= 2048) {
-        if (wavOut !== rawOutFile) {
-          fs.renameSync(wavOut, rawOutFile);
-        }
+        if (wavOut !== rawOutFile) fs.renameSync(wavOut, rawOutFile);
         return true;
       }
       throw new Error('XTTS bridge produced empty audio');
@@ -57,19 +101,15 @@ async function synthesizeLocalAiVoice(text, rawOutFile) {
       body: JSON.stringify({ text, language: 'hi', model, speaker_wav: speakerWav || undefined }),
       signal: AbortSignal.timeout(10000)
     });
-    if (!res.ok) {
-      throw new Error(`LOCAL_TTS_URL HTTP ${res.status} from ${ttsUrl}`);
-    }
+    if (!res.ok) throw new Error(`LOCAL_TTS_URL HTTP ${res.status} from ${ttsUrl}`);
     const buf = Buffer.from(await res.arrayBuffer());
-    if (buf.length < 2048) {
-      throw new Error(`LOCAL_TTS_URL returned empty audio (${buf.length}B)`);
-    }
+    if (buf.length < 2048) throw new Error(`LOCAL_TTS_URL returned empty audio (${buf.length}B)`);
     fs.writeFileSync(rawOutFile, buf);
     return true;
   }
 
   throw new Error(
-    'Local XTTS voice engine not configured or speaker WAV missing. Check LOCAL_XTTS_PYTHON, LOCAL_XTTS_DIR, and LOCAL_SPEAKER_WAV in .env (robotic TTS fallbacks are disabled).'
+    'Neither Kaggle XTTS (KAGGLE_USERNAME/KAGGLE_KEY) nor local XTTS (LOCAL_XTTS_PYTHON/LOCAL_SPEAKER_WAV) is configured (Edge/Madhur fallbacks are disabled).'
   );
 }
 
@@ -105,10 +145,10 @@ const MASTERING_FILTER = [
 
 async function main() {
   const workDir = __dirname;
-  const storiesPath = path.join(workDir, 'stories.json');
-  const audioDir = path.join(workDir, 'audio');
-  fs.mkdirSync(audioDir, { recursive: true });
+  const ctx = resolveRunContext(workDir, process.argv, 'render');
+  fs.mkdirSync(ctx.audioDir, { recursive: true });
 
+  const storiesPath = path.join(workDir, 'stories.json');
   const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
   const stories = Array.isArray(data.stories) ? data.stories : [];
   if (!stories.length) throw new Error('No stories found in stories.json');
@@ -117,11 +157,16 @@ async function main() {
   const onlyStoryIdx = storyArg ? Number(storyArg.split('=')[1]) - 1 : -1;
   const forceRegen = process.argv.includes('--force');
 
+  // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU XTTS-v2 batch
+  const usedKaggle = await runKaggleXtts(workDir, storiesPath, ctx.audioDir);
+
   for (let i = 0; i < stories.length; i++) {
     if (onlyStoryIdx >= 0 && i !== onlyStoryIdx) continue;
     const story = stories[i];
-    const outFile = path.join(audioDir, `story-${i + 1}.mp3`);
-    const rawFile = path.join(audioDir, `_raw-${i + 1}.wav`);
+    const numPad = String(i + 1).padStart(2, '0');
+    const outFile = path.join(ctx.audioDir, `story_${numPad}.mp3`);
+    const relAudio = path.relative(workDir, outFile).replace(/\\/g, '/');
+    const rawFile = path.join(ctx.audioDir, `_raw_${numPad}.wav`);
 
     const cleanHead = cleanHindiSpeech(story.headline || '');
     const anchorOnly = story.anchorScript ? cleanHindiSpeech(story.anchorScript) : '';
@@ -140,14 +185,16 @@ async function main() {
           )
           .slice(0, 2);
 
-    let usedLabel = 'local:xtts_v2';
+    let usedLabel = usedKaggle ? 'kaggle:xtts_v2' : 'local:xtts_v2';
     if (!forceRegen && fs.existsSync(outFile) && fs.statSync(outFile).size > 5120) {
-      usedLabel = 'cached';
+      if (!usedKaggle) usedLabel = 'cached';
     } else {
+      if (usedKaggle) {
+        throw new Error(`Kaggle XTTS finished but missing ${outFile}`);
+      }
       const primaryText = anchorOnly || (extraBullets.length ? `${cleanHead}। ${extraBullets.join('। ')}` : cleanHead);
       await synthesizeLocalAiVoice(primaryText, rawFile);
 
-      // Apply Broadcast Studio FFmpeg Mastering Chain
       execFileSync(
         'ffmpeg',
         ['-y', '-i', rawFile, '-af', MASTERING_FILTER, '-ar', '44100', '-ac', '2', '-b:a', '192k', outFile],
@@ -163,14 +210,15 @@ async function main() {
     ).trim();
 
     const exactMs = Math.round(parseFloat(durStr) * 1000);
-    story.audioFile = `audio/story-${i + 1}.mp3`;
+    story.audioFile = relAudio;
     story.audioMs = exactMs;
     story.duration = Number((exactMs / 1000).toFixed(3));
-    console.log(`Story ${i + 1} [${usedLabel} + Studio Master]: ${outFile} (${exactMs}ms -> slot ${story.duration}s)`);
+    console.log(`Story ${numPad} [${usedLabel}]: ${relAudio} (${exactMs}ms -> slot ${story.duration}s)`);
   }
 
   fs.writeFileSync(storiesPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
-  console.log('Updated stories.json with studio-mastered local XTTS durations.');
+  fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(data, null, 2) + '\n', 'utf8');
+  console.log(`Updated stories.json with XTTS durations in ${ctx.runDir}.`);
 }
 
 main().catch((err) => {

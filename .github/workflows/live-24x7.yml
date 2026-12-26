@@ -1,5 +1,5 @@
 name: Live 24x7 YouTube RTMP Stream
-# Auto-selects active IST slot (6 AM / 12 PM / 6 PM), streams until next boundary (max 19800s), and re-triggers itself
+# Auto-selects active IST slot (6 AM / 12 PM / 6 PM), streams until next boundary (max 19800s), auto-deletes streamed live asset, and re-triggers itself
 
 on:
   workflow_dispatch:
@@ -17,7 +17,7 @@ on:
 
 permissions:
   actions: write
-  contents: read
+  contents: write
 
 jobs:
   stream-live:
@@ -32,12 +32,13 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y ffmpeg fonts-dejavu-core
 
-      - name: Calculate active IST slot and seconds until next boundary (06:00 / 12:00 / 18:00 IST)
+      - name: Calculate active IST date, slot & seconds until next boundary (06:00 / 12:00 / 18:00 IST)
         id: slot
         run: |
           node -e "
             const override = '${{ inputs.session }}';
             const now = new Date();
+            const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
             const istMs = now.getTime() + 19800 * 1000;
             const ist = new Date(istMs);
             const h = ist.getUTCHours();
@@ -51,7 +52,6 @@ jobs:
 
             const session = (override && override !== 'auto') ? override : autoSlot;
 
-            // Next IST boundary: 06:00 (21600), 12:00 (43200), 18:00 (64800), or next day 06:00 (86400 + 21600)
             let nextBoundary = 21600;
             if (secOfDay >= 21600 && secOfDay < 43200) nextBoundary = 43200;
             else if (secOfDay >= 43200 && secOfDay < 64800) nextBoundary = 64800;
@@ -59,17 +59,28 @@ jobs:
 
             const remaining = Math.max(60, Math.min(19800, nextBoundary - secOfDay));
             const fs = require('fs');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ist_date=' + istDate + '\n');
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'session=' + session + '\n');
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'duration=' + remaining + '\n');
-            console.log('Active IST slot:', session, '| Seconds until next boundary (capped 19800):', remaining);
+            console.log('Active IST:', istDate, session, '| Seconds until next boundary (capped 19800):', remaining);
           "
 
       - name: Download live MP4 from GitHub Release (live-latest)
+        id: dl
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release download live-latest -p "live_${{ steps.slot.outputs.session }}.mp4" --clobber
-          ls -lh "live_${{ steps.slot.outputs.session }}.mp4"
+          DATED_ASSET="live_${{ steps.slot.outputs.ist_date }}_${{ steps.slot.outputs.session }}.mp4"
+          FALLBACK_ASSET="live_${{ steps.slot.outputs.session }}.mp4"
+          if gh release download live-latest -p "$DATED_ASSET" --clobber; then
+            echo "live_asset=$DATED_ASSET" >> "$GITHUB_OUTPUT"
+          elif gh release download live-latest -p "$FALLBACK_ASSET" --clobber; then
+            echo "live_asset=$FALLBACK_ASSET" >> "$GITHUB_OUTPUT"
+          else
+            echo "ERROR: Neither $DATED_ASSET nor $FALLBACK_ASSET found in release live-latest."
+            exit 1
+          fi
+          ls -lh live_*.mp4
 
       - name: Stream to YouTube (and Facebook Live if configured) with IST drawtext clock until next boundary
         env:
@@ -78,10 +89,10 @@ jobs:
           FACEBOOK_STREAM_KEY: ${{ secrets.FACEBOOK_STREAM_KEY }}
         run: |
           set +x
-          INPUT_MP4="live_${{ steps.slot.outputs.session }}.mp4"
+          INPUT_MP4="${{ steps.dl.outputs.live_asset }}"
           DUR="${{ steps.slot.outputs.duration }}"
           if [ ! -f "$INPUT_MP4" ]; then
-            echo "ERROR: $INPUT_MP4 not found in release live-latest."
+            echo "ERROR: $INPUT_MP4 not found."
             exit 1
           fi
           if [ -z "$YOUTUBE_STREAM_KEY" ]; then
@@ -102,6 +113,17 @@ jobs:
               -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -g 60 \
               -c:a aac -b:a 192k -ar 44100 \
               -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}" || [ $? -eq 124 ]
+          fi
+
+      - name: Auto-delete streamed live asset from GitHub Release (keep upload_*.mp4)
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          LIVE_ASSET="${{ steps.dl.outputs.live_asset }}"
+          if [ -n "$LIVE_ASSET" ] && [[ "$LIVE_ASSET" == live_*.mp4 ]]; then
+            gh release delete-asset live-latest "$LIVE_ASSET" -y || true
+            echo "Cleaned up streamed asset: $LIVE_ASSET (upload_*.mp4 preserved)."
           fi
 
       - name: Auto-retrigger next 24x7 stream segment

@@ -29,16 +29,28 @@ jobs:
         with:
           node-version: "22"
 
-      - name: Resolve IST date & upload filename
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Resolve IST date, folder & filenames
         id: meta
         run: |
           IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
           SESSION="${{ inputs.session }}"
           SESSION_CAP="$(tr '[:lower:]' '[:upper:]' <<< ${SESSION:0:1})${SESSION:1}"
-          UPLOAD_FILE="upload_${IST_DATE}_${SESSION}.mp4"
+          RUN_DIR="output/${IST_DATE}_${SESSION}"
+          LIVE_FILE="${RUN_DIR}/live_${IST_DATE}_${SESSION}.mp4"
+          UPLOAD_FILE="${RUN_DIR}/upload_${IST_DATE}_${SESSION}.mp4"
+          mkdir -p "${RUN_DIR}/audio" "${RUN_DIR}/clips"
           echo "ist_date=$IST_DATE" >> "$GITHUB_OUTPUT"
           echo "session_cap=$SESSION_CAP" >> "$GITHUB_OUTPUT"
+          echo "run_dir=$RUN_DIR" >> "$GITHUB_OUTPUT"
+          echo "live_file=$LIVE_FILE" >> "$GITHUB_OUTPUT"
           echo "upload_file=$UPLOAD_FILE" >> "$GITHUB_OUTPUT"
+          echo "live_name=live_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
+          echo "upload_name=upload_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
 
       - name: Install FFmpeg & Hindi fonts
         run: |
@@ -61,39 +73,49 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --pull-approved --session=${{ inputs.session }}
 
-      - name: Verify pre-generated local XTTS audio files
+      - name: Generate XTTS-v2 audio via Kaggle GPU (if configured)
+        if: env.KAGGLE_USERNAME != '' && env.KAGGLE_KEY != ''
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
         run: |
-          if ! ls audio/story-*.mp3 1> /dev/null 2>&1; then
-            echo "ERROR: Pre-generated audio/story-*.mp3 files not found. Run local XTTS (node generate-audio.js) first and include audio/."
+          pip install -q kaggle
+          node generate-audio.js --session=${{ inputs.session }} --date=${{ steps.meta.outputs.ist_date }}
+
+      - name: Verify XTTS audio files exist (Kaggle or pre-generated)
+        run: |
+          RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
+          if ! ls "$RUN_AUDIO"/story_*.mp3 1> /dev/null 2>&1 && ! ls audio/story*.mp3 1> /dev/null 2>&1; then
+            echo "ERROR: XTTS audio files not found. Configure KAGGLE_USERNAME/KAGGLE_KEY or provide pre-generated story_*.mp3."
             exit 1
           fi
-          ls -lh audio/story-*.mp3
+          ls -lh "$RUN_AUDIO"/story_*.mp3 2>/dev/null || ls -lh audio/story*.mp3
 
       - name: Render Live 1080p video (index.html, hideClock=true)
-        run: node build-video.js --session=${{ inputs.session }} --template=live --out=live_${{ inputs.session }}.mp4
+        run: node build-video.js --session=${{ inputs.session }} --date=${{ steps.meta.outputs.ist_date }} --template=live --out=${{ steps.meta.outputs.live_file }}
 
       - name: Render Upload 1080p video (index-upload.html)
-        run: node build-video.js --session=${{ inputs.session }} --template=upload --out=${{ steps.meta.outputs.upload_file }}
+        run: node build-video.js --session=${{ inputs.session }} --date=${{ steps.meta.outputs.ist_date }} --template=upload --out=${{ steps.meta.outputs.upload_file }}
 
-      - name: Publish rendered MP4s to GitHub Release (live-latest)
+      - name: Publish rendered MP4s to GitHub Release (live-latest) & remove local live MP4
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view live-latest || gh release create live-latest --title "News Yatra Live Latest" --notes "Latest approved 3-cycle bulletins"
-          gh release upload live-latest "live_${{ inputs.session }}.mp4" "${{ steps.meta.outputs.upload_file }}" --clobber
+          gh release upload live-latest "${{ steps.meta.outputs.live_file }}" "${{ steps.meta.outputs.upload_file }}" --clobber
+          rm -f "${{ steps.meta.outputs.live_file }}"
+          echo "Deleted temporary local copy ${{ steps.meta.outputs.live_file }}; kept ${{ steps.meta.outputs.upload_file }}."
 
       - name: Update Firestore status to rendered
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --push-rendered --session=${{ inputs.session }}
 
-      - name: Upload rendered Live & Upload MP4 artifacts
+      - name: Upload rendered Upload MP4 artifact
         uses: actions/upload-artifact@v4
         with:
           name: news-yatra-rendered-${{ inputs.session }}
-          path: |
-            live_${{ inputs.session }}.mp4
-            ${{ steps.meta.outputs.upload_file }}
+          path: ${{ steps.meta.outputs.upload_file }}
           retention-days: 7
 
       - name: Send Telegram success notification
@@ -109,9 +131,10 @@ jobs:
           fi
           IST_DATE="${{ steps.meta.outputs.ist_date }}"
           SESSION_CAP="${{ steps.meta.outputs.session_cap }}"
-          UPLOAD_FILE="${{ steps.meta.outputs.upload_file }}"
-          DL_URL="https://github.com/${{ github.repository }}/releases/download/live-latest/${UPLOAD_FILE}"
-          MSG=$(printf "✅ News Yatra Render Complete!\n📅 %s | %s\n🎬 File: %s\n⬇️ Download: %s\n📡 Note: Live video (live_%s.mp4) has been scheduled separately and will auto-delete after streaming." "$IST_DATE" "$SESSION_CAP" "$UPLOAD_FILE" "$DL_URL" "${{ inputs.session }}")
+          UPLOAD_NAME="${{ steps.meta.outputs.upload_name }}"
+          LIVE_NAME="${{ steps.meta.outputs.live_name }}"
+          DL_URL="https://github.com/${{ github.repository }}/releases/download/live-latest/${UPLOAD_NAME}"
+          MSG=$(printf "✅ News Yatra Render Complete!\n📅 %s | %s\n🎬 File: %s\n⬇️ Download: %s\n📡 Note: Live video (%s) has been scheduled separately and will auto-delete after streaming." "$IST_DATE" "$SESSION_CAP" "$UPLOAD_NAME" "$DL_URL" "$LIVE_NAME")
           node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);console.log('Telegram success notification sent.');})" "$MSG"
 
       - name: Send Telegram failure alert

@@ -30,6 +30,7 @@ ticker.txt
 audio/story-*.mp3
 audio/_*
 queue/
+output/
 bin/
 
 # Android build outputs
