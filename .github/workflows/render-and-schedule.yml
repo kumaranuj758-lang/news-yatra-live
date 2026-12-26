@@ -29,6 +29,17 @@ jobs:
         with:
           node-version: "22"
 
+      - name: Resolve IST date & upload filename
+        id: meta
+        run: |
+          IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          SESSION="${{ inputs.session }}"
+          SESSION_CAP="$(tr '[:lower:]' '[:upper:]' <<< ${SESSION:0:1})${SESSION:1}"
+          UPLOAD_FILE="upload_${IST_DATE}_${SESSION}.mp4"
+          echo "ist_date=$IST_DATE" >> "$GITHUB_OUTPUT"
+          echo "session_cap=$SESSION_CAP" >> "$GITHUB_OUTPUT"
+          echo "upload_file=$UPLOAD_FILE" >> "$GITHUB_OUTPUT"
+
       - name: Install FFmpeg & Hindi fonts
         run: |
           sudo apt-get update
@@ -62,14 +73,14 @@ jobs:
         run: node build-video.js --session=${{ inputs.session }} --template=live --out=live_${{ inputs.session }}.mp4
 
       - name: Render Upload 1080p video (index-upload.html)
-        run: node build-video.js --session=${{ inputs.session }} --template=upload --out=upload_${{ inputs.session }}.mp4
+        run: node build-video.js --session=${{ inputs.session }} --template=upload --out=${{ steps.meta.outputs.upload_file }}
 
       - name: Publish rendered MP4s to GitHub Release (live-latest)
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release view live-latest || gh release create live-latest --title "News Yatra Live Latest" --notes "Latest approved 3-cycle bulletins"
-          gh release upload live-latest "live_${{ inputs.session }}.mp4" "upload_${{ inputs.session }}.mp4" --clobber
+          gh release upload live-latest "live_${{ inputs.session }}.mp4" "${{ steps.meta.outputs.upload_file }}" --clobber
 
       - name: Update Firestore status to rendered
         env:
@@ -82,5 +93,40 @@ jobs:
           name: news-yatra-rendered-${{ inputs.session }}
           path: |
             live_${{ inputs.session }}.mp4
-            upload_${{ inputs.session }}.mp4
+            ${{ steps.meta.outputs.upload_file }}
           retention-days: 7
+
+      - name: Send Telegram success notification
+        if: success()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set +x
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; skipping Telegram notification."
+            exit 0
+          fi
+          IST_DATE="${{ steps.meta.outputs.ist_date }}"
+          SESSION_CAP="${{ steps.meta.outputs.session_cap }}"
+          UPLOAD_FILE="${{ steps.meta.outputs.upload_file }}"
+          DL_URL="https://github.com/${{ github.repository }}/releases/download/live-latest/${UPLOAD_FILE}"
+          MSG=$(printf "✅ News Yatra Render Complete!\n📅 %s | %s\n🎬 File: %s\n⬇️ Download: %s\n📡 Note: Live video (live_%s.mp4) has been scheduled separately and will auto-delete after streaming." "$IST_DATE" "$SESSION_CAP" "$UPLOAD_FILE" "$DL_URL" "${{ inputs.session }}")
+          node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);console.log('Telegram success notification sent.');})" "$MSG"
+
+      - name: Send Telegram failure alert
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set +x
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; skipping Telegram alert."
+            exit 0
+          fi
+          IST_DATE="${{ steps.meta.outputs.ist_date }}"
+          SESSION_CAP="${{ steps.meta.outputs.session_cap }}"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          MSG=$(printf "❌ News Yatra Render/Upload FAILED!\n📅 %s | %s\n🔗 Run: %s" "$IST_DATE" "$SESSION_CAP" "$RUN_URL")
+          node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);console.log('Telegram failure alert sent.');})" "$MSG"
