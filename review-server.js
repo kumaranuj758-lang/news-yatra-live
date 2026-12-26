@@ -658,42 +658,85 @@ const server = http.createServer((req, res) => {
     return;
   }
 
-  res.writeHead(200, {
+  const headers = {
     'Content-Type': contentType,
     'Content-Length': stat.size,
     'Accept-Ranges': 'bytes'
-  });
+  };
+  if (ext === '.json' || ext === '.html') {
+    headers['Cache-Control'] = 'no-store, no-cache, must-revalidate';
+  }
+  res.writeHead(200, headers);
   fs.createReadStream(fullPath).pipe(res);
 });
 
+function resolveGhExe() {
+  const candidates = [
+    'gh',
+    'C:\\Program Files\\GitHub CLI\\gh.exe',
+    'C:\\Program Files (x86)\\GitHub CLI\\gh.exe',
+    process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'Programs', 'GitHub CLI', 'gh.exe') : ''
+  ].filter(Boolean);
+  for (const c of candidates) {
+    if (c === 'gh') {
+      try {
+        execFileSync('gh', ['--version'], { stdio: 'ignore', timeout: 5000 });
+        return 'gh';
+      } catch {}
+    } else if (fs.existsSync(c)) {
+      return c;
+    }
+  }
+  throw new Error('GitHub CLI (gh) not found in PATH or Program Files');
+}
+
 function syncDraftFromGitHub(requestedSession = '') {
-  const session = ['morning', 'afternoon', 'evening'].includes(requestedSession.toLowerCase())
+  const ghExe = resolveGhExe();
+  const preferredSession = ['morning', 'afternoon', 'evening'].includes(requestedSession.toLowerCase())
     ? requestedSession.toLowerCase()
     : getSessionFromIST();
   const runId = execFileSync(
-    'gh',
+    ghExe,
     ['run', 'list', '--workflow=fetch-and-draft.yml', '--status=success', '--limit=1', '--json', 'databaseId', '-q', '.[0].databaseId'],
     { cwd: WORK_DIR, encoding: 'utf8', timeout: 20000 }
   ).trim();
   if (!runId) {
     throw new Error('No successful fetch-and-draft.yml run found on GitHub');
   }
+
+  const artifactsRaw = execFileSync(
+    ghExe,
+    ['api', `repos/kumaranuj758-lang/news-yatra-live/actions/runs/${runId}/artifacts`, '--jq', '.artifacts[].name'],
+    { cwd: WORK_DIR, encoding: 'utf8', timeout: 20000 }
+  ).trim();
+  const artifactNames = artifactsRaw.split(/\r?\n/).map((s) => s.trim()).filter(Boolean);
+  const preferredName = `news-yatra-drafts-${preferredSession}`;
+  const artifactName = artifactNames.includes(preferredName)
+    ? preferredName
+    : artifactNames.find((n) => n.startsWith('news-yatra-drafts-'));
+  if (!artifactName) {
+    throw new Error(`No news-yatra-drafts-* artifact found in run ${runId} (found: ${artifactNames.join(', ') || 'none'})`);
+  }
+  const session = artifactName.replace('news-yatra-drafts-', '');
+
   const tmpSync = path.join(WORK_DIR, '.tmp-draft-sync');
   fs.rmSync(tmpSync, { recursive: true, force: true });
   fs.mkdirSync(tmpSync, { recursive: true });
   try {
     execFileSync(
-      'gh',
-      ['run', 'download', runId, '-n', `news-yatra-drafts-${session}`, '-D', tmpSync],
+      ghExe,
+      ['run', 'download', runId, '-n', artifactName, '-D', tmpSync],
       { cwd: WORK_DIR, encoding: 'utf8', timeout: 120000 }
     );
+    const nestedDir = path.join(tmpSync, artifactName);
+    const srcRoot = fs.existsSync(path.join(nestedDir, 'review_data.json')) ? nestedDir : tmpSync;
     for (const fileName of ['stories.json', 'review_data.json']) {
-      const src = path.join(tmpSync, fileName);
+      const src = path.join(srcRoot, fileName);
       if (fs.existsSync(src)) {
         fs.copyFileSync(src, path.join(WORK_DIR, fileName));
       }
     }
-    const candSrc = path.join(tmpSync, 'images', 'review_candidates');
+    const candSrc = path.join(srcRoot, 'images', 'review_candidates');
     const candDst = path.join(WORK_DIR, 'images', 'review_candidates');
     if (fs.existsSync(candSrc)) {
       fs.rmSync(candDst, { recursive: true, force: true });
@@ -706,7 +749,7 @@ function syncDraftFromGitHub(requestedSession = '') {
     reviewPending = storyCount > 0;
     videoReady = false;
     lastUpdated = new Date().toISOString();
-    return { ok: true, session, runId, storyCount };
+    return { ok: true, session, artifactName, runId, storyCount };
   } finally {
     fs.rmSync(tmpSync, { recursive: true, force: true });
   }
