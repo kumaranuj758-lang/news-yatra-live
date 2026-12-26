@@ -71,10 +71,11 @@ jobs:
           gh release download live-latest -p "live_${{ steps.slot.outputs.session }}.mp4" --clobber
           ls -lh "live_${{ steps.slot.outputs.session }}.mp4"
 
-      - name: Stream to YouTube RTMP with IST drawtext clock until next boundary
+      - name: Stream to YouTube (and Facebook Live if configured) with IST drawtext clock until next boundary
         env:
           TZ: "IST-5:30"
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+          FACEBOOK_STREAM_KEY: ${{ secrets.FACEBOOK_STREAM_KEY }}
         run: |
           set +x
           INPUT_MP4="live_${{ steps.slot.outputs.session }}.mp4"
@@ -87,12 +88,21 @@ jobs:
             echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
             exit 1
           fi
-          echo "Streaming $INPUT_MP4 for ${DUR}s..."
-          timeout "$DUR" ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i "$INPUT_MP4" \
-            -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8" \
-            -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -g 60 \
-            -c:a aac -b:a 192k -ar 44100 \
-            -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}" || [ $? -eq 124 ]
+          if [ -n "$FACEBOOK_STREAM_KEY" ]; then
+            echo "Simulcasting $INPUT_MP4 to YouTube + Facebook Live for ${DUR}s..."
+            timeout "$DUR" ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i "$INPUT_MP4" \
+              -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8" \
+              -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -g 60 \
+              -c:a aac -b:a 192k -ar 44100 -flags +global_header \
+              -f tee -map 0:v -map 0:a "[f=flv:onfail=ignore]rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}|[f=flv:onfail=ignore]rtmps://live-api-s.facebook.com:443/rtmp/${FACEBOOK_STREAM_KEY}" || [ $? -eq 124 ]
+          else
+            echo "Streaming $INPUT_MP4 to YouTube Live for ${DUR}s..."
+            timeout "$DUR" ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i "$INPUT_MP4" \
+              -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8" \
+              -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -g 60 \
+              -c:a aac -b:a 192k -ar 44100 \
+              -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}" || [ $? -eq 124 ]
+          fi
 
       - name: Auto-retrigger next 24x7 stream segment
         if: always()
