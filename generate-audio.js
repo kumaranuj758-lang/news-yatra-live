@@ -218,6 +218,25 @@ async function main() {
 
   fs.writeFileSync(storiesPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(data, null, 2) + '\n', 'utf8');
+
+  const reviewPath = path.join(workDir, 'review_data.json');
+  if (fs.existsSync(reviewPath)) {
+    try {
+      const rev = JSON.parse(fs.readFileSync(reviewPath, 'utf8'));
+      const byId = new Map(stories.map((s) => [s.id, s]));
+      for (const rs of rev.stories || []) {
+        const match = byId.get(rs.id);
+        if (match && match.audioFile) {
+          rs.audioFile = match.audioFile;
+          rs.audioDuration = match.duration || 0;
+        }
+      }
+      fs.writeFileSync(reviewPath, JSON.stringify(rev, null, 2) + '\n', 'utf8');
+      console.log('Updated review_data.json with audioFile and audioDuration.');
+    } catch (e) {
+      console.warn('Could not update review_data.json with audio metadata:', e.message);
+    }
+  }
   console.log(`Updated stories.json with XTTS durations in ${ctx.runDir}.`);
 }
 

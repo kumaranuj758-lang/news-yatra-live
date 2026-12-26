@@ -742,6 +742,11 @@ function syncDraftFromGitHub(requestedSession = '') {
       fs.rmSync(candDst, { recursive: true, force: true });
       fs.cpSync(candSrc, candDst, { recursive: true });
     }
+    const outSrc = path.join(srcRoot, 'output');
+    const outDst = path.join(WORK_DIR, 'output');
+    if (fs.existsSync(outSrc)) {
+      fs.cpSync(outSrc, outDst, { recursive: true, force: true });
+    }
     const revData = fs.existsSync(reviewJsonPath)
       ? JSON.parse(fs.readFileSync(reviewJsonPath, 'utf8'))
       : { stories: [] };

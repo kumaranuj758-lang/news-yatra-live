@@ -88,16 +88,27 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --pull-approved --session=${{ inputs.session }}
 
-      - name: Generate F5-TTS audio via Kaggle GPU (if configured)
+      - name: Generate F5-TTS audio via Kaggle GPU (only if missing from draft artifact)
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
         run: |
-          if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
+          RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
+          if ! ls "$RUN_AUDIO"/story_*.mp3 1> /dev/null 2>&1; then
+            ALT_AUDIO=$(find output -type d -name "audio" 2>/dev/null | head -n 1)
+            if [ -n "$ALT_AUDIO" ] && ls "$ALT_AUDIO"/story_*.mp3 1> /dev/null 2>&1; then
+              mkdir -p "$RUN_AUDIO"
+              cp -f "$ALT_AUDIO"/story_*.mp3 "$RUN_AUDIO"/
+              echo "Copied pre-generated audio from $ALT_AUDIO -> $RUN_AUDIO"
+            fi
+          fi
+          if ls "$RUN_AUDIO"/story_*.mp3 1> /dev/null 2>&1; then
+            echo "Pre-generated story_*.mp3 already present from draft artifact; skipping Kaggle F5-TTS."
+          elif [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
             pip install -q kaggle
             node generate-audio.js --session=${{ inputs.session }} --date=${{ steps.meta.outputs.ist_date }}
           else
-            echo "Skipping Kaggle F5-TTS: missing secrets"
+            echo "Skipping Kaggle F5-TTS: missing secrets and no pre-generated audio."
           fi
 
       - name: Verify XTTS audio files exist (Kaggle or pre-generated)

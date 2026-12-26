@@ -37,8 +37,13 @@ jobs:
       - name: Install Node dependencies
         run: npm install
 
-      - name: Install Python dependencies
-        run: pip install -r requirements.txt
+      - name: Install Python & Kaggle CLI dependencies
+        run: |
+          pip install -r requirements.txt
+          pip install -q kaggle
+          if ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
 
       - name: Detect active IST broadcast cycle
         id: cycle
@@ -65,9 +70,26 @@ jobs:
         run: |
           node fetch-news.js --session=${{ steps.cycle.outputs.session }}
           python3 image_selector.py --review-all
-          node firebase-sync.js --push-draft --session=${{ steps.cycle.outputs.session }}
 
-      - name: Upload draft bulletin & candidate images
+      - name: Generate F5-TTS audio via Kaggle GPU (if configured)
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+        run: |
+          if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
+            node generate-audio.js --session=${{ steps.cycle.outputs.session }}
+          else
+            echo "Skipping Kaggle F5-TTS: KAGGLE_USERNAME / KAGGLE_KEY not set."
+          fi
+
+      - name: Push Firestore draft metadata
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node firebase-sync.js --push-draft --session=${{ steps.cycle.outputs.session }}
+
+      - name: Upload draft bulletin, candidate images & audio
         uses: actions/upload-artifact@v4
         with:
           name: news-yatra-drafts-${{ steps.cycle.outputs.session }}
@@ -75,6 +97,8 @@ jobs:
             stories.json
             review_data.json
             images/review_candidates/
+            output/*/audio/story_*.mp3
+            output/*/stories.json
           retention-days: 7
 
       - name: Send Telegram approval notification
