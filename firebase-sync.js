@@ -107,6 +107,22 @@ async function pushApproved(fb, session, finalDataArg) {
   console.log(`Pushed ${session} approved selections to Firestore (${finalData.stories.length} stories, status=approved).`);
 }
 
+async function pushFlagged(fb, session, flaggedPayload) {
+  const { db, admin } = fb;
+  const stories = Array.isArray(flaggedPayload?.stories) ? flaggedPayload.stories : [];
+  await db.collection('news_yatra_bulletins').doc(session).set(
+    {
+      session,
+      status: 'needs_fix_rerun',
+      needsFixStories: stories,
+      needsFixCount: stories.length,
+      needsFixUpdatedAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+  console.log(`Pushed ${stories.length} flagged stories for ${session} to Firestore (status=needs_fix_rerun).`);
+}
+
 async function pushRendered(fb, session) {
   const { db, admin } = fb;
   await db.collection('news_yatra_bulletins').doc(session).set(
@@ -133,6 +149,10 @@ async function main() {
     await pushDraft(fb, session);
   } else if (process.argv.includes('--push-approved')) {
     await pushApproved(fb, session);
+  } else if (process.argv.includes('--push-flagged')) {
+    const flaggedPath = path.join(WORK_DIR, 'flagged_stories.json');
+    const payload = fs.existsSync(flaggedPath) ? JSON.parse(fs.readFileSync(flaggedPath, 'utf8')) : { stories: [] };
+    await pushFlagged(fb, session, payload);
   } else if (process.argv.includes('--pull-approved')) {
     await pullApproved(fb, session);
   } else if (process.argv.includes('--push-rendered')) {
@@ -154,6 +174,7 @@ module.exports = {
   initFirebase,
   pushDraft,
   pushApproved,
+  pushFlagged,
   pullApproved,
   pushRendered
 };

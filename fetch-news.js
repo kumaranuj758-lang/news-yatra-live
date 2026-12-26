@@ -145,7 +145,11 @@ const PUBLISHER_NAMES = [
 ];
 
 function stripPublisher(str = '') {
-  let out = str.replace(/https?:\/\/\S+/gi, ' ');
+  let out = str
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/Comprehensive up-to-date news coverage,?\s*aggregated from sources all over the world by Google News\.?/gi, ' ')
+    .replace(/aggregated from sources all over the world by Google News\.?/gi, ' ')
+    .replace(/Comprehensive up-to-date news coverage\.?/gi, ' ');
   for (const name of PUBLISHER_NAMES) {
     const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
     out = out.replace(new RegExp(`\\s*[-|–—:]?\\s*\\b${escaped}\\b\\s*`, 'gi'), ' ');
@@ -444,12 +448,15 @@ function stripLeadingEnglishPrefix(str = '') {
 
 function stripMetaPhrases(str = '') {
   return str
+    .replace(/Comprehensive up-to-date news coverage,?\s*aggregated from sources all over the world by Google News\.?/gi, ' ')
+    .replace(/aggregated from sources all over the world by Google News\.?/gi, ' ')
+    .replace(/Comprehensive up-to-date news coverage\.?/gi, ' ')
     .split('।')
     .map((s) => s.trim())
     .filter(
       (s) =>
         s &&
-        !/वैश्विक समाचार|गूगल न्यूज़|Google News|समेकित समाचार|अद्यतन कवरेज|विभिन्न स्रोतों से|RSS/i.test(s)
+        !/वैश्विक समाचार|गूगल न्यूज़|Google News|Comprehensive up-to-date|aggregated from sources|समेकित समाचार|अद्यतन कवरेज|विभिन्न स्रोतों से|RSS/i.test(s)
     )
     .join('। ')
     .trim();

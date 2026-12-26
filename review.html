@@ -176,6 +176,45 @@
     .btn-util { background: #1e3a8a; color: #f8fafc; }
     .btn-approve { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; }
     .btn-approve.active { background: #16a34a; color: #fff; border-color: #22c55e; }
+    .btn-flag { background: #1e293b; color: #fca5a5; border: 1px solid #ef4444; }
+    .btn-flag.active { background: #dc2626; color: #fff; border-color: #f87171; }
+    .btn-edit-story { background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; }
+    .btn-edit-story.active { background: #2563eb; color: #fff; }
+    .summary-bar {
+      position: sticky;
+      top: 66px;
+      z-index: 45;
+      background: rgba(11, 34, 77, 0.96);
+      border: 1px solid #1e3a8a;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .summary-counts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12px; font-weight: 700; }
+    .stat-pill { padding: 4px 9px; border-radius: 999px; background: #0f172a; border: 1px solid #334155; }
+    .stat-pill.st-app { color: #4ade80; border-color: #16a34a; }
+    .stat-pill.st-edt { color: #60a5fa; border-color: #2563eb; }
+    .stat-pill.st-fix { color: #f87171; border-color: #dc2626; }
+    .stat-pill.st-pen { color: #facc15; border-color: #ca8a04; }
+    .filter-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .filter-btn { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 10px; font-size: 11px; }
+    .filter-btn.active { background: #facc15; color: #061838; border-color: #facc15; }
+    .btn-rerun-flagged { background: #ea580c; color: #fff; padding: 6px 12px; font-size: 12px; }
+    .speed-pills { display: flex; gap: 4px; align-items: center; }
+    .speed-btn { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+    .speed-btn.active { background: #facc15; color: #061838; border-color: #facc15; }
+    .url-inline { display: flex; gap: 4px; width: 100%; margin-top: 4px; }
+    .url-inline input { flex: 1; background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 5px 8px; font-size: 11px; min-width: 0; }
+    .url-inline button { padding: 5px 8px; font-size: 11px; }
+    .story-actions-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid #1e3a8a; }
+    .inline-panel { margin-top: 10px; background: #061838; border: 1px solid #334155; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .inline-panel input, .inline-panel textarea { width: 100%; box-sizing: border-box; background: #020617; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 7px 9px; font-size: 13px; font-family: inherit; }
+    .inline-panel label { font-size: 11px; color: #93c5fd; font-weight: 700; }
     .footer-bar {
       position: fixed;
       bottom: 0;
@@ -248,6 +287,22 @@
     <button class="tab-btn" id="tab-btn-uploads" onclick="switchTab('uploads')">Upload Videos</button>
   </div>
 
+  <div class="summary-bar" id="summary-bar">
+    <div class="summary-counts" id="summary-counts">
+      <span class="stat-pill st-app">Approved: 0</span>
+      <span class="stat-pill st-edt">Edited: 0</span>
+      <span class="stat-pill st-fix">Needs Fix: 0</span>
+      <span class="stat-pill st-pen">Pending: 0</span>
+    </div>
+    <div class="filter-row">
+      <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All</button>
+      <button class="filter-btn" data-filter="pending" onclick="setFilter('pending')">Pending</button>
+      <button class="filter-btn" data-filter="needs_fix" onclick="setFilter('needs_fix')">Needs Fix</button>
+      <button class="filter-btn" data-filter="approved" onclick="setFilter('approved')">Approved</button>
+      <button class="btn-rerun-flagged" onclick="rerunFlaggedStories()">Re-run Only Flagged Stories</button>
+    </div>
+  </div>
+
   <div id="stories-container"></div>
   <div id="uploads-container" style="display:none"></div>
 
@@ -277,6 +332,176 @@ window.__REVIEW_DATA__ = null;
   </script>
   <script>
     let reviewData = null;
+    let activeFilter = 'all';
+
+    function getStoryStatus(story) {
+      if (story.needs_fix) return 'needs_fix';
+      const scenes = story.scenes || [];
+      if (story.approved || (scenes.length > 0 && scenes.every((sc) => sc.approved))) return 'approved';
+      return 'pending';
+    }
+
+    function isStoryEdited(story) {
+      return Boolean(story.edited || (story.scenes || []).some((sc) => sc.edited));
+    }
+
+    function updateSummaryBar() {
+      const stories = reviewData?.stories || [];
+      let approved = 0, edited = 0, needsFix = 0, pending = 0;
+      for (const s of stories) {
+        const st = getStoryStatus(s);
+        if (st === 'approved') approved++;
+        else if (st === 'needs_fix') needsFix++;
+        else pending++;
+        if (isStoryEdited(s)) edited++;
+      }
+      const countsEl = document.getElementById('summary-counts');
+      if (countsEl) {
+        countsEl.innerHTML = `
+          <span class="stat-pill st-app">Approved: ${approved}</span>
+          <span class="stat-pill st-edt">Edited: ${edited}</span>
+          <span class="stat-pill st-fix">Needs Fix: ${needsFix}</span>
+          <span class="stat-pill st-pen">Pending: ${pending}</span>
+        `;
+      }
+      document.querySelectorAll('.filter-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.filter === activeFilter);
+      });
+    }
+
+    function setFilter(f) {
+      activeFilter = f;
+      render();
+    }
+
+    function setPlaybackRate(sIdx, rate, btnEl) {
+      const audioEl = document.getElementById(`audio-${sIdx}`);
+      if (audioEl) audioEl.playbackRate = rate;
+      if (btnEl && btnEl.parentElement) {
+        btnEl.parentElement.querySelectorAll('.speed-btn').forEach((b) => b.classList.remove('active'));
+        btnEl.classList.add('active');
+      }
+    }
+
+    async function saveStoryFeedback(story, status, feedbackNote = '') {
+      if (!location.protocol.startsWith('http')) return;
+      try {
+        await fetch('/api/story-feedback', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session: reviewData?.session || '',
+            id: story.id,
+            headline: story.headline,
+            status,
+            feedbackNote,
+            edited: Boolean(story.edited),
+            images: (story.scenes || []).map((sc) => {
+              const opts = sc.options || [];
+              const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+              return opts[idx] ? opts[idx].file : null;
+            }).filter(Boolean)
+          })
+        });
+      } catch {}
+    }
+
+    async function approveStory(sIdx) {
+      const st = reviewData.stories[sIdx];
+      st.needs_fix = false;
+      st.approved = true;
+      (st.scenes || []).forEach((sc) => { sc.approved = true; });
+      render();
+      await saveStoryFeedback(st, 'approved', '');
+    }
+
+    function toggleEditPanel(sIdx) {
+      const st = reviewData.stories[sIdx];
+      st._showEdit = !st._showEdit;
+      st._showFlag = false;
+      render();
+    }
+
+    async function saveStoryEdit(sIdx) {
+      const st = reviewData.stories[sIdx];
+      const hEl = document.getElementById(`edit-headline-${sIdx}`);
+      const sEl = document.getElementById(`edit-script-${sIdx}`);
+      const qEl = document.getElementById(`edit-query-${sIdx}`);
+      if (hEl) st.headline = hEl.value.trim();
+      if (sEl) st.script = sEl.value.trim();
+      if (qEl) st.imageQuery = qEl.value.trim();
+      st.edited = true;
+      st._showEdit = false;
+      render();
+      if (location.protocol.startsWith('http')) {
+        const statusEl = document.getElementById('build-status');
+        try {
+          const res = await fetch('/api/edit-story', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              session: reviewData?.session || '',
+              id: st.id,
+              storyIndex: sIdx,
+              headline: st.headline,
+              script: st.script,
+              imageQuery: st.imageQuery || ''
+            })
+          });
+          const data = await res.json();
+          if (data.ok) statusEl.textContent = `✅ खबर #${sIdx + 1} एडिट होकर सेव हो गई।`;
+        } catch {}
+      }
+    }
+
+    function toggleFlagPanel(sIdx) {
+      const st = reviewData.stories[sIdx];
+      st._showFlag = !st._showFlag;
+      st._showEdit = false;
+      render();
+    }
+
+    async function submitStoryFlag(sIdx) {
+      const st = reviewData.stories[sIdx];
+      const noteEl = document.getElementById(`flag-note-${sIdx}`);
+      const note = (noteEl ? noteEl.value : '').trim();
+      st.needs_fix = true;
+      st.approved = false;
+      st.feedbackNote = note;
+      st._showFlag = false;
+      render();
+      await saveStoryFeedback(st, 'needs_fix', note);
+    }
+
+    async function rerunFlaggedStories() {
+      const flagged = (reviewData?.stories || []).filter((s) => s.needs_fix);
+      const statusEl = document.getElementById('build-status');
+      if (!flagged.length) {
+        alert('कोई भी कहानी "Needs Fix" के रूप में चिह्नित नहीं है।');
+        return;
+      }
+      statusEl.textContent = `${flagged.length} चिह्नित कहानियों को Firestore में री-रन के लिए भेजा जा रहा है...`;
+      try {
+        const res = await fetch('/api/rerun-flagged', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            session: reviewData?.session || '',
+            stories: flagged.map((s) => ({
+              id: s.id,
+              headline: s.headline,
+              story_type: s.story_type,
+              feedbackNote: s.feedbackNote || ''
+            }))
+          })
+        });
+        const data = await res.json();
+        if (!res.ok || !data.ok) throw new Error(data.error || 'Failed');
+        statusEl.textContent = `✅ ${data.count} Flagged कहानियाँ री-रन के लिए Firestore में सेव हो गईं (Approved कहानियाँ सुरक्षित हैं)।`;
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+      }
+    }
 
     async function init() {
       if (window.__REVIEW_DATA__) {
@@ -291,9 +516,12 @@ window.__REVIEW_DATA__ = null;
     }
 
     function render() {
+      updateSummaryBar();
       const root = document.getElementById('stories-container');
       root.innerHTML = '';
       (reviewData.stories || []).forEach((story, sIdx) => {
+        const stStatus = getStoryStatus(story);
+        if (activeFilter !== 'all' && stStatus !== activeFilter) return;
         const card = document.createElement('div');
         card.className = 'story-card';
         card.innerHTML = `
@@ -314,8 +542,43 @@ window.__REVIEW_DATA__ = null;
           <div class="scenes-grid" id="grid-${sIdx}"></div>
           ${story.audioFile ? `
             <div class="audio-panel">
-              <audio controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
+              <audio id="audio-${sIdx}" controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
+              <div class="speed-pills">
+                <button class="speed-btn active" onclick="setPlaybackRate(${sIdx}, 1, this)">1x</button>
+                <button class="speed-btn" onclick="setPlaybackRate(${sIdx}, 1.25, this)">1.25x</button>
+                <button class="speed-btn" onclick="setPlaybackRate(${sIdx}, 1.5, this)">1.5x</button>
+              </div>
               <span class="dur-pill">⏱ ${Number(story.audioDuration || 0).toFixed(1)}s</span>
+            </div>
+          ` : ''}
+          <div class="story-actions-bar">
+            <button class="btn-approve ${stStatus === 'approved' ? 'active' : ''}" onclick="approveStory(${sIdx})">✓ अप्रूव (Approve)</button>
+            <button class="btn-edit-story ${story.edited ? 'active' : ''}" onclick="toggleEditPanel(${sIdx})">✎ एडिट (Edit)</button>
+            <button class="btn-flag ${story.needs_fix ? 'active' : ''}" onclick="toggleFlagPanel(${sIdx})">↻ गलत है / सुधारो</button>
+            ${story.feedbackNote ? `<span style="font-size:11px;color:#fca5a5;">नोट: ${story.feedbackNote}</span>` : ''}
+          </div>
+          ${story._showEdit ? `
+            <div class="inline-panel">
+              <label>शीर्षक (Headline):</label>
+              <input type="text" id="edit-headline-${sIdx}" value="${(story.headline || '').replace(/"/g, '&quot;')}" />
+              <label>स्क्रिप्ट (Hindi Anchor Script):</label>
+              <textarea rows="3" id="edit-script-${sIdx}">${story.script || ''}</textarea>
+              <label>Image Query (English, optional):</label>
+              <input type="text" id="edit-query-${sIdx}" value="${(story.imageQuery || '').replace(/"/g, '&quot;')}" placeholder="e.g. Ranchi Jharkhand school students" />
+              <div style="display:flex;gap:8px;">
+                <button class="btn-approve active" onclick="saveStoryEdit(${sIdx})">सेव करें (Save)</button>
+                <button class="btn-util" onclick="toggleEditPanel(${sIdx})">रद्द करें</button>
+              </div>
+            </div>
+          ` : ''}
+          ${story._showFlag ? `
+            <div class="inline-panel">
+              <label>क्या गलती है? (जैसे: Scene 1 में गलत फोटो, ऑडियो उच्चारण गलत, या स्क्रिप्ट सुधार):</label>
+              <textarea rows="2" id="flag-note-${sIdx}" placeholder="सुधार का कारण लिखें...">${story.feedbackNote || ''}</textarea>
+              <div style="display:flex;gap:8px;">
+                <button class="btn-flag active" onclick="submitStoryFlag(${sIdx})">सुधार के लिए भेजें (Flag)</button>
+                <button class="btn-util" onclick="toggleFlagPanel(${sIdx})">रद्द करें</button>
+              </div>
             </div>
           ` : ''}
         `;
@@ -338,10 +601,13 @@ window.__REVIEW_DATA__ = null;
               <div class="spoken">${sc.spoken_part || ''}</div>
               <div class="actions">
                 <button class="btn-swap" onclick="swapOption(${sIdx}, ${scIdx})">${opts.length > 1 ? 'बदलो (Swap)' : 'बदलो (1 फोटो)'}</button>
-                <button class="btn-util" onclick="pasteImageUrl(${sIdx}, ${scIdx})">URL पेस्ट करें</button>
                 <button class="btn-util" onclick="triggerUpload(${sIdx}, ${scIdx})">अपलोड</button>
                 <input type="file" accept="image/*" style="display:none" id="upload-${sIdx}-${scIdx}" onchange="handleFileUpload(${sIdx}, ${scIdx}, this)" />
                 <button class="btn-approve ${sc.approved ? 'active' : ''}" onclick="toggleApprove(${sIdx}, ${scIdx})">${sc.approved ? '✓ मंज़ूर' : '✓ ठीक है'}</button>
+              </div>
+              <div class="url-inline">
+                <input type="url" id="url-input-${sIdx}-${scIdx}" placeholder="Image URL पेस्ट करें..." />
+                <button class="btn-util" onclick="pasteImageUrl(${sIdx}, ${scIdx})">सेट</button>
               </div>
             </div>
           `;
@@ -357,25 +623,28 @@ window.__REVIEW_DATA__ = null;
         return;
       }
       sc.selected_index = ((sc.selected_index || 0) + 1) % sc.options.length;
+      sc.edited = true;
       render();
     }
 
     async function pasteImageUrl(sIdx, scIdx) {
-      const url = prompt('इस सीन के लिए नया इमेज URL पेस्ट करें (या Cancel दबाकर अपलोड बटन का उपयोग करें):');
-      if (!url || !url.trim().startsWith('http')) return;
+      const inputEl = document.getElementById(`url-input-${sIdx}-${scIdx}`);
+      const url = (inputEl && inputEl.value ? inputEl.value : prompt('इस सीन के लिए नया इमेज URL पेस्ट करें (या Cancel दबाकर अपलोड बटन का उपयोग करें):') || '').trim();
+      if (!url || !url.startsWith('http')) return;
       const sc = reviewData.stories[sIdx].scenes[scIdx];
       if (location.protocol.startsWith('http')) {
         try {
           const res = await fetch('/api/fetch-url', {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ url: url.trim(), storyIndex: sIdx, sceneIndex: scIdx })
+            body: JSON.stringify({ url, storyIndex: sIdx, sceneIndex: scIdx })
           });
           const data = await res.json();
           if (data.ok && data.localPath) {
-            sc.options.push({ file: data.localPath, source: 'manual_url', query: url.trim(), score: 10, india_context: true });
+            sc.options.push({ file: data.localPath, source: 'manual_url', query: url, score: 10, india_context: true });
             sc.selected_index = sc.options.length - 1;
             sc.approved = true;
+            sc.edited = true;
             render();
             return;
           }
@@ -384,9 +653,10 @@ window.__REVIEW_DATA__ = null;
           alert('Error: ' + err.message);
         }
       } else {
-        sc.options.push({ file: url.trim(), source: 'manual_url', query: url.trim(), score: 10, india_context: true });
+        sc.options.push({ file: url, source: 'manual_url', query: url, score: 10, india_context: true });
         sc.selected_index = sc.options.length - 1;
         sc.approved = true;
+        sc.edited = true;
         render();
       }
     }
@@ -415,6 +685,7 @@ window.__REVIEW_DATA__ = null;
               sc.options.push({ file: data.localPath, source: 'manual_upload', query: 'manual', score: 10, india_context: true });
               sc.selected_index = sc.options.length - 1;
               sc.approved = true;
+              sc.edited = true;
               render();
               return;
             }
@@ -423,6 +694,7 @@ window.__REVIEW_DATA__ = null;
         sc.options.push({ file: dataUrl, source: 'manual_upload', query: 'manual', score: 10, india_context: true });
         sc.selected_index = sc.options.length - 1;
         sc.approved = true;
+        sc.edited = true;
         render();
       };
       reader.readAsDataURL(file);

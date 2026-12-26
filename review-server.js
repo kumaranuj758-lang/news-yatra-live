@@ -2,7 +2,7 @@ const http = require('http');
 const fs = require('fs');
 const path = require('path');
 const { spawn, execFileSync } = require('child_process');
-const { getSessionFromIST, initFirebase, pushApproved } = require('./firebase-sync');
+const { getSessionFromIST, initFirebase, pushApproved, pushFlagged } = require('./firebase-sync');
 
 const PORT = 3456;
 const WORK_DIR = __dirname;
@@ -374,6 +374,105 @@ const server = http.createServer((req, res) => {
       res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
       res.end(JSON.stringify({ ok: false, error: err.message }));
     }
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/story-feedback') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        const session = (payload.session || getSessionFromIST()).toLowerCase();
+        const fbPath = path.join(WORK_DIR, 'review_feedback.json');
+        const cur = fs.existsSync(fbPath) ? JSON.parse(fs.readFileSync(fbPath, 'utf8')) : { session, items: {} };
+        cur.items = cur.items || {};
+        cur.items[String(payload.id)] = {
+          id: payload.id,
+          headline: payload.headline || '',
+          status: payload.status || 'pending',
+          feedbackNote: payload.feedbackNote || '',
+          edited: Boolean(payload.edited),
+          images: payload.images || [],
+          updatedAt: new Date().toISOString()
+        };
+        fs.writeFileSync(fbPath, JSON.stringify(cur, null, 2), 'utf8');
+        if (payload.status === 'needs_fix') {
+          const flagged = Object.values(cur.items).filter((x) => x.status === 'needs_fix');
+          fs.writeFileSync(path.join(WORK_DIR, 'flagged_stories.json'), JSON.stringify({ session, stories: flagged, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+          const fb = initFirebase();
+          if (fb) await pushFlagged(fb, session, { stories: flagged });
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/edit-story') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', () => {
+      try {
+        const { id, storyIndex, headline, script, imageQuery } = JSON.parse(body || '{}');
+        if (fs.existsSync(reviewJsonPath)) {
+          const rev = JSON.parse(fs.readFileSync(reviewJsonPath, 'utf8'));
+          const st = (rev.stories || []).find((x, i) => x.id === id || i === storyIndex);
+          if (st) {
+            if (headline) st.headline = headline;
+            if (script) st.script = script;
+            if (imageQuery !== undefined) st.imageQuery = imageQuery;
+            st.edited = true;
+            fs.writeFileSync(reviewJsonPath, JSON.stringify(rev, null, 2), 'utf8');
+          }
+        }
+        const storiesPath = path.join(WORK_DIR, 'stories.json');
+        if (fs.existsSync(storiesPath)) {
+          const sd = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+          const st = (sd.stories || []).find((x, i) => x.id === id || i === storyIndex);
+          if (st) {
+            if (headline) st.headline = headline;
+            if (script) st.anchorScript = script;
+            if (imageQuery !== undefined) st.imageQuery = imageQuery;
+            fs.writeFileSync(storiesPath, JSON.stringify(sd, null, 2), 'utf8');
+          }
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
+    return;
+  }
+
+  if (req.method === 'POST' && reqPath === '/api/rerun-flagged') {
+    let body = '';
+    req.on('data', (c) => { body += c; });
+    req.on('end', async () => {
+      try {
+        const payload = JSON.parse(body || '{}');
+        const flaggedStories = Array.isArray(payload.stories) ? payload.stories : [];
+        const session = (payload.session || getSessionFromIST()).toLowerCase();
+        fs.writeFileSync(path.join(WORK_DIR, 'flagged_stories.json'), JSON.stringify({ session, stories: flaggedStories, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
+        let syncedFirestore = false;
+        const fb = initFirebase();
+        if (fb) {
+          await pushFlagged(fb, session, { stories: flaggedStories });
+          syncedFirestore = true;
+        }
+        res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: true, session, count: flaggedStories.length, syncedFirestore }));
+      } catch (err) {
+        res.writeHead(400, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: err.message }));
+      }
+    });
     return;
   }
 

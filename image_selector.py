@@ -663,30 +663,49 @@ def process_story_for_review(story: dict, output_dir: str, hashes_file: str, log
     }
 
 
-def build_review_bundle(stories_json_path: str, work_dir: str):
+def build_review_bundle(stories_json_path: str, work_dir: str, rerun_flagged: bool = False):
     log_path = os.path.join(work_dir, "image_selector_review.log")
     logger = setup_logger(log_path)
     images_dir = os.path.join(work_dir, "images")
     os.makedirs(images_dir, exist_ok=True)
     hashes_file = os.path.join(images_dir, "_bulletin_hashes.json")
-    if os.path.exists(hashes_file):
-        os.remove(hashes_file)
     cand_dir = os.path.join(images_dir, "review_candidates")
-    shutil.rmtree(cand_dir, ignore_errors=True)
 
     with open(stories_json_path, "r", encoding="utf-8") as f:
         data = json.load(f)
 
-    review_stories = []
-    for story in data.get("stories", []):
-        review_stories.append(process_story_for_review(story, images_dir, hashes_file, logger))
+    review_json_path = os.path.join(work_dir, "review_data.json")
+    flagged_path = os.path.join(work_dir, "flagged_stories.json")
+    flagged_ids = set()
+    if rerun_flagged and os.path.exists(flagged_path):
+        with open(flagged_path, "r", encoding="utf-8") as ff:
+            flagged_ids = {s.get("id") for s in json.load(ff).get("stories", []) if s.get("id")}
+
+    if rerun_flagged and flagged_ids and os.path.exists(review_json_path):
+        with open(review_json_path, "r", encoding="utf-8") as rf:
+            existing_rev = json.load(rf)
+        existing_map = {s.get("id"): s for s in existing_rev.get("stories", [])}
+        review_stories = []
+        for story in data.get("stories", []):
+            sid = story.get("id")
+            if sid in flagged_ids or sid not in existing_map:
+                review_stories.append(process_story_for_review(story, images_dir, hashes_file, logger))
+            else:
+                review_stories.append(existing_map[sid])
+        logger.info(f"Re-ran only {len(flagged_ids)} flagged stories; kept remaining approved stories intact.")
+    else:
+        if os.path.exists(hashes_file):
+            os.remove(hashes_file)
+        shutil.rmtree(cand_dir, ignore_errors=True)
+        review_stories = []
+        for story in data.get("stories", []):
+            review_stories.append(process_story_for_review(story, images_dir, hashes_file, logger))
 
     review_data = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "title": data.get("title", "News Yatra"),
         "stories": review_stories,
     }
-    review_json_path = os.path.join(work_dir, "review_data.json")
     with open(review_json_path, "w", encoding="utf-8") as f:
         json.dump(review_data, f, ensure_ascii=False, indent=2)
     logger.info(f"Saved review_data.json -> {review_json_path}")
@@ -709,6 +728,7 @@ if __name__ == "__main__":
     import argparse
     parser = argparse.ArgumentParser()
     parser.add_argument("--review-all", action="store_true")
+    parser.add_argument("--rerun-flagged", action="store_true")
     parser.add_argument("--headline", default="")
     parser.add_argument("--summary", default="")
     parser.add_argument("--og-image", default="")
@@ -718,8 +738,8 @@ if __name__ == "__main__":
     args = parser.parse_args()
 
     work_dir = os.path.dirname(__file__)
-    if args.review_all:
-        build_review_bundle(os.path.join(work_dir, "stories.json"), work_dir)
+    if args.review_all or args.rerun_flagged:
+        build_review_bundle(os.path.join(work_dir, "stories.json"), work_dir, rerun_flagged=args.rerun_flagged)
     elif args.headline:
         out_dir = args.out_dir or os.path.join(work_dir, "images")
         log_file = os.path.join(work_dir, "image_selector_test.log")
