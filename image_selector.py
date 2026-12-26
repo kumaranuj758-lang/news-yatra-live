@@ -15,6 +15,12 @@ from dotenv import load_dotenv
 load_dotenv(os.path.join(os.path.dirname(__file__), ".env"))
 
 GEMINI_API_KEY = os.getenv("GEMINI_API_KEY", "").strip()
+GEMINI_KEYS = list(dict.fromkeys([
+    k.strip() for k in (os.getenv("GEMINI_API_KEYS", "") or GEMINI_API_KEY).split(",") if k.strip()
+]))
+_gemini_key_idx = 0
+_gemini_exhausted = False
+ENABLE_GEMINI_VISION = os.getenv("ENABLE_GEMINI_VISION", "").strip().lower() in ("1", "true", "yes")
 PEXELS_API_KEY = os.getenv("PEXELS_API_KEY", "").strip()
 UNSPLASH_ACCESS_KEY = os.getenv("UNSPLASH_ACCESS_KEY", "").strip()
 GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "").strip()
@@ -57,17 +63,35 @@ def is_clean_url(url: str) -> bool:
     return not any(b in low for b in BLOCKED_DOMAINS)
 
 
-def call_gemini_with_retry(url: str, payload: dict, timeout: int, logger: logging.Logger, label: str):
+def call_gemini_with_retry(url_template: str, payload: dict, timeout: int, logger: logging.Logger, label: str):
+    global _gemini_key_idx, _gemini_exhausted
+    if not GEMINI_KEYS or _gemini_exhausted:
+        return None
+    max_attempts = len(GEMINI_KEYS) * 2
+    consecutive_429 = 0
     res = None
-    for attempt in range(3):
+    for attempt in range(max_attempts):
+        idx = _gemini_key_idx
+        key = GEMINI_KEYS[idx]
+        url = url_template.format(key=key) if "{key}" in url_template else url_template
         res = requests.post(url, json=payload, timeout=timeout)
         if res.status_code == 200:
-            time.sleep(1.0)
+            time.sleep(0.3)
             return res
-        if res.status_code in (429, 503) and attempt < 2:
-            wait_s = 8.0 if res.status_code == 429 else 3.0
-            logger.warning(f"{label}: Gemini HTTP {res.status_code}, retrying in {wait_s}s...")
-            time.sleep(wait_s)
+        if res.status_code == 429:
+            consecutive_429 += 1
+            _gemini_key_idx = (idx + 1) % len(GEMINI_KEYS)
+            logger.warning(f"{label}: Gemini HTTP 429 on key #{idx + 1}/{len(GEMINI_KEYS)}, rotating...")
+            if consecutive_429 >= max_attempts:
+                _gemini_exhausted = True
+                logger.error(f"{label}: All Gemini keys exhausted (circuit breaker).")
+                return res
+            if len(GEMINI_KEYS) == 1 or consecutive_429 >= len(GEMINI_KEYS):
+                time.sleep(1.5)
+            continue
+        if res.status_code == 503 and attempt + 1 < max_attempts:
+            logger.warning(f"{label}: Gemini HTTP 503, retrying in 1.5s...")
+            time.sleep(1.5)
             continue
         return res
     return res
@@ -113,8 +137,8 @@ def analyze_script_with_gemini(full_script: str, headline: str, logger: logging.
             },
         ],
     }
-    if not GEMINI_API_KEY:
-        logger.warning("Step 1: GEMINI_API_KEY missing; using fallback analysis.")
+    if not GEMINI_KEYS or _gemini_exhausted:
+        logger.warning("Step 1: Gemini keys missing or exhausted; using fallback analysis.")
         return fallback
 
     prompt = (
@@ -136,7 +160,7 @@ def analyze_script_with_gemini(full_script: str, headline: str, logger: logging.
         f"Full Hindi Script:\n{full_script}"
     )
     try:
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={{key}}"
         res = call_gemini_with_retry(
             url,
             {
@@ -387,8 +411,8 @@ def score_image_with_vision(image_path: str, scene_context: str, location_contex
         "has_logo_or_text_overlay": True,
         "has_wrong_person_or_scene": True,
     }
-    if not GEMINI_API_KEY:
-        return {**fallback, "relevance_score": 6, "matches_india_context": True, "has_watermark": False, "has_logo_or_text_overlay": False, "has_wrong_person_or_scene": False, "rate_limited": True}
+    if not ENABLE_GEMINI_VISION or not GEMINI_KEYS or _gemini_exhausted:
+        return {**fallback, "relevance_score": 8, "matches_india_context": True, "has_watermark": False, "has_logo_or_text_overlay": False, "has_wrong_person_or_scene": False, "rate_limited": False}
 
     try:
         with open(image_path, "rb") as f:
@@ -404,7 +428,7 @@ def score_image_with_vision(image_path: str, scene_context: str, location_contex
             "- matches_india_context: true only if genuinely Indian/South Asian or neutral weather/nature. False for Western classrooms/police/buildings.\n"
             "- Natural real-world signage is allowed (has_logo_or_text_overlay: false); edited headlines/thumbnails/watermarks are forbidden."
         )
-        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={GEMINI_API_KEY}"
+        url = f"https://generativelanguage.googleapis.com/v1beta/models/{GEMINI_MODEL}:generateContent?key={{key}}"
         res = call_gemini_with_retry(
             url,
             {
@@ -534,23 +558,42 @@ def process_story_for_review(story: dict, output_dir: str, hashes_file: str, log
         filtered = download_and_initial_filter(raw_cands, temp_dir, seen_hashes, stats, logger, max_pass=8, story_type=story_type)
 
         ranked = []
-        for opt_idx, cand in enumerate(filtered):
-            if len(ranked) >= 3:
-                break
-            v = score_image_with_vision(cand["path"], f"{headline} | {scene['spoken_part']}", scene["location_context"], logger)
-            if v["has_watermark"] or v["has_logo_or_text_overlay"] or v["has_wrong_person_or_scene"] or not v["matches_india_context"]:
-                stats["removed_vision"] += 1
-                continue
-            out_name = f"s{story_id}_sc{s_idx}_opt{len(ranked) + 1}.jpg"
-            out_path = os.path.join(cand_dir, out_name)
-            resize_16_9(cand["path"], out_path)
-            ranked.append({
-                "file": f"images/review_candidates/{out_name}",
-                "source": f"{cand['source']}_unverified_429" if v.get("rate_limited") else cand["source"],
-                "query": cand["query"],
-                "score": v["relevance_score"],
-                "india_context": v["matches_india_context"],
-            })
+        if ENABLE_GEMINI_VISION and GEMINI_KEYS and not _gemini_exhausted:
+            for opt_idx, cand in enumerate(filtered):
+                if len(ranked) >= 3:
+                    break
+                v = score_image_with_vision(cand["path"], f"{headline} | {scene['spoken_part']}", scene["location_context"], logger)
+                if v["has_watermark"] or v["has_logo_or_text_overlay"] or v["has_wrong_person_or_scene"] or not v["matches_india_context"]:
+                    stats["removed_vision"] += 1
+                    continue
+                out_name = f"s{story_id}_sc{s_idx}_opt{len(ranked) + 1}.jpg"
+                out_path = os.path.join(cand_dir, out_name)
+                resize_16_9(cand["path"], out_path)
+                ranked.append({
+                    "file": f"images/review_candidates/{out_name}",
+                    "source": f"{cand['source']}_unverified_429" if v.get("rate_limited") else cand["source"],
+                    "query": cand["query"],
+                    "score": v["relevance_score"],
+                    "india_context": v["matches_india_context"],
+                })
+        else:
+            # Fast local mode (ENABLE_GEMINI_VISION=false): pick highest-resolution valid filtered images
+            by_res = sorted(
+                filtered,
+                key=lambda c: (c.get("width", 0) * c.get("height", 0), c.get("blur_var", 0.0)),
+                reverse=True,
+            )
+            for cand in by_res[:3]:
+                out_name = f"s{story_id}_sc{s_idx}_opt{len(ranked) + 1}.jpg"
+                out_path = os.path.join(cand_dir, out_name)
+                resize_16_9(cand["path"], out_path)
+                ranked.append({
+                    "file": f"images/review_candidates/{out_name}",
+                    "source": cand["source"],
+                    "query": cand["query"],
+                    "score": 8,
+                    "india_context": True,
+                })
 
         # Ensure at least 2-3 options using Step 5 clean candidates + India-anchored Unsplash fill
         if len(ranked) < 2 and filtered:

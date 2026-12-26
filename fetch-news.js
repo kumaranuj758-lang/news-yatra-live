@@ -15,7 +15,79 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-const GEMINI_API_KEY = process.env.GEMINI_API_KEY || '';
+const GEMINI_KEYS = Array.from(
+  new Set(
+    (process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '')
+      .split(',')
+      .map((k) => k.trim())
+      .filter(Boolean)
+  )
+);
+let geminiKeyIdx = 0;
+let geminiExhausted = false;
+
+async function callGemini(bodyObj, timeoutMs = 15000) {
+  if (!GEMINI_KEYS.length) {
+    return { ok: false, status: 0, errMsg: 'GEMINI_API_KEY(S) missing' };
+  }
+  if (geminiExhausted) {
+    return { ok: false, status: 429, errMsg: 'All Gemini keys exhausted (circuit breaker)' };
+  }
+
+  const maxAttempts = GEMINI_KEYS.length * 2; // max 1 retry per key
+  let lastStatus = 0;
+  let lastErr = '';
+  let consecutive429 = 0;
+
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const keyIdx = geminiKeyIdx;
+    const key = GEMINI_KEYS[keyIdx];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${key}`;
+    try {
+      const res = await fetch(url, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(bodyObj),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (res.ok) {
+        const data = await res.json();
+        return { ok: true, status: 200, data };
+      }
+      lastStatus = res.status;
+      lastErr = `HTTP ${res.status}: ${(await res.text()).slice(0, 140)}`;
+      if (res.status === 429) {
+        consecutive429++;
+        geminiKeyIdx = (keyIdx + 1) % GEMINI_KEYS.length;
+        console.warn(`[Gemini 429] Key #${keyIdx + 1}/${GEMINI_KEYS.length} rate-limited; rotating...`);
+        if (consecutive429 >= maxAttempts) {
+          geminiExhausted = true;
+          console.error('[Gemini Circuit Breaker] All keys exhausted on HTTP 429. Falling back to RSS.');
+          break;
+        }
+        if (GEMINI_KEYS.length === 1 || consecutive429 >= GEMINI_KEYS.length) {
+          await new Promise((r) => setTimeout(r, 1500));
+        }
+        continue;
+      }
+      if (res.status === 503 && attempt + 1 < maxAttempts) {
+        console.warn(`[Gemini 503] Retrying in 1500ms...`);
+        await new Promise((r) => setTimeout(r, 1500));
+        continue;
+      }
+      return { ok: false, status: lastStatus, errMsg: lastErr };
+    } catch (e) {
+      lastErr = e.message || String(e);
+      if (attempt + 1 < maxAttempts) {
+        await new Promise((r) => setTimeout(r, 1000));
+        continue;
+      }
+      return { ok: false, status: lastStatus || 0, errMsg: lastErr };
+    }
+  }
+  return { ok: false, status: lastStatus || 429, errMsg: lastErr || 'All Gemini keys exhausted' };
+}
+
 const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
 const GOOGLE_CSE_CX = process.env.GOOGLE_CSE_CX || '';
 
@@ -201,7 +273,7 @@ function isCleanImageUrl(url = '') {
 
 // 1. Gemini AI से सटीक इंग्लिश सर्च क्वेरी बनवाना
 async function getAiSearchQuery(headline, description) {
-  if (!GEMINI_API_KEY) return '';
+  if (!GEMINI_KEYS.length || geminiExhausted) return '';
   try {
     const prompt = `You are a Jharkhand Hindi news editor. For this news, give ONE short English image search query (3-6 words) focusing on a clean, real-world Indian visual scene (place, building, or public event).
 STRICT RULES:
@@ -213,18 +285,9 @@ Headline: ${headline}
 Details: ${description}
 Return ONLY the query string, nothing else.`;
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
-      {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
-        signal: AbortSignal.timeout(8000)
-      }
-    );
+    const res = await callGemini({ contents: [{ parts: [{ text: prompt }] }] }, 8000);
     if (!res.ok) return '';
-    const data = await res.json();
-    return data?.candidates?.[0]?.content?.parts?.[0]?.text?.replace(/["'\n]/g, '').trim() || '';
+    return res.data?.candidates?.[0]?.content?.parts?.[0]?.text?.replace(/["'\n]/g, '').trim() || '';
   } catch {
     return '';
   }
@@ -316,7 +379,7 @@ async function pickBestImagesWithAI(headline, candidates, maxPick = 4) {
     unique.push(c);
   }
   if (!unique.length) return [];
-  if (!GEMINI_API_KEY || unique.length <= maxPick) {
+  if (!GEMINI_KEYS.length || geminiExhausted || unique.length <= maxPick) {
     return unique.slice(0, maxPick).map((c) => c.url);
   }
   try {
@@ -330,21 +393,15 @@ Candidates:
 ${listText}
 Return ONLY a JSON array of numbers, e.g. [0, 2, 4, 5]`;
 
-    const res = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`,
+    const res = await callGemini(
       {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' }
-        }),
-        signal: AbortSignal.timeout(8000)
-      }
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      },
+      8000
     );
     if (!res.ok) return unique.slice(0, maxPick).map((c) => c.url);
-    const data = await res.json();
-    const indices = JSON.parse(data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]');
+    const indices = JSON.parse(res.data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]');
     const picked = indices
       .filter((i) => Number.isInteger(i) && unique[i])
       .map((i) => unique[i].url);
@@ -438,10 +495,10 @@ async function fetchArticleDetails(url) {
 
 async function buildAnchorNarration(headline, description, articleBody, bullets, loc) {
   const cleanDesc = stripPublisher(articleBody || description || '');
-  if (!GEMINI_API_KEY) {
-    const errMsg = 'GEMINI_API_KEY missing';
-    console.error(`[AI Script Error] ${errMsg}`);
-    return { script: headline, emotion: 'normal', aiStatus: errMsg };
+  const rssFallback = cleanDesc ? `${headline}। ${cleanDesc.slice(0, 180)}` : headline;
+  if (!GEMINI_KEYS.length || geminiExhausted) {
+    const errMsg = !GEMINI_KEYS.length ? 'GEMINI_API_KEY(S) missing' : 'All Gemini keys exhausted (circuit breaker)';
+    return { script: rssFallback, emotion: 'normal', aiStatus: errMsg };
   }
 
   try {
@@ -469,34 +526,19 @@ Location: ${loc}
 Headline: ${headline}
 Article Facts: ${cleanDesc || bullets.join('। ')}`;
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${GEMINI_API_KEY}`;
-    let res;
-    for (let attempt = 0; attempt < 3; attempt++) {
-      res = await fetch(url, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: 'application/json' }
-        }),
-        signal: AbortSignal.timeout(15000)
-      });
-      if (res.ok) break;
-      if ((res.status === 429 || res.status === 503) && attempt < 2) {
-        const waitMs = 2500 * (attempt + 1);
-        console.warn(`[AI Script Retry] HTTP ${res.status}, retrying in ${waitMs}ms...`);
-        await new Promise((r) => setTimeout(r, waitMs));
-        continue;
-      }
-      break;
-    }
+    const res = await callGemini(
+      {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      },
+      15000
+    );
     if (!res.ok) {
-      const errBody = await res.text();
-      const errMsg = `HTTP ${res.status}: ${errBody.slice(0, 140)}`;
-      console.error(`[AI Script Error] ${errMsg}`);
-      return { script: cleanDesc ? `${headline}। ${cleanDesc.slice(0, 180)}` : headline, emotion: 'normal', aiStatus: errMsg };
+      const errMsg = res.errMsg || `HTTP ${res.status}`;
+      console.error(`[AI Script Fallback] ${errMsg}`);
+      return { script: rssFallback, emotion: 'normal', aiStatus: errMsg };
     }
-    const data = await res.json();
+    const data = res.data;
     const rawResp = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
     let parsedEmotion = 'normal';
     let rawScript = rawResp;
@@ -814,7 +856,7 @@ async function main() {
   const storiesPath = path.join(workDir, 'stories.json');
   fs.writeFileSync(storiesPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
-  console.log(`Fetched ${stories.length} stories -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_API_KEY ? 'ON' : 'OFF'}, Google CSE: ${GOOGLE_API_KEY && GOOGLE_CSE_CX ? 'ON' : 'OFF (using Bing Clean Search)'})`);
+  console.log(`Fetched ${stories.length} stories -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'}, Google CSE: ${GOOGLE_API_KEY && GOOGLE_CSE_CX ? 'ON' : 'OFF (using Bing Clean Search)'})`);
   for (const s of stories) {
     console.log(`  [${s.id}] (${s.imageMode}) ${s.headline}`);
     if (s.searchQuery) console.log(`       QUERY  -> "${s.searchQuery}"`);
