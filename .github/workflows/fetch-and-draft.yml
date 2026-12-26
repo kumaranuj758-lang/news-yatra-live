@@ -106,7 +106,8 @@ jobs:
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          REVIEW_URL: ${{ vars.REVIEW_URL || secrets.REVIEW_URL }}
+          REVIEW_BASE_URL: ${{ secrets.REVIEW_BASE_URL || vars.REVIEW_BASE_URL || secrets.REVIEW_URL || vars.REVIEW_URL }}
+          REVIEW_PIN: ${{ secrets.REVIEW_PIN || vars.REVIEW_PIN }}
         run: |
           set +x
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
@@ -114,6 +115,14 @@ jobs:
             exit 0
           fi
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
-          TARGET_URL="${REVIEW_URL:-http://127.0.0.1:3456/review.html}"
-          MSG=$(printf "⏰ News Yatra (${{ steps.cycle.outputs.session }}): ${COUNT} खबरों का ड्राफ्ट रिव्यू और मंज़ूरी के लिए तैयार है! कृपया इमेज जांचकर मंज़ूरी दें।\n\n🔗 Review URL: %s" "$TARGET_URL")
+          PIN_VAL="${REVIEW_PIN:-2468}"
+          BASE_CLEAN="${REVIEW_BASE_URL%/}"
+          if [ -z "$BASE_CLEAN" ]; then
+            TARGET_URL="http://127.0.0.1:3456/review.html?pin=${PIN_VAL}"
+          elif [[ "$BASE_CLEAN" == *".html"* ]]; then
+            TARGET_URL="${BASE_CLEAN}?pin=${PIN_VAL}"
+          else
+            TARGET_URL="${BASE_CLEAN}/review.html?pin=${PIN_VAL}"
+          fi
+          MSG=$(printf "⏰ News Yatra (%s): %s stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link: %s\n\n💡 लिंक पर क्लिक करके सीधे Co-Review पैनल खोलें (PC पर चला रहे हैं तो node review-server.js चालू रखें)।" "${{ steps.cycle.outputs.session }}" "$COUNT" "$TARGET_URL")
           node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);console.log('Telegram notification sent.');})" "$MSG"

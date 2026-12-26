@@ -853,10 +853,27 @@ function syncDraftFromGitHub(requestedSession = '') {
     reviewPending = storyCount > 0;
     videoReady = false;
     lastUpdated = new Date().toISOString();
-    return { ok: true, session, artifactName, runId, storyCount };
+    const result = { ok: true, session, artifactName, runId, storyCount };
+    notifyDraftReadyTelegram(result);
+    return result;
   } finally {
     fs.rmSync(tmpSync, { recursive: true, force: true });
   }
+}
+
+function buildClickableReviewUrl() {
+  const base = (process.env.REVIEW_BASE_URL || '').trim().replace(/\/+$/, '');
+  const pinPart = REVIEW_PIN ? `?pin=${encodeURIComponent(REVIEW_PIN)}` : '';
+  if (!base) return `${REVIEW_URL}${pinPart}`;
+  if (base.includes('.html')) return `${base}${pinPart}`;
+  return `${base}/review.html${pinPart}`;
+}
+
+function notifyDraftReadyTelegram(synced) {
+  if (!synced || !synced.storyCount) return;
+  const link = buildClickableReviewUrl();
+  const msg = `⏰ News Yatra (${synced.session}): ${synced.storyCount} stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link: ${link}\n\n💡 लिंक पर क्लिक करके सीधे Co-Review पैनल खोलें (PC पर चला रहे हैं तो node review-server.js चालू रखें)।`;
+  sendPushNotification(msg).catch(() => {});
 }
 
 server.listen(PORT, '0.0.0.0', () => {
