@@ -2,6 +2,7 @@ name: Fetch and Draft News Yatra
 # Workflow for 3-cycle scheduled and manual News Yatra draft generation
 
 permissions:
+  actions: read
   contents: write
 
 on:
@@ -9,6 +10,7 @@ on:
     - cron: "0 23 * * *"   # 04:30 AM IST (Morning draft ready before 05:00 AM IST -> 06:00 AM live)
     - cron: "0 5 * * *"    # 10:30 AM IST (Afternoon draft ready by 11:00 AM IST -> 12:00 PM live)
     - cron: "0 11 * * *"   # 04:30 PM IST (Evening draft ready by 05:00 PM IST -> 06:00 PM live)
+    - cron: "*/30 * * * *" # Automatic retry every 30m when a session is audio_pending (Kaggle busy)
   workflow_dispatch:
     inputs:
       session:
@@ -48,8 +50,10 @@ jobs:
             sudo apt-get update && sudo apt-get install -y ffmpeg
           fi
 
-      - name: Detect active IST broadcast cycle
+      - name: Detect active IST broadcast cycle & check retry mode
         id: cycle
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           REQ="${{ inputs.session }}"
           if [ -n "$REQ" ]; then
@@ -58,9 +62,32 @@ jobs:
             SESSION=$(node -e "const h=Number(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata',hour:'numeric',hour12:false})); console.log(h>=4&&h<10?'morning':(h>=10&&h<16?'afternoon':'evening'));")
           fi
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
-          echo "Active IST draft cycle: $SESSION"
+          IS_RETRY_CRON="false"
+          SHOULD_RUN="true"
+          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "*/30 * * * *" ]; then
+            IS_RETRY_CRON="true"
+            CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
+            echo "Retry cron check for $SESSION: Firestore status=$CUR_STATUS"
+            if [ "$CUR_STATUS" != "audio_pending" ]; then
+              SHOULD_RUN="false"
+            fi
+          fi
+          echo "is_retry=$IS_RETRY_CRON" >> "$GITHUB_OUTPUT"
+          echo "should_run=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
+          echo "Active IST draft cycle: $SESSION (is_retry=$IS_RETRY_CRON, should_run=$SHOULD_RUN)"
 
-      - name: Fetch up to 50 news stories, run AI image selection & push Firestore draft
+      - name: Download existing draft for audio_pending retry
+        if: steps.cycle.outputs.should_run == 'true' && steps.cycle.outputs.is_retry == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID=$(gh run list --workflow=fetch-and-draft.yml --status=success --limit=1 --json databaseId -q '.[0].databaseId')
+          if [ -n "$RUN_ID" ]; then
+            gh run download "$RUN_ID" -n "news-yatra-drafts-${{ steps.cycle.outputs.session }}" -D . || true
+          fi
+
+      - name: Fetch up to 50 news stories & run AI image selection
+        if: steps.cycle.outputs.should_run == 'true' && (steps.cycle.outputs.is_retry != 'true' || hashFiles('stories.json') == '')
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
@@ -75,6 +102,7 @@ jobs:
           python3 image_selector.py --review-all
 
       - name: Generate F5-TTS audio via Kaggle GPU (if configured)
+        if: steps.cycle.outputs.should_run == 'true'
         continue-on-error: true
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
@@ -88,12 +116,34 @@ jobs:
             echo "Skipping Kaggle F5-TTS: KAGGLE_USERNAME / KAGGLE_KEY not set."
           fi
 
-      - name: Push Firestore draft metadata
+      - name: Verify story_*.mp3 audio gate
+        if: steps.cycle.outputs.should_run == 'true'
+        id: audio_check
+        run: |
+          MP3_COUNT=$(find output -path '*/audio/story_*.mp3' -size +5k 2>/dev/null | wc -l)
+          echo "Found $MP3_COUNT non-empty story_*.mp3 files."
+          if [ "$MP3_COUNT" -gt 0 ]; then
+            echo "has_audio=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_audio=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Mark Firestore session as audio_pending (when Kaggle timed out)
+        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node firebase-sync.js --push-draft --session=${{ steps.cycle.outputs.session }}
+        run: |
+          echo "Audio not ready yet; marking ${{ steps.cycle.outputs.session }} as audio_pending for automatic retry."
+          node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.cycle.outputs.session }}
+
+      - name: Push Firestore draft metadata (ready_for_review)
+        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node firebase-sync.js --push-draft --status=ready_for_review --session=${{ steps.cycle.outputs.session }}
 
       - name: Upload draft bulletin, candidate images & audio
+        if: steps.cycle.outputs.should_run == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: news-yatra-drafts-${{ steps.cycle.outputs.session }}
@@ -106,6 +156,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare public-review bundle for GitHub Pages
+        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
         run: |
           rm -rf public-review
           mkdir -p public-review/images
@@ -129,6 +180,7 @@ jobs:
           touch public-review/.nojekyll
 
       - name: Deploy Co-Review Panel to GitHub Pages
+        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -137,7 +189,7 @@ jobs:
           force_orphan: true
 
       - name: Send Telegram approval notification
-        if: always()
+        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

@@ -43,11 +43,12 @@ function initFirebase() {
   return { db: admin.firestore(), admin };
 }
 
-async function pushDraft(fb, session) {
+async function pushDraft(fb, session, statusOverride = '') {
   const { db, admin } = fb;
   const reviewPath = path.join(WORK_DIR, 'review_data.json');
   const reviewData = fs.existsSync(reviewPath) ? JSON.parse(fs.readFileSync(reviewPath, 'utf8')) : {};
   const stories = Array.isArray(reviewData.stories) ? reviewData.stories : [];
+  const docStatus = statusOverride || 'pending_approval';
 
   // Store lightweight review metadata in Free Spark Firestore (no Blaze Storage needed)
   const compactStories = stories.map((s) => ({
@@ -63,14 +64,21 @@ async function pushDraft(fb, session) {
   await db.collection('news_yatra_bulletins').doc(session).set(
     {
       session,
-      status: 'pending_approval',
+      status: docStatus,
       storyCount: stories.length,
       stories: compactStories,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     },
     { merge: true }
   );
-  console.log(`Pushed ${session} draft metadata to Firestore (${stories.length} stories, status=pending_approval).`);
+  console.log(`Pushed ${session} draft metadata to Firestore (${stories.length} stories, status=${docStatus}).`);
+}
+
+async function checkStatus(fb, session) {
+  const { db } = fb;
+  const doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  const status = doc.exists ? ((doc.data() || {}).status || 'unknown') : 'none';
+  console.log(status);
 }
 
 async function pullApproved(fb, session) {
@@ -145,8 +153,11 @@ async function main() {
   const fb = initFirebase();
   if (!fb) return;
 
+  const statusOverride = getArgValue('--status=', '');
   if (process.argv.includes('--push-draft')) {
-    await pushDraft(fb, session);
+    await pushDraft(fb, session, statusOverride);
+  } else if (process.argv.includes('--check-status')) {
+    await checkStatus(fb, session);
   } else if (process.argv.includes('--push-approved')) {
     await pushApproved(fb, session);
   } else if (process.argv.includes('--push-flagged')) {
