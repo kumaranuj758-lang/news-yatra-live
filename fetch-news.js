@@ -19,20 +19,18 @@ const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
 const GOOGLE_CSE_CX = process.env.GOOGLE_CSE_CX || '';
 
 const SESSIONS = {
-  morning: 'सुबह की फटाफट न्यूज़',
-  afternoon: 'दोपहर की फटाफट ख़बरें',
-  evening: 'शाम की फटाफट ख़बरें',
-  night: 'रात की फटाफट ख़बरें'
+  morning: 'सुबह की फटाफट खबरें',
+  afternoon: '12:00 बजे की फटाफट खबरें',
+  evening: '6:00 बजे की फटाफट खबरें'
 };
 
 function getSessionFromIST() {
   const istHour = Number(
     new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })
   );
-  if (istHour >= 6 && istHour < 12) return 'morning';
-  if (istHour >= 12 && istHour < 16) return 'afternoon';
-  if (istHour >= 16 && istHour < 20) return 'evening';
-  return 'night';
+  if (istHour >= 4 && istHour < 10) return 'morning';
+  if (istHour >= 10 && istHour < 16) return 'afternoon';
+  return 'evening';
 }
 
 function decodeHtml(str = '') {
@@ -514,7 +512,7 @@ async function fetchRss(source, categoryKey) {
     });
     if (!res.ok) return [];
     const xml = await res.text();
-    const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 4);
+    const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 10);
     return items.map((m) => {
       const itemXml = m[1];
       const rawTitle = extractTag(itemXml, 'title');
@@ -609,7 +607,7 @@ async function main() {
   const tasks = [];
   for (const [catKey, list] of Object.entries(sources)) {
     if (catKey === 'sensitiveKeywords' || !Array.isArray(list)) continue;
-    for (const src of list.slice(0, 3)) {
+    for (const src of list) {
       tasks.push(fetchRss(src, catKey));
     }
   }
@@ -623,7 +621,7 @@ async function main() {
     if (unique.some((u) => isSimilarTopic(u.headline, item.headline))) continue;
     seen.add(norm);
     unique.push(item);
-    if (unique.length >= 6) break;
+    if (unique.length >= 50) break;
   }
 
   const total = unique.length;
@@ -780,7 +778,9 @@ async function main() {
     s.index = `खबर ${i + 1}/${stories.length}`;
   });
 
-  const sessionKey = getSessionFromIST();
+  const sessionArg = process.argv.find((a) => a.startsWith('--session='));
+  const reqSession = sessionArg ? sessionArg.split('=')[1].trim().toLowerCase() : '';
+  const sessionKey = SESSIONS[reqSession] ? reqSession : getSessionFromIST();
   const out = {
     title: SESSIONS[sessionKey],
     introDuration: 4,

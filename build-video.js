@@ -14,10 +14,9 @@ if (fs.existsSync(envPath)) {
 }
 
 const SESSIONS = {
-  morning: 'सुबह की फटाफट न्यूज़',
-  afternoon: 'दोपहर की फटाफट ख़बरें',
-  evening: 'शाम की फटाफट ख़बरें',
-  night: 'रात की फटाफट ख़बरें'
+  morning: 'सुबह की फटाफट खबरें',
+  afternoon: '12:00 बजे की फटाफट खबरें',
+  evening: '6:00 बजे की फटाफट खबरें'
 };
 
 function formatIST(date = new Date()) {
@@ -38,9 +37,8 @@ function getSessionFromIST() {
     new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })
   );
   if (istHour >= 6 && istHour < 12) return 'morning';
-  if (istHour >= 12 && istHour < 16) return 'afternoon';
-  if (istHour >= 16 && istHour < 20) return 'evening';
-  return 'night';
+  if (istHour >= 12 && istHour < 18) return 'afternoon';
+  return 'evening';
 }
 
 function getAudioDurationSec(filePath) {

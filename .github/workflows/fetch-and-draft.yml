@@ -4,14 +4,13 @@ name: Fetch and Draft News Yatra
 on:
   schedule:
     - cron: "0 23 * * *"   # 04:30 AM IST (Morning draft ready before 05:00 AM IST -> 06:00 AM live)
-    - cron: "0 4 * * *"    # 09:30 AM IST (Afternoon draft ready by 10:00 AM IST -> 12:00 PM live)
-    - cron: "0 10 * * *"   # 03:30 PM IST (Evening draft ready by 04:00 PM IST -> 06:00 PM live)
+    - cron: "0 5 * * *"    # 10:30 AM IST (Afternoon draft ready by 11:00 AM IST -> 12:00 PM live)
+    - cron: "0 11 * * *"   # 04:30 PM IST (Evening draft ready by 05:00 PM IST -> 06:00 PM live)
   workflow_dispatch:
     inputs:
       session:
         description: "Broadcast cycle (IST)"
         required: false
-        default: "morning"
         type: choice
         options:
           - morning
@@ -41,7 +40,19 @@ jobs:
       - name: Install Python dependencies
         run: pip install -r requirements.txt
 
-      - name: Fetch news & run AI script/image selection
+      - name: Detect active IST broadcast cycle
+        id: cycle
+        run: |
+          REQ="${{ inputs.session }}"
+          if [ -n "$REQ" ]; then
+            SESSION="$REQ"
+          else
+            SESSION=$(node -e "const h=Number(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata',hour:'numeric',hour12:false})); console.log(h>=4&&h<10?'morning':(h>=10&&h<16?'afternoon':'evening'));")
+          fi
+          echo "session=$SESSION" >> "$GITHUB_OUTPUT"
+          echo "Active IST draft cycle: $SESSION"
+
+      - name: Fetch up to 50 news stories, run AI image selection & push Firestore draft
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
@@ -50,16 +61,34 @@ jobs:
           PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          node fetch-news.js
+          node fetch-news.js --session=${{ steps.cycle.outputs.session }}
           python3 image_selector.py --review-all
-          node firebase-sync.js --push-draft --session=${{ inputs.session || 'morning' }}
+          node firebase-sync.js --push-draft --session=${{ steps.cycle.outputs.session }}
 
       - name: Upload draft bulletin & candidate images
         uses: actions/upload-artifact@v4
         with:
-          name: news-yatra-drafts
+          name: news-yatra-drafts-${{ steps.cycle.outputs.session }}
           path: |
             stories.json
             review_data.json
             images/review_candidates/
           retention-days: 7
+
+      - name: Send Telegram approval notification
+        if: always()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set +x
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
+            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; skipping Telegram notification."
+            exit 0
+          fi
+          COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
+          MSG="⏰ News Yatra (${{ steps.cycle.outputs.session }}): ${COUNT} खबरों का ड्राफ्ट रिव्यू और मंज़ूरी के लिए तैयार है! कृपया इमेज जांचकर मंज़ूरी दें।"
+          curl -sS -X POST "https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage" \
+            -H "Content-Type: application/json" \
+            -d "{\"chat_id\":\"${TELEGRAM_CHAT_ID}\",\"text\":\"${MSG}\"}" > /dev/null
+          echo "Telegram notification sent for ${{ steps.cycle.outputs.session }} (${COUNT} stories)."

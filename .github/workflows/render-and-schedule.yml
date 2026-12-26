@@ -1,5 +1,5 @@
 name: Render and Schedule News Yatra
-# Workflow for dual-frame 1080p video rendering (Live + Upload) using pre-generated local XTTS audio
+# Workflow for dual-frame 1080p video rendering (Live + Upload) published to GitHub Release live-latest
 
 on:
   workflow_dispatch:
@@ -13,6 +13,9 @@ on:
           - morning
           - afternoon
           - evening
+
+permissions:
+  contents: write
 
 jobs:
   render-and-schedule:
@@ -40,9 +43,9 @@ jobs:
         uses: actions/download-artifact@v4
         continue-on-error: true
         with:
-          name: news-yatra-drafts
+          name: news-yatra-drafts-${{ inputs.session }}
 
-      - name: Pull approved selections & local XTTS audio from Firebase
+      - name: Pull approved selections from Firestore
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --pull-approved --session=${{ inputs.session }}
@@ -56,16 +59,19 @@ jobs:
           ls -lh audio/story-*.mp3
 
       - name: Render Live 1080p video (index.html, hideClock=true)
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node build-video.js --session=${{ inputs.session }} --template=live --out=live_${{ inputs.session }}.mp4
 
       - name: Render Upload 1080p video (index-upload.html)
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node build-video.js --session=${{ inputs.session }} --template=upload --out=upload_${{ inputs.session }}.mp4
 
-      - name: Push rendered videos to Firebase Storage
+      - name: Publish rendered MP4s to GitHub Release (live-latest)
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view live-latest || gh release create live-latest --title "News Yatra Live Latest" --notes "Latest approved 3-cycle bulletins"
+          gh release upload live-latest "live_${{ inputs.session }}.mp4" "upload_${{ inputs.session }}.mp4" --clobber
+
+      - name: Update Firestore status to rendered
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --push-rendered --session=${{ inputs.session }}

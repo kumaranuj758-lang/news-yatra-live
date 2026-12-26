@@ -9,10 +9,19 @@ function getArgValue(prefix, fallback = '') {
   return hit ? hit.slice(prefix.length).trim() : fallback;
 }
 
+function getSessionFromIST() {
+  const istHour = Number(
+    new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })
+  );
+  if (istHour >= 4 && istHour < 10) return 'morning';
+  if (istHour >= 10 && istHour < 16) return 'afternoon';
+  return 'evening';
+}
+
 function initFirebase() {
   const raw = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
   if (!raw) {
-    console.warn('FIREBASE_SERVICE_ACCOUNT not set; skipping Firebase sync.');
+    console.warn('FIREBASE_SERVICE_ACCOUNT not set; skipping Firestore sync.');
     return null;
   }
 
@@ -26,115 +35,77 @@ function initFirebase() {
   }
 
   const admin = require('firebase-admin');
-  const bucketName = (process.env.FIREBASE_STORAGE_BUCKET || `${serviceAccount.project_id}.appspot.com`).trim();
   if (!admin.apps.length) {
     admin.initializeApp({
-      credential: admin.credential.cert(serviceAccount),
-      storageBucket: bucketName
+      credential: admin.credential.cert(serviceAccount)
     });
   }
-  return { db: admin.firestore(), bucket: admin.storage().bucket(), admin };
+  return { db: admin.firestore(), admin };
 }
 
 async function pushDraft(fb, session) {
-  const { db, bucket, admin } = fb;
+  const { db, admin } = fb;
   const reviewPath = path.join(WORK_DIR, 'review_data.json');
-  const storiesPath = path.join(WORK_DIR, 'stories.json');
-  const candDir = path.join(WORK_DIR, 'images', 'review_candidates');
-
-  let uploadedImages = 0;
-  if (fs.existsSync(candDir)) {
-    for (const name of fs.readdirSync(candDir)) {
-      const full = path.join(candDir, name);
-      if (!fs.statSync(full).isFile()) continue;
-      await bucket.upload(full, { destination: `drafts/${session}/images/${name}` });
-      uploadedImages++;
-    }
-  }
-
-  if (fs.existsSync(reviewPath)) {
-    await bucket.upload(reviewPath, { destination: `drafts/${session}/review_data.json` });
-  }
-  if (fs.existsSync(storiesPath)) {
-    await bucket.upload(storiesPath, { destination: `drafts/${session}/stories.json` });
-  }
-
   const reviewData = fs.existsSync(reviewPath) ? JSON.parse(fs.readFileSync(reviewPath, 'utf8')) : {};
+  const stories = Array.isArray(reviewData.stories) ? reviewData.stories : [];
+
+  // Store lightweight review metadata in Free Spark Firestore (no Blaze Storage needed)
+  const compactStories = stories.map((s) => ({
+    id: s.id,
+    headline: s.headline,
+    category: s.category || '',
+    story_type: s.story_type || 'general_issue',
+    who: s.who || '',
+    where: s.where || '',
+    what: s.what || ''
+  }));
+
   await db.collection('news_yatra_bulletins').doc(session).set(
     {
       session,
       status: 'pending_approval',
-      storyCount: Array.isArray(reviewData.stories) ? reviewData.stories.length : 0,
-      uploadedImages,
+      storyCount: stories.length,
+      stories: compactStories,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
     },
     { merge: true }
   );
-  console.log(`Pushed ${session} draft to Firebase (${uploadedImages} candidate images, status=pending_approval).`);
+  console.log(`Pushed ${session} draft metadata to Firestore (${stories.length} stories, status=pending_approval).`);
 }
 
 async function pullApproved(fb, session) {
-  const { db, bucket } = fb;
+  const { db } = fb;
   const doc = await db.collection('news_yatra_bulletins').doc(session).get();
-  if (doc.exists) {
-    console.log(`Firestore ${session} status:`, doc.data().status || 'unknown');
+  if (!doc.exists) {
+    console.log(`No Firestore document found for ${session}; using local/artifact files.`);
+    return;
   }
-
-  const finalFile = bucket.file(`approved/${session}/selected_final.json`);
-  const [hasFinal] = await finalFile.exists();
-  if (hasFinal) {
-    await finalFile.download({ destination: path.join(WORK_DIR, 'selected_final.json') });
-    console.log('Downloaded selected_final.json from Firebase Storage.');
+  const data = doc.data() || {};
+  console.log(`Firestore ${session} status:`, data.status || 'unknown');
+  if (data.selectedFinal && Array.isArray(data.selectedFinal.stories)) {
+    fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(data.selectedFinal, null, 2), 'utf8');
+    console.log('Wrote selected_final.json from Firestore.');
   }
-
-  const audioDir = path.join(WORK_DIR, 'audio');
-  fs.mkdirSync(audioDir, { recursive: true });
-  const [audioFiles] = await bucket.getFiles({ prefix: `audio/${session}/` });
-  let count = 0;
-  for (const f of audioFiles) {
-    const base = path.basename(f.name);
-    if (!/^story-\d+\.mp3$/i.test(base)) continue;
-    await f.download({ destination: path.join(audioDir, base) });
-    count++;
-  }
-  console.log(`Downloaded ${count} pre-generated audio files from Firebase Storage (audio/${session}/).`);
 }
 
 async function pushRendered(fb, session) {
-  const { db, bucket, admin } = fb;
-  const files = [`live_${session}.mp4`, `upload_${session}.mp4`];
-  for (const name of files) {
-    const full = path.join(WORK_DIR, name);
-    if (fs.existsSync(full)) {
-      await bucket.upload(full, { destination: `rendered/${session}/${name}` });
-      console.log(`Uploaded rendered/${session}/${name} to Firebase Storage.`);
-    }
-  }
+  const { db, admin } = fb;
   await db.collection('news_yatra_bulletins').doc(session).set(
     {
       status: 'rendered',
+      liveAsset: `live_${session}.mp4`,
+      uploadAsset: `upload_${session}.mp4`,
+      releaseTag: 'live-latest',
       renderedAt: admin.firestore.FieldValue.serverTimestamp()
     },
     { merge: true }
   );
-}
-
-async function pullLive(fb, session) {
-  const { bucket } = fb;
-  const name = `live_${session}.mp4`;
-  const remote = bucket.file(`rendered/${session}/${name}`);
-  const [exists] = await remote.exists();
-  if (!exists) {
-    console.warn(`rendered/${session}/${name} not found in Firebase Storage.`);
-    return;
-  }
-  await remote.download({ destination: path.join(WORK_DIR, name) });
-  console.log(`Downloaded ${name} from Firebase Storage.`);
+  console.log(`Updated Firestore ${session} status=rendered (releaseTag=live-latest).`);
 }
 
 async function main() {
-  const sessionRaw = getArgValue('--session=', 'morning').toLowerCase();
-  const session = VALID_SESSIONS.has(sessionRaw) ? sessionRaw : 'morning';
+  const sessionRaw = getArgValue('--session=', '').toLowerCase();
+  const session = VALID_SESSIONS.has(sessionRaw) ? sessionRaw : getSessionFromIST();
 
   const fb = initFirebase();
   if (!fb) return;
@@ -145,10 +116,8 @@ async function main() {
     await pullApproved(fb, session);
   } else if (process.argv.includes('--push-rendered')) {
     await pushRendered(fb, session);
-  } else if (process.argv.includes('--pull-live')) {
-    await pullLive(fb, session);
   } else {
-    throw new Error('Specify --push-draft, --pull-approved, --push-rendered, or --pull-live');
+    throw new Error('Specify --push-draft, --pull-approved, or --push-rendered');
   }
 }
 

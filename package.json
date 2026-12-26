@@ -13,7 +13,7 @@
   "license": "ISC",
   "description": "",
   "dependencies": {
-    "firebase-admin": "^13.0.0",
+    "firebase-admin": "^13.10.0",
     "msedge-tts": "^2.1.1",
     "playwright": "^1.66.1"
   }
