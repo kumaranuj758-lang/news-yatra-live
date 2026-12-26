@@ -12,6 +12,12 @@ EMOTION_MAP = {
     "emotional": "anchor_emotional.wav",
 }
 
+EMOTION_PROFILES = {
+    "aggressive": {"speed": 1.08, "atempo": 1.08, "volume": "+2dB"},
+    "normal": {"speed": 1.0, "atempo": 1.0, "volume": "0dB"},
+    "emotional": {"speed": 0.92, "atempo": 0.92, "volume": "-1.5dB"},
+}
+
 
 def resolve_voice_ref(emotion: str) -> Path:
     em = (emotion or "normal").strip().lower()
@@ -91,7 +97,10 @@ def main():
     f5tts = F5TTS(device=device)
 
     for idx, story in enumerate(stories, 1):
-        emotion = story.get("emotion", "normal")
+        emotion = str(story.get("emotion", "normal")).strip().lower()
+        if emotion not in EMOTION_PROFILES:
+            emotion = "normal"
+        prof = EMOTION_PROFILES[emotion]
         ref_wav = resolve_voice_ref(emotion)
         text = story.get("anchorScript") or story.get("headline") or ""
         chunks = chunk_hindi(text)
@@ -100,13 +109,21 @@ def main():
 
         for c_i, chk in enumerate(chunks):
             c_wav = out_dir / f"_tmp_{idx}_{c_i}.wav"
-            f5tts.infer(
-                ref_file=str(ref_wav),
-                ref_text="",
-                gen_text=chk,
-                file_wave=str(c_wav),
-                speed=1.08,
-            )
+            try:
+                f5tts.infer(
+                    ref_file=str(ref_wav),
+                    ref_text="",
+                    gen_text=chk,
+                    file_wave=str(c_wav),
+                    speed=prof["speed"],
+                )
+            except TypeError:
+                f5tts.infer(
+                    ref_file=str(ref_wav),
+                    ref_text="",
+                    gen_text=chk,
+                    file_wave=str(c_wav),
+                )
             sr, arr = wavfile.read(str(c_wav))
             target_sr = sr
             f_arr = (arr.astype(np.float32) / 32768.0) if arr.dtype == np.int16 else arr.astype(np.float32)
@@ -122,17 +139,17 @@ def main():
 
         mp3_out = out_dir / f"story_{idx:02d}.mp3"
         af = (
-            "atempo=1.05,highpass=f=80,equalizer=f=140:t=q:w=1.2:g=3.5,"
+            f"atempo={prof['atempo']},highpass=f=80,equalizer=f=140:t=q:w=1.2:g=3.5,"
             "equalizer=f=320:t=q:w=1.4:g=-1.8,equalizer=f=3500:width_type=o:width=1.2:g=3.5,"
-            "acompressor=threshold=-20dB:ratio=4:attack=5:release=60:makeup=3,"
-            "loudnorm=I=-14:TP=-1.5:LRA=7,apad=pad_dur=0.25"
+            f"acompressor=threshold=-20dB:ratio=4:attack=5:release=60:makeup=3,volume={prof['volume']},"
+            "loudnorm=I=-14:TP=-1.5:LRA=7,alimiter=limit=0.95,apad=pad_dur=0.25"
         )
         subprocess.run(
             ["ffmpeg", "-y", "-i", str(joined_wav), "-af", af, "-ar", "44100", "-ac", "2", "-b:a", "128k", str(mp3_out)],
             check=True,
         )
         joined_wav.unlink(missing_ok=True)
-        print(f"Generated {mp3_out.name} [emotion={emotion}, ref={ref_wav.name}]")
+        print(f"Generated {mp3_out.name} [emotion={emotion}, speed={prof['speed']}, vol={prof['volume']}, ref={ref_wav.name}]")
 
     gh_token = os.getenv("GITHUB_TOKEN", "").strip()
     gh_repo = os.getenv("GITHUB_REPO", "").strip()
