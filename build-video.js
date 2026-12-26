@@ -243,7 +243,7 @@ async function main() {
         '-i', bumperPath,
         '-t', '2.90',
         '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p',
-        '-af', 'aformat=sample_rates=44100:channel_layouts=stereo',
+        '-af', 'aformat=sample_rates=44100:channel_layouts=stereo,alimiter=limit=0.95',
         '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30',
         '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
         bumperClipMp4
@@ -363,6 +363,11 @@ async function main() {
       );
 
       const storyMp4 = path.join(ctx.clipsDir, `story_${String(i + 1).padStart(2, '0')}.mp4`);
+      const BGM_LEVELS = { aggressive: 0.16, normal: 0.12, emotional: 0.06 };
+      const emotionKey = String(s.emotion || 'normal').trim().toLowerCase();
+      const bgmVol = BGM_LEVELS[emotionKey] || BGM_LEVELS.normal;
+      const fadeOutStart = Math.max(0, Number((clipSec - 0.5).toFixed(3)));
+
       const ffArgs = ['-y', '-ss', String(storyTrim), '-i', storyWebm];
       const hasWhoosh = fs.existsSync(whooshPath);
       if (trimmedVoPath && fs.existsSync(trimmedVoPath) && hasWhoosh) {
@@ -371,25 +376,27 @@ async function main() {
           '-i', whooshPath,
           '-stream_loop', '-1', '-i', introMusicPath,
           '-filter_complex',
-          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec}[vo];` +
+          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},asplit=2[vo_mix][vo_sc];` +
           `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:1.2,volume=0.55[sfx];` +
-          `[3:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=0.07[bg];` +
-          `[vo][sfx][bg]amix=inputs=3:duration=longest:dropout_transition=0:normalize=0[aout]`
+          `[3:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=${bgmVol},afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=0.5[bg_shaped];` +
+          `[bg_shaped][vo_sc]sidechaincompress=threshold=0.05:ratio=6:attack=50:release=400[bg_ducked];` +
+          `[vo_mix][sfx][bg_ducked]amix=inputs=3:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`
         );
       } else if (trimmedVoPath && fs.existsSync(trimmedVoPath)) {
         ffArgs.push(
           '-i', trimmedVoPath,
           '-stream_loop', '-1', '-i', introMusicPath,
           '-filter_complex',
-          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec}[vo];` +
-          `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=0.07[bg];` +
-          `[vo][bg]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0[aout]`
+          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},asplit=2[vo_mix][vo_sc];` +
+          `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=${bgmVol},afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=0.5[bg_shaped];` +
+          `[bg_shaped][vo_sc]sidechaincompress=threshold=0.05:ratio=6:attack=50:release=400[bg_ducked];` +
+          `[vo_mix][bg_ducked]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`
         );
       } else {
         ffArgs.push(
-          '-i', introMusicPath,
+          '-stream_loop', '-1', '-i', introMusicPath,
           '-filter_complex',
-          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=0.10[aout]`
+          `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=${bgmVol},afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=0.5,alimiter=limit=0.95[aout]`
         );
       }
       ffArgs.push(

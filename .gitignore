@@ -27,6 +27,7 @@ selected_final.json
 ticker.txt
 *.log
 *.mp4
+!bumper.mp4
 audio/story-*.mp3
 audio/_*
 queue/
