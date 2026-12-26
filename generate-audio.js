@@ -13,45 +13,106 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-async function runKaggleXtts(workDir, storiesPath, audioDir) {
+const { initFirebase } = require('./firebase-sync');
+
+async function getKaggleState(session) {
+  try {
+    const fb = initFirebase();
+    if (!fb || !session) return null;
+    const doc = await fb.db.collection('news_yatra_bulletins').doc(session).get();
+    return doc.exists ? (doc.data()?.kaggleState || null) : null;
+  } catch {
+    return null;
+  }
+}
+
+async function saveKaggleState(session, stateObj) {
+  try {
+    const fb = initFirebase();
+    if (!fb || !session) return;
+    await fb.db.collection('news_yatra_bulletins').doc(session).set(
+      { kaggleState: stateObj, updatedAt: fb.admin.firestore.FieldValue.serverTimestamp() },
+      { merge: true }
+    );
+  } catch (e) {
+    console.warn('Could not save kaggleState to Firestore:', e.message);
+  }
+}
+
+async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = false) {
   const kUser = (process.env.KAGGLE_USERNAME || '').trim();
   const kKey = (process.env.KAGGLE_KEY || '').trim();
   if (!kUser || !kKey) return false;
 
+  const kernelSlug = `${kUser}/news-yatra-f5-tts`;
+  const prevState = await getKaggleState(session);
+  let needPush = !isRetry;
+  let completed = false;
+
+  if (isRetry || (prevState && prevState.pending)) {
+    try {
+      const existingStatus = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' }).trim();
+      console.log(`Existing Kaggle kernel (${kernelSlug}) status:`, existingStatus);
+      if (/complete/i.test(existingStatus)) {
+        completed = true;
+        needPush = false;
+      } else if (/queued|running/i.test(existingStatus)) {
+        console.warn(`⏳ Existing Kaggle kernel (${kernelSlug}) is still ${existingStatus}; keeping queue position without re-pushing.`);
+        return 'timed_out';
+      } else if (/error|cancel/i.test(existingStatus)) {
+        console.warn(`Existing Kaggle kernel failed (${existingStatus}); re-pushing a fresh run...`);
+        needPush = true;
+      }
+    } catch (e) {
+      console.warn('Could not check existing Kaggle kernel status:', e.message);
+    }
+  }
+
   const kaggleSrc = path.join(workDir, 'kaggle-xtts');
   const tmpKaggle = path.join(workDir, '.tmp-kaggle-xtts');
-  fs.rmSync(tmpKaggle, { recursive: true, force: true });
-  fs.mkdirSync(tmpKaggle, { recursive: true });
 
-  fs.copyFileSync(path.join(kaggleSrc, 'generate_f5.py'), path.join(tmpKaggle, 'generate_f5.py'));
-  fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
+  if (needPush) {
+    fs.rmSync(tmpKaggle, { recursive: true, force: true });
+    fs.mkdirSync(tmpKaggle, { recursive: true });
 
-  const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')
-    .replace(/<KAGGLE_USERNAME>/g, kUser);
-  fs.writeFileSync(path.join(tmpKaggle, 'kernel-metadata.json'), metaRaw, 'utf8');
-  const kernelSlug = `${kUser}/news-yatra-f5-tts`;
+    fs.copyFileSync(path.join(kaggleSrc, 'generate_f5.py'), path.join(tmpKaggle, 'generate_f5.py'));
+    fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
-  console.log(`Triggering Kaggle GPU F5-TTS kernel (${kernelSlug})...`);
-  execFileSync('kaggle', ['kernels', 'push', '-p', tmpKaggle], { stdio: 'inherit' });
+    const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')
+      .replace(/<KAGGLE_USERNAME>/g, kUser);
+    fs.writeFileSync(path.join(tmpKaggle, 'kernel-metadata.json'), metaRaw, 'utf8');
 
-  const deadline = Date.now() + 10 * 60 * 1000;
-  let completed = false;
-  while (Date.now() < deadline) {
-    await new Promise((r) => setTimeout(r, 20000));
-    const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' });
-    console.log('Kaggle status:', statusOut.trim());
-    if (/complete/i.test(statusOut)) {
-      completed = true;
-      break;
+    console.log(`Triggering Kaggle GPU F5-TTS kernel (${kernelSlug})...`);
+    execFileSync('kaggle', ['kernels', 'push', '-p', tmpKaggle], { stdio: 'inherit' });
+    await saveKaggleState(session, {
+      kernel_ref: kernelSlug,
+      pushed_at: new Date().toISOString(),
+      pending: true
+    });
+
+    const deadline = Date.now() + 10 * 60 * 1000;
+    while (Date.now() < deadline) {
+      await new Promise((r) => setTimeout(r, 20000));
+      const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' });
+      console.log('Kaggle status:', statusOut.trim());
+      if (/complete/i.test(statusOut)) {
+        completed = true;
+        break;
+      }
+      if (/error|cancel/i.test(statusOut)) {
+        await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut.trim() });
+        throw new Error(`Kaggle XTTS kernel failed: ${statusOut.trim()}`);
+      }
     }
-    if (/error|cancel/i.test(statusOut)) {
-      throw new Error(`Kaggle XTTS kernel failed: ${statusOut.trim()}`);
+
+    if (!completed) {
+      console.warn('⚠️ Kaggle F5-TTS timed out after 10 minutes (still QUEUED/RUNNING); leaving kernel in queue.');
+      fs.rmSync(tmpKaggle, { recursive: true, force: true });
+      return 'timed_out';
     }
   }
 
   if (!completed) {
-    console.warn('⚠️ Kaggle F5-TTS timed out after 10 minutes (still QUEUED/RUNNING); skipping audio download for now.');
-    fs.rmSync(tmpKaggle, { recursive: true, force: true });
     return 'timed_out';
   }
 
@@ -64,6 +125,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir) {
       }
     }
   }
+  await saveKaggleState(session, { kernel_ref: kernelSlug, completed_at: new Date().toISOString(), pending: false });
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
   return true;
 }
@@ -167,8 +229,9 @@ async function main() {
   const onlyStoryIdx = storyArg ? Number(storyArg.split('=')[1]) - 1 : -1;
   const forceRegen = process.argv.includes('--force');
 
-  // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU XTTS-v2 batch
-  const kaggleResult = await runKaggleXtts(workDir, storiesPath, ctx.audioDir);
+  const isRetry = process.argv.includes('--retry');
+  // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU F5-TTS batch
+  const kaggleResult = await runKaggleXtts(workDir, storiesPath, ctx.audioDir, ctx.session, isRetry);
   if (kaggleResult === 'timed_out') {
     console.warn('⚠️ Skipping audio metadata update because Kaggle F5-TTS timed out while QUEUED.');
     return;

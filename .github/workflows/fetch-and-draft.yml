@@ -109,9 +109,14 @@ jobs:
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
-            node generate-audio.js --session=${{ steps.cycle.outputs.session }}
+            RETRY_FLAG=""
+            if [ "${{ steps.cycle.outputs.is_retry }}" = "true" ]; then
+              RETRY_FLAG="--retry"
+            fi
+            node generate-audio.js --session=${{ steps.cycle.outputs.session }} $RETRY_FLAG
           else
             echo "Skipping Kaggle F5-TTS: KAGGLE_USERNAME / KAGGLE_KEY not set."
           fi
