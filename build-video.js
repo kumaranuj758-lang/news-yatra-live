@@ -196,7 +196,9 @@ async function main() {
       stdio: 'inherit'
     });
   }
-  const storiesPath = path.join(workDir, 'stories.json');
+  const runStoriesPath = path.join(ctx.runDir, 'stories.json');
+  const rootStoriesPath = path.join(workDir, 'stories.json');
+  const storiesPath = fs.existsSync(runStoriesPath) ? runStoriesPath : rootStoriesPath;
   const htmlPath = path.join(workDir, templateMode === 'upload' ? 'index-upload.html' : 'index.html');
   const introMusicPath = path.join(workDir, 'intro-music.mp3');
   const whooshPath = path.join(workDir, 'whoosh.mp3');

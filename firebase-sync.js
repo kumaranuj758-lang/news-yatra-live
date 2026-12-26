@@ -88,6 +88,25 @@ async function pullApproved(fb, session) {
   }
 }
 
+async function pushApproved(fb, session, finalDataArg) {
+  const { db, admin } = fb;
+  const finalPath = path.join(WORK_DIR, 'selected_final.json');
+  const finalData = finalDataArg || (fs.existsSync(finalPath) ? JSON.parse(fs.readFileSync(finalPath, 'utf8')) : null);
+  if (!finalData || !Array.isArray(finalData.stories)) {
+    throw new Error('selected_final.json missing or invalid');
+  }
+  await db.collection('news_yatra_bulletins').doc(session).set(
+    {
+      session,
+      status: 'approved',
+      selectedFinal: finalData,
+      approvedAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+  console.log(`Pushed ${session} approved selections to Firestore (${finalData.stories.length} stories, status=approved).`);
+}
+
 async function pushRendered(fb, session) {
   const { db, admin } = fb;
   await db.collection('news_yatra_bulletins').doc(session).set(
@@ -112,16 +131,29 @@ async function main() {
 
   if (process.argv.includes('--push-draft')) {
     await pushDraft(fb, session);
+  } else if (process.argv.includes('--push-approved')) {
+    await pushApproved(fb, session);
   } else if (process.argv.includes('--pull-approved')) {
     await pullApproved(fb, session);
   } else if (process.argv.includes('--push-rendered')) {
     await pushRendered(fb, session);
   } else {
-    throw new Error('Specify --push-draft, --pull-approved, or --push-rendered');
+    throw new Error('Specify --push-draft, --push-approved, --pull-approved, or --push-rendered');
   }
 }
 
-main().catch((err) => {
-  console.error('FIREBASE SYNC ERROR:', err.message || err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('FIREBASE SYNC ERROR:', err.message || err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  getSessionFromIST,
+  initFirebase,
+  pushDraft,
+  pushApproved,
+  pullApproved,
+  pushRendered
+};

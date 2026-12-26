@@ -1,7 +1,8 @@
 const http = require('http');
 const fs = require('fs');
 const path = require('path');
-const { spawn } = require('child_process');
+const { spawn, execFileSync } = require('child_process');
+const { getSessionFromIST, initFirebase, pushApproved } = require('./firebase-sync');
 
 const PORT = 3456;
 const WORK_DIR = __dirname;
@@ -225,6 +226,19 @@ function handleApprove(req, res) {
       }
       fs.writeFileSync(storiesPath, JSON.stringify(storiesData, null, 2), 'utf8');
 
+      // Sync approved selections to Firestore so render-and-schedule.yml pulls them
+      const activeSession = (finalData.session || storiesData.session || getSessionFromIST()).toLowerCase();
+      try {
+        const fb = initFirebase();
+        if (fb) {
+          pushApproved(fb, activeSession, finalData).catch((e) => {
+            console.error('[Firestore pushApproved error]', e.message);
+          });
+        }
+      } catch (fbErr) {
+        console.error('[Firestore init error]', fbErr.message);
+      }
+
       reviewPending = false;
       videoReady = false;
       stopReminderLoop();
@@ -347,6 +361,19 @@ const server = http.createServer((req, res) => {
       videoReady,
       liveLock: lock
     }));
+    return;
+  }
+
+  if ((req.method === 'GET' || req.method === 'POST') && reqPath === '/api/sync-draft') {
+    try {
+      const reqSession = urlObj.searchParams.get('session') || '';
+      const result = syncDraftFromGitHub(reqSession);
+      res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify(result));
+    } catch (err) {
+      res.writeHead(500, { 'Content-Type': 'application/json; charset=utf-8' });
+      res.end(JSON.stringify({ ok: false, error: err.message }));
+    }
     return;
   }
 
@@ -639,6 +666,58 @@ const server = http.createServer((req, res) => {
   fs.createReadStream(fullPath).pipe(res);
 });
 
+function syncDraftFromGitHub(requestedSession = '') {
+  const session = ['morning', 'afternoon', 'evening'].includes(requestedSession.toLowerCase())
+    ? requestedSession.toLowerCase()
+    : getSessionFromIST();
+  const runId = execFileSync(
+    'gh',
+    ['run', 'list', '--workflow=fetch-and-draft.yml', '--status=success', '--limit=1', '--json', 'databaseId', '-q', '.[0].databaseId'],
+    { cwd: WORK_DIR, encoding: 'utf8', timeout: 20000 }
+  ).trim();
+  if (!runId) {
+    throw new Error('No successful fetch-and-draft.yml run found on GitHub');
+  }
+  const tmpSync = path.join(WORK_DIR, '.tmp-draft-sync');
+  fs.rmSync(tmpSync, { recursive: true, force: true });
+  fs.mkdirSync(tmpSync, { recursive: true });
+  try {
+    execFileSync(
+      'gh',
+      ['run', 'download', runId, '-n', `news-yatra-drafts-${session}`, '-D', tmpSync],
+      { cwd: WORK_DIR, encoding: 'utf8', timeout: 120000 }
+    );
+    for (const fileName of ['stories.json', 'review_data.json']) {
+      const src = path.join(tmpSync, fileName);
+      if (fs.existsSync(src)) {
+        fs.copyFileSync(src, path.join(WORK_DIR, fileName));
+      }
+    }
+    const candSrc = path.join(tmpSync, 'images', 'review_candidates');
+    const candDst = path.join(WORK_DIR, 'images', 'review_candidates');
+    if (fs.existsSync(candSrc)) {
+      fs.rmSync(candDst, { recursive: true, force: true });
+      fs.cpSync(candSrc, candDst, { recursive: true });
+    }
+    const revData = fs.existsSync(reviewJsonPath)
+      ? JSON.parse(fs.readFileSync(reviewJsonPath, 'utf8'))
+      : { stories: [] };
+    const storyCount = Array.isArray(revData.stories) ? revData.stories.length : 0;
+    reviewPending = storyCount > 0;
+    videoReady = false;
+    lastUpdated = new Date().toISOString();
+    return { ok: true, session, runId, storyCount };
+  } finally {
+    fs.rmSync(tmpSync, { recursive: true, force: true });
+  }
+}
+
 server.listen(PORT, '0.0.0.0', () => {
   console.log(`News Yatra Approval UI running at ${REVIEW_URL} (pending=${reviewPending}, videoReady=${videoReady})`);
+  try {
+    const synced = syncDraftFromGitHub();
+    console.log(`[GitHub Draft Sync] Loaded ${synced.storyCount} stories for ${synced.session} (run ${synced.runId})`);
+  } catch (err) {
+    console.warn(`[GitHub Draft Sync] Skipped on startup: ${err.message}`);
+  }
 });

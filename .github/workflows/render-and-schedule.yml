@@ -15,6 +15,7 @@ on:
           - evening
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -62,11 +63,25 @@ jobs:
           npm install
           npx playwright install chromium
 
-      - name: Download latest draft artifacts (if available)
+      - name: Find latest successful fetch-and-draft run
+        id: draft_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          RUN_ID=$(gh run list --workflow=fetch-and-draft.yml --status=success --limit=1 --json databaseId -q '.[0].databaseId')
+          if [ -z "$RUN_ID" ]; then
+            echo "ERROR: No successful fetch-and-draft.yml workflow run found."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "Found latest fetch-and-draft run_id=$RUN_ID"
+
+      - name: Download latest draft artifacts
         uses: actions/download-artifact@v4
-        continue-on-error: true
         with:
           name: news-yatra-drafts-${{ inputs.session }}
+          run-id: ${{ steps.draft_run.outputs.run_id }}
+          github-token: ${{ github.token }}
 
       - name: Pull approved selections from Firestore
         env:
