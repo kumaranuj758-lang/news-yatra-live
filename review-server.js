@@ -331,7 +331,26 @@ function isAuthorized(req, urlObj) {
 }
 
 const server = http.createServer((req, res) => {
-  const urlObj = new URL(req.url || '/', `http://127.0.0.1:${PORT}`);
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+    res.setHeader('Access-Control-Allow-Credentials', 'true');
+  } else {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+  }
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-review-pin, Range');
+  res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
+
+  if (req.method === 'OPTIONS') {
+    res.writeHead(204);
+    res.end();
+    return;
+  }
+
+  const hostHeader = req.headers.host || `127.0.0.1:${PORT}`;
+  const urlObj = new URL(req.url || '/', `http://${hostHeader}`);
   const reqPath = decodeURIComponent(urlObj.pathname);
 
   const qPin = urlObj.searchParams.get('pin');
