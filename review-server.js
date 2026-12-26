@@ -7,7 +7,7 @@ const PORT = 3456;
 const WORK_DIR = __dirname;
 const NODE_EXE = process.execPath;
 const REMINDER_INTERVAL_MS = 600000; // 10 minutes
-const REVIEW_URL = `http://127.0.0.1:${PORT}/review.html`;
+const REVIEW_URL = (process.env.REVIEW_URL || '').trim() || `http://127.0.0.1:${PORT}/review.html`;
 
 // Load .env if present
 const envPath = path.join(WORK_DIR, '.env');
