@@ -23,15 +23,15 @@ async function runKaggleXtts(workDir, storiesPath, audioDir) {
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
   fs.mkdirSync(tmpKaggle, { recursive: true });
 
-  fs.copyFileSync(path.join(kaggleSrc, 'generate_xtts.py'), path.join(tmpKaggle, 'generate_xtts.py'));
+  fs.copyFileSync(path.join(kaggleSrc, 'generate_f5.py'), path.join(tmpKaggle, 'generate_f5.py'));
   fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
   const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')
     .replace(/<KAGGLE_USERNAME>/g, kUser);
   fs.writeFileSync(path.join(tmpKaggle, 'kernel-metadata.json'), metaRaw, 'utf8');
-  const kernelSlug = `${kUser}/news-yatra-xtts`;
+  const kernelSlug = `${kUser}/news-yatra-f5-tts`;
 
-  console.log(`Triggering Kaggle GPU XTTS-v2 kernel (${kernelSlug})...`);
+  console.log(`Triggering Kaggle GPU F5-TTS kernel (${kernelSlug})...`);
   execFileSync('kaggle', ['kernels', 'push', '-p', tmpKaggle], { stdio: 'inherit' });
 
   const deadline = Date.now() + 25 * 60 * 1000;

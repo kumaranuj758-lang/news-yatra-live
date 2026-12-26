@@ -441,18 +441,26 @@ async function buildAnchorNarration(headline, description, articleBody, bullets,
   if (!GEMINI_API_KEY) {
     const errMsg = 'GEMINI_API_KEY missing';
     console.error(`[AI Script Error] ${errMsg}`);
-    return { script: headline, aiStatus: errMsg };
+    return { script: headline, emotion: 'normal', aiStatus: errMsg };
   }
 
   try {
     const prompt = `You are an experienced, natural-sounding Hindi news anchor for "News Yatra".
 Rewrite the given news story in simple, spoken, human-like Hindi (~105 to 140 words, 45-60 seconds of speaking time) strictly based ONLY on the provided article facts. Do NOT invent or assume extra details.
 
-Strictly follow these rules:
+Return ONLY valid JSON with these exact keys:
+{"emotion": "normal|aggressive|emotional", "script": "..."}
+
+Emotion rules:
+- "aggressive": breaking news, crime, arrests, protests, clashes, scams, heated political debate.
+- "emotional": tragedy, deaths, accidents, mourning, heartfelt human-interest relief.
+- "normal": standard government updates, weather, education, schemes, routine civic news.
+
+Script rules:
 1. Ban repetitive clichés: NEVER use "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "कमेंट में अपनी राय ज़रूर दें", or canned filler closing lines.
 2. Vary the opening (Hook): Jump straight into the main issue, a surprising fact, or how it directly affects the viewer, naming the exact city, district, or locality from the article (never generically say "झारखंड में..." when a specific city/area is in the facts). Never repeat the exact headline verbatim.
-3. Match the tone to the news: Calm and serious for grave news; simple and conversational for everyday or utility-based updates.
-4. Smart pauses for AI voice: Place commas (,) and dashes (—) where a real human would naturally pause or emphasize a point so the AI voice sounds expressive.
+3. Match the tone to the news and emotion.
+4. Smart pauses for AI voice: Place commas (,) and dashes (—) where a real human would naturally pause or emphasize a point.
 5. Natural endings: Do NOT force a question at the end. End with a crisp takeaway or what happens next.
 6. Cleanliness: No links, no source citations, no channel promotions, no markdown, no bullets, no emojis, no quotes. NEVER mention "Google News", "गूगल न्यूज़", "वैश्विक समाचार स्रोतों", "RSS", or any publisher names (inextlive, Dainik Jagran, Prabhat Khabar, Amar Ujala, ETV Bharat, etc.).
 7. Fix stuttering/duplicate city prefixes (never write "जमशेदपुर में जमशेदपुर में...").
@@ -467,7 +475,10 @@ Article Facts: ${cleanDesc || bullets.join('। ')}`;
       res = await fetch(url, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] }),
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: 'application/json' }
+        }),
         signal: AbortSignal.timeout(15000)
       });
       if (res.ok) break;
@@ -483,25 +494,34 @@ Article Facts: ${cleanDesc || bullets.join('। ')}`;
       const errBody = await res.text();
       const errMsg = `HTTP ${res.status}: ${errBody.slice(0, 140)}`;
       console.error(`[AI Script Error] ${errMsg}`);
-      return { script: cleanDesc ? `${headline}। ${cleanDesc.slice(0, 180)}` : headline, aiStatus: errMsg };
+      return { script: cleanDesc ? `${headline}। ${cleanDesc.slice(0, 180)}` : headline, emotion: 'normal', aiStatus: errMsg };
     }
     const data = await res.json();
+    const rawResp = (data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim();
+    let parsedEmotion = 'normal';
+    let rawScript = rawResp;
+    try {
+      const parsed = JSON.parse(rawResp);
+      const em = String(parsed.emotion || '').toLowerCase().trim();
+      if (['normal', 'aggressive', 'emotional'].includes(em)) parsedEmotion = em;
+      if (parsed.script) rawScript = String(parsed.script);
+    } catch {}
     const aiText = stripMetaPhrases(
-      (data?.candidates?.[0]?.content?.parts?.[0]?.text || '')
+      rawScript
         .replace(/[*_`#"]/g, '')
         .replace(/\s+/g, ' ')
         .trim()
     );
     if (aiText.length > 25) {
-      return { script: aiText, aiStatus: 'Gemini OK' };
+      return { script: aiText, emotion: parsedEmotion, aiStatus: 'Gemini OK' };
     }
     const errMsg = 'Empty Gemini response';
     console.error(`[AI Script Error] ${errMsg}`);
-    return { script: headline, aiStatus: errMsg };
+    return { script: headline, emotion: 'normal', aiStatus: errMsg };
   } catch (e) {
     const errMsg = e.message || String(e);
     console.error(`[AI Script Error] ${errMsg}`);
-    return { script: headline, aiStatus: errMsg };
+    return { script: headline, emotion: 'normal', aiStatus: errMsg };
   }
 }
 
@@ -650,7 +670,7 @@ async function main() {
 
     const details = await fetchArticleDetails(item.sourceUrl);
     const loc = detectLocation(fullText);
-    const { script: anchorScript, aiStatus } = await buildAnchorNarration(
+    const { script: anchorScript, emotion, aiStatus } = await buildAnchorNarration(
       cleanHeadline,
       cleanDesc,
       details.bodyText,
@@ -757,6 +777,7 @@ async function main() {
       headline: cleanHeadline,
       bullets: combinedBullets,
       anchorScript,
+      emotion: emotion || 'normal',
       aiStatus,
       wordCount,
       impactLabel: '📍 मुख्य अपडेट',

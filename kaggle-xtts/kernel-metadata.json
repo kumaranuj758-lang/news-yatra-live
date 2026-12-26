@@ -1,7 +1,7 @@
 {
-  "id": "<KAGGLE_USERNAME>/news-yatra-xtts",
-  "title": "news-yatra-xtts",
-  "code_file": "generate_xtts.py",
+  "id": "<KAGGLE_USERNAME>/news-yatra-f5-tts",
+  "title": "news-yatra-f5-tts",
+  "code_file": "generate_f5.py",
   "language": "python",
   "kernel_type": "script",
   "is_private": true,
