@@ -75,7 +75,21 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     fs.rmSync(tmpKaggle, { recursive: true, force: true });
     fs.mkdirSync(tmpKaggle, { recursive: true });
 
-    fs.copyFileSync(path.join(kaggleSrc, 'generate_f5.py'), path.join(tmpKaggle, 'generate_f5.py'));
+    const rawStories = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+    const compactPayload = {
+      stories: (rawStories.stories || []).map((s) => ({
+        id: s.id,
+        headline: s.headline || '',
+        anchorScript: s.anchorScript || '',
+        emotion: s.emotion || 'normal'
+      }))
+    };
+    const storiesB64 = Buffer.from(JSON.stringify(compactPayload), 'utf8').toString('base64');
+    const f5Src = fs.readFileSync(path.join(kaggleSrc, 'generate_f5.py'), 'utf8');
+    const f5Injected = f5Src.includes('EMBEDDED_STORIES_B64 = ""')
+      ? f5Src.replace('EMBEDDED_STORIES_B64 = ""', `EMBEDDED_STORIES_B64 = "${storiesB64}"`)
+      : `EMBEDDED_STORIES_B64 = "${storiesB64}"\n${f5Src}`;
+    fs.writeFileSync(path.join(tmpKaggle, 'generate_f5.py'), f5Injected, 'utf8');
     fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
     const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')

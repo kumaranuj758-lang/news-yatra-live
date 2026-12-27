@@ -1,9 +1,12 @@
+import base64
 import json
 import os
 import re
 import subprocess
 import sys
 from pathlib import Path
+
+EMBEDDED_STORIES_B64 = ""
 
 
 EMOTION_MAP = {
@@ -41,6 +44,10 @@ def resolve_voice_ref(emotion: str) -> Path:
 
 
 def find_stories_json() -> Path:
+    if EMBEDDED_STORIES_B64:
+        target = Path("/kaggle/working/stories.json") if Path("/kaggle/working").is_dir() else Path("stories.json")
+        target.write_bytes(base64.b64decode(EMBEDDED_STORIES_B64))
+        return target
     for c in [Path("stories.json"), Path("/kaggle/working/stories.json"), Path("/kaggle/input/news-yatra-voice/stories.json")]:
         if c.is_file():
             return c
@@ -88,6 +95,7 @@ def main():
     stories = data.get("stories", [])[:50]
     if not stories:
         raise RuntimeError("No stories found in stories.json")
+    print(f"Loaded {len(stories)} stories for F5-TTS synthesis (from {stories_path}).")
 
     out_dir = Path("/kaggle/working/audio")
     out_dir.mkdir(parents=True, exist_ok=True)
@@ -149,7 +157,12 @@ def main():
             check=True,
         )
         joined_wav.unlink(missing_ok=True)
-        print(f"Generated {mp3_out.name} [emotion={emotion}, speed={prof['speed']}, vol={prof['volume']}, ref={ref_wav.name}]")
+        dur_res = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(mp3_out)],
+            capture_output=True, text=True
+        )
+        dur_s = float(dur_res.stdout.strip() or 0)
+        print(f"Generated {mp3_out.name} ({dur_s:.2f}s) [emotion={emotion}, speed={prof['speed']}, vol={prof['volume']}, ref={ref_wav.name}]")
 
     gh_token = os.getenv("GITHUB_TOKEN", "").strip()
     gh_repo = os.getenv("GITHUB_REPO", "").strip()
