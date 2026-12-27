@@ -348,6 +348,19 @@ async function main() {
       }
       fs.writeFileSync(reviewPath, JSON.stringify(rev, null, 2) + '\n', 'utf8');
       console.log('Updated review_data.json with audioFile and audioDuration.');
+
+      const reviewHtmlPath = path.join(workDir, 'review.html');
+      if (fs.existsSync(reviewHtmlPath)) {
+        const html = fs.readFileSync(reviewHtmlPath, 'utf8');
+        const cleared = html.replace(
+          /(<script id="inline-review-data">)[\s\S]*?(<\/script>)/,
+          '$1\nwindow.__REVIEW_DATA__ = null;\n$2'
+        );
+        if (cleared !== html) {
+          fs.writeFileSync(reviewHtmlPath, cleared, 'utf8');
+          console.log('Cleared stale window.__REVIEW_DATA__ in review.html.');
+        }
+      }
     } catch (e) {
       console.warn('Could not update review_data.json with audio metadata:', e.message);
     }

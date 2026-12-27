@@ -607,10 +607,19 @@ window.__REVIEW_DATA__ = null;
     }
 
     async function init() {
-      if (window.__REVIEW_DATA__) {
+      if (location.protocol !== 'file:') {
+        try {
+          const res = await fetch('./review_data.json?t=' + Date.now(), { cache: 'no-store' });
+          if (res.ok) {
+            reviewData = await res.json();
+          }
+        } catch {}
+      }
+      if (!reviewData && window.__REVIEW_DATA__) {
         reviewData = window.__REVIEW_DATA__;
-      } else {
-        const res = await fetch('review_data.json?t=' + Date.now(), { cache: 'no-store' });
+      }
+      if (!reviewData) {
+        const res = await fetch('./review_data.json?t=' + Date.now(), { cache: 'no-store' });
         reviewData = await res.json();
       }
       document.getElementById('meta-summary').textContent =
