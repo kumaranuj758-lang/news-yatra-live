@@ -141,11 +141,15 @@ async function sendPushNotification(message) {
   }
   if (TELEGRAM_BOT_TOKEN && TELEGRAM_CHAT_ID) {
     try {
-      await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ chat_id: TELEGRAM_CHAT_ID, text: message })
       });
+      if (!res.ok) {
+        const errBody = await res.text();
+        console.error(`[Telegram error] HTTP ${res.status}: ${errBody}`);
+      }
     } catch (err) {
       console.error('[Telegram error]', err.message);
     }

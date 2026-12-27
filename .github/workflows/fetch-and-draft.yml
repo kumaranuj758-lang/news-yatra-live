@@ -2,7 +2,7 @@ name: Fetch and Draft News Yatra
 # Workflow for 3-cycle scheduled and manual News Yatra draft generation
 
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 on:
@@ -21,6 +21,16 @@ on:
           - morning
           - afternoon
           - evening
+      retry:
+        description: "Resume existing audio_pending batch without re-fetching"
+        required: false
+        default: false
+        type: boolean
+      relay_count:
+        description: "Internal auto-relay counter (max 3)"
+        required: false
+        default: "0"
+        type: string
 
 concurrency:
   group: fetch-and-draft-${{ inputs.session || 'auto' }}
@@ -68,10 +78,10 @@ jobs:
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
           IS_RETRY_CRON="false"
           SHOULD_RUN="true"
-          if [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "*/30 * * * *" ]; then
+          if ([ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "*/30 * * * *" ]) || [ "${{ inputs.retry }}" = "true" ]; then
             IS_RETRY_CRON="true"
             CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
-            echo "Retry cron check for $SESSION: Firestore status=$CUR_STATUS"
+            echo "Retry check for $SESSION: Firestore status=$CUR_STATUS"
             if [ "$CUR_STATUS" != "audio_pending" ]; then
               SHOULD_RUN="false"
             fi
@@ -142,10 +152,23 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          echo "Audio not ready yet; marking ${{ steps.cycle.outputs.session }} as audio_pending and triggering relay run..."
+          CUR_RELAY="${{ inputs.relay_count || '0' }}"
+          echo "Audio not ready yet; marking ${{ steps.cycle.outputs.session }} as audio_pending (relay_count=${CUR_RELAY})..."
           node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.cycle.outputs.session }}
-          gh workflow run fetch-and-draft.yml -f session=${{ steps.cycle.outputs.session }} || true
+          if [ "$CUR_RELAY" -lt 3 ]; then
+            NEXT_RELAY=$((CUR_RELAY + 1))
+            echo "Triggering auto-relay #${NEXT_RELAY}/3 for ${{ steps.cycle.outputs.session }}..."
+            gh workflow run fetch-and-draft.yml -f session=${{ steps.cycle.outputs.session }} -f retry=true -f relay_count=${NEXT_RELAY}
+          else
+            echo "Max auto-relays (3) reached for ${{ steps.cycle.outputs.session }}; stopping relay loop."
+            if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+              MSG=$(printf "⚠️ News Yatra: Kaggle IndicF5 exceeded 3 auto-relays (~13.5h) for %s and is still pending. Please check Kaggle GPU queue." "${{ steps.cycle.outputs.session }}")
+              node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(async r=>{if(!r.ok){console.error('Telegram alert error:',r.status,await r.text());}})" "$MSG"
+            fi
+          fi
 
       - name: Push Firestore draft metadata (ready_for_review)
         if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
