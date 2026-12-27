@@ -25,6 +25,8 @@ const GEMINI_KEYS = Array.from(
 );
 let geminiKeyIdx = 0;
 let geminiExhausted = false;
+let lastGeminiCallAt = 0;
+const GEMINI_PACING_MS = 4500;
 
 async function callGemini(bodyObj, timeoutMs = 15000) {
   if (!GEMINI_KEYS.length) {
@@ -40,9 +42,15 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
   let consecutive429 = 0;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    const elapsed = Date.now() - lastGeminiCallAt;
+    if (lastGeminiCallAt > 0 && elapsed < GEMINI_PACING_MS) {
+      await new Promise((r) => setTimeout(r, GEMINI_PACING_MS - elapsed));
+    }
     const keyIdx = geminiKeyIdx;
+    geminiKeyIdx = (keyIdx + 1) % GEMINI_KEYS.length; // round-robin across keys
     const key = GEMINI_KEYS[keyIdx];
     const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${key}`;
+    lastGeminiCallAt = Date.now();
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -58,16 +66,13 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
       lastErr = `HTTP ${res.status}: ${(await res.text()).slice(0, 140)}`;
       if (res.status === 429) {
         consecutive429++;
-        geminiKeyIdx = (keyIdx + 1) % GEMINI_KEYS.length;
         console.warn(`[Gemini 429] Key #${keyIdx + 1}/${GEMINI_KEYS.length} rate-limited; rotating...`);
         if (consecutive429 >= maxAttempts) {
           geminiExhausted = true;
           console.error('[Gemini Circuit Breaker] All keys exhausted on HTTP 429. Falling back to RSS.');
           break;
         }
-        if (GEMINI_KEYS.length === 1 || consecutive429 >= GEMINI_KEYS.length) {
-          await new Promise((r) => setTimeout(r, 1500));
-        }
+        await new Promise((r) => setTimeout(r, 2000));
         continue;
       }
       if (res.status === 503 && attempt + 1 < maxAttempts) {
