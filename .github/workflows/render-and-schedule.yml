@@ -147,6 +147,47 @@ jobs:
           path: ${{ steps.meta.outputs.upload_file }}
           retention-days: 7
 
+      - name: Post-publish cleanup (remove >3d output folders, temp files, and old release assets; keep kaggle-xtts)
+        if: success()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const { execFileSync } = require('child_process');
+            const cutoffMs = Date.now() - 3 * 86400 * 1000;
+            const outDir = path.join(process.cwd(), 'output');
+            if (fs.existsSync(outDir)) {
+              for (const entry of fs.readdirSync(outDir)) {
+                const m = entry.match(/^(\d{4}-\d{2}-\d{2})_(morning|afternoon|evening)$/);
+                if (!m) continue;
+                const ts = new Date(m[1] + 'T00:00:00+05:30').getTime();
+                if (ts < cutoffMs) {
+                  fs.rmSync(path.join(outDir, entry), { recursive: true, force: true });
+                  console.log('Deleted old output folder:', entry);
+                }
+              }
+            }
+            for (const tmp of ['.tmp-clips', '.tmp-kaggle-xtts', '.tmp-draft-sync']) {
+              if (fs.existsSync(tmp)) fs.rmSync(tmp, { recursive: true, force: true });
+            }
+            try {
+              const raw = execFileSync('gh', ['release', 'view', 'live-latest', '--json', 'assets', '-q', '.assets[].name'], { encoding: 'utf8' });
+              for (const name of raw.split(/\r?\n/).map(s => s.trim()).filter(Boolean)) {
+                const m = name.match(/^upload_(\d{4}-\d{2}-\d{2})_(morning|afternoon|evening)\.mp4$/);
+                if (!m) continue;
+                const ts = new Date(m[1] + 'T00:00:00+05:30').getTime();
+                if (ts < cutoffMs) {
+                  execFileSync('gh', ['release', 'delete-asset', 'live-latest', name, '-y'], { stdio: 'inherit' });
+                  console.log('Deleted old release asset (>3d):', name);
+                }
+              }
+            } catch (e) {
+              console.warn('Release cleanup skipped:', e.message);
+            }
+          "
+
       - name: Send Telegram success notification
         if: success()
         env:
