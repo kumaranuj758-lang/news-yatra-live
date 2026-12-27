@@ -461,7 +461,7 @@ function stripMetaPhrases(str = '') {
     .filter(
       (s) =>
         s &&
-        !/वैश्विक समाचार|गूगल न्यूज़|Google News|Comprehensive up-to-date|aggregated from sources|समेकित समाचार|अद्यतन कवरेज|विभिन्न स्रोतों से|RSS/i.test(s)
+        !/वैश्विक समाचार|गूगल न्यूज़|Google News|Comprehensive up-to-date|aggregated from sources|समेकित समाचार|अद्यतन कवरेज|विभिन्न स्रोतों से|RSS|जुड़े रहिए|News Yatra|ताज़ा और भरोसेमंद अपडेट्स|चैनल को सब्सक्राइब|देखते रहिए/i.test(s)
     )
     .join('। ')
     .trim();
@@ -530,7 +530,7 @@ Script rules:
 2. Vary the opening (Hook): Jump straight into the main issue, a surprising fact, or how it directly affects the viewer, naming the exact city, district, or locality from the article (never generically say "झारखंड में..." when a specific city/area is in the facts). Never repeat the exact headline verbatim.
 3. Match the tone to the news and emotion.
 4. Smart pauses for AI voice: Place commas (,) and dashes (—) where a real human would naturally pause or emphasize a point.
-5. Natural endings: Do NOT force a question at the end. End with a crisp takeaway or what happens next.
+5. Natural factual endings (NO sign-offs): STRICTLY FORBIDDEN to end with any sign-off, outro, or channel promotion such as "ऐसे ही ताज़ा और भरोसेमंद अपडेट्स के लिए जुड़े रहिए News Yatra के साथ", "जुड़े रहिए", "देखते रहिए", or "सब्सक्राइब करें". End naturally on the final factual sentence or update so back-to-back stories flow smoothly like a real TV news broadcast. Do NOT force a question at the end.
 6. Cleanliness: No links, no source citations, no channel promotions, no markdown, no bullets, no emojis, no quotes. NEVER mention "Google News", "गूगल न्यूज़", "वैश्विक समाचार स्रोतों", "RSS", or any publisher names (inextlive, Dainik Jagran, Prabhat Khabar, Amar Ujala, ETV Bharat, etc.).
 7. Fix stuttering/duplicate city prefixes (never write "जमशेदपुर में जमशेदपुर में...").
 
