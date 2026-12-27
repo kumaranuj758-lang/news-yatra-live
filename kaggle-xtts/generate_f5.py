@@ -3,12 +3,14 @@ import gc
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 EMBEDDED_STORIES_B64 = ""
 EMBEDDED_HF_TOKEN = ""
+EMBEDDED_BATCH_ID = ""
 
 EMOTION_MAP = {
     "normal": "anchor_normal.wav",
@@ -133,7 +135,12 @@ def main():
     print(f"Loaded {len(stories)} stories for IndicF5 synthesis (from {stories_path}).")
 
     out_dir = Path("/kaggle/working/audio")
+    shutil.rmtree(out_dir, ignore_errors=True)
     out_dir.mkdir(parents=True, exist_ok=True)
+    (out_dir / "_batch_meta.json").write_text(
+        json.dumps({"batch_id": EMBEDDED_BATCH_ID, "model": "ai4bharat/IndicF5"}),
+        encoding="utf-8",
+    )
     ref_cache_dir = Path("/kaggle/working/_refs")
     ref_cache_dir.mkdir(parents=True, exist_ok=True)
 

@@ -47,15 +47,11 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
 
   const kernelSlug = `${kUser}/news-yatra-f5-tts`;
   const prevState = await getKaggleState(session);
-  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-  const prevPushedIst = prevState?.pushed_at
-    ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(prevState.pushed_at))
-    : '';
-  const hasSameDayPending = Boolean(prevState && prevState.pending && prevPushedIst === todayIst);
+  let expectedBatchId = isRetry && prevState?.batch_id ? String(prevState.batch_id) : `${session}_${Date.now()}`;
   let needPush = !isRetry;
   let completed = false;
 
-  if (isRetry || hasSameDayPending) {
+  if (isRetry) {
     try {
       const existingStatus = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' }).trim();
       console.log(`Existing Kaggle kernel (${kernelSlug}) status:`, existingStatus);
@@ -99,6 +95,9 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     if (hfToken && f5Injected.includes('EMBEDDED_HF_TOKEN = ""')) {
       f5Injected = f5Injected.replace('EMBEDDED_HF_TOKEN = ""', `EMBEDDED_HF_TOKEN = "${hfToken}"`);
     }
+    if (f5Injected.includes('EMBEDDED_BATCH_ID = ""')) {
+      f5Injected = f5Injected.replace('EMBEDDED_BATCH_ID = ""', `EMBEDDED_BATCH_ID = "${expectedBatchId}"`);
+    }
     fs.writeFileSync(path.join(tmpKaggle, 'generate_f5.py'), f5Injected, 'utf8');
     fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
@@ -106,10 +105,11 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       .replace(/<KAGGLE_USERNAME>/g, kUser);
     fs.writeFileSync(path.join(tmpKaggle, 'kernel-metadata.json'), metaRaw, 'utf8');
 
-    console.log(`Triggering Kaggle GPU F5-TTS kernel (${kernelSlug})...`);
+    console.log(`Triggering Kaggle GPU IndicF5 kernel (${kernelSlug}, batch_id=${expectedBatchId})...`);
     execFileSync('kaggle', ['kernels', 'push', '-p', tmpKaggle], { stdio: 'inherit' });
     await saveKaggleState(session, {
       kernel_ref: kernelSlug,
+      batch_id: expectedBatchId,
       pushed_at: new Date().toISOString(),
       pending: true
     });
@@ -157,15 +157,28 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   const nestedAudio = path.join(audioDir, 'audio');
   if (fs.existsSync(nestedAudio)) {
     for (const f of fs.readdirSync(nestedAudio)) {
-      if (/^story_\d+\.mp3$/i.test(f)) {
+      if (/^story_\d+\.mp3$/i.test(f) || f === '_batch_meta.json') {
         fs.renameSync(path.join(nestedAudio, f), path.join(audioDir, f));
       }
     }
   }
+  const metaFile = path.join(audioDir, '_batch_meta.json');
+  let actualBatchId = '';
+  if (fs.existsSync(metaFile)) {
+    try {
+      actualBatchId = String(JSON.parse(fs.readFileSync(metaFile, 'utf8')).batch_id || '');
+    } catch {}
+  }
+  if (actualBatchId !== expectedBatchId) {
+    const mismatchMsg = `❌ News Yatra [${session}] Kaggle batch mismatch! Expected batch_id=${expectedBatchId}, got=${actualBatchId || 'missing'}. Rejecting stale MP3s.`;
+    console.error(mismatchMsg);
+    await notifyTelegram(mismatchMsg);
+    throw new Error(mismatchMsg);
+  }
   const dlCount = fs.readdirSync(audioDir).filter((f) => /^story_\d+\.mp3$/i.test(f)).length;
-  console.log(`Audio downloaded successfully (${dlCount} story_*.mp3 files in ${audioDir}).`);
+  console.log(`Audio downloaded successfully (${dlCount} story_*.mp3 files, batch_id=${actualBatchId}).`);
   await notifyTelegram(`Audio DONE [${session}]: ${dlCount} audio files downloaded & normalized (IndicF5). Ready for review.`);
-  await saveKaggleState(session, { kernel_ref: kernelSlug, completed_at: new Date().toISOString(), pending: false });
+  await saveKaggleState(session, { kernel_ref: kernelSlug, batch_id: expectedBatchId, completed_at: new Date().toISOString(), pending: false });
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
   return true;
 }
