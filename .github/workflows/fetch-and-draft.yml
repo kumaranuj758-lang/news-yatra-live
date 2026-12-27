@@ -22,6 +22,10 @@ on:
           - afternoon
           - evening
 
+concurrency:
+  group: fetch-and-draft
+  cancel-in-progress: false
+
 jobs:
   fetch-and-draft:
     runs-on: ubuntu-latest

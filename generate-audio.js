@@ -46,10 +46,15 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
 
   const kernelSlug = `${kUser}/news-yatra-f5-tts`;
   const prevState = await getKaggleState(session);
+  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const prevPushedIst = prevState?.pushed_at
+    ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(prevState.pushed_at))
+    : '';
+  const hasSameDayPending = Boolean(prevState && prevState.pending && prevPushedIst === todayIst);
   let needPush = !isRetry;
   let completed = false;
 
-  if (isRetry || (prevState && prevState.pending)) {
+  if (isRetry || hasSameDayPending) {
     try {
       const existingStatus = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' }).trim();
       console.log(`Existing Kaggle kernel (${kernelSlug}) status:`, existingStatus);
@@ -282,7 +287,8 @@ async function main() {
       if (!usedKaggle) usedLabel = 'cached';
     } else {
       if (usedKaggle) {
-        throw new Error(`Kaggle XTTS finished but missing ${outFile}`);
+        console.warn(`⚠️ Story ${numPad}: Kaggle F5-TTS did not produce ${outFile}; skipping audio metadata.`);
+        continue;
       }
       const primaryText = anchorOnly || (extraBullets.length ? `${cleanHead}। ${extraBullets.join('। ')}` : cleanHead);
       await synthesizeLocalAiVoice(primaryText, rawFile);

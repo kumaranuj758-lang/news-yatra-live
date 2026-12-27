@@ -1,4 +1,5 @@
 import base64
+import gc
 import json
 import os
 import re
@@ -105,64 +106,71 @@ def main():
     f5tts = F5TTS(device=device)
 
     for idx, story in enumerate(stories, 1):
-        emotion = str(story.get("emotion", "normal")).strip().lower()
-        if emotion not in EMOTION_PROFILES:
-            emotion = "normal"
-        prof = EMOTION_PROFILES[emotion]
-        ref_wav = resolve_voice_ref(emotion)
-        text = story.get("anchorScript") or story.get("headline") or ""
-        chunks = chunk_hindi(text)
-        parts = []
-        target_sr = 24000
+        try:
+            emotion = str(story.get("emotion", "normal")).strip().lower()
+            if emotion not in EMOTION_PROFILES:
+                emotion = "normal"
+            prof = EMOTION_PROFILES[emotion]
+            ref_wav = resolve_voice_ref(emotion)
+            text = story.get("anchorScript") or story.get("headline") or ""
+            chunks = chunk_hindi(text)
+            parts = []
+            target_sr = 24000
 
-        for c_i, chk in enumerate(chunks):
-            c_wav = out_dir / f"_tmp_{idx}_{c_i}.wav"
-            try:
-                f5tts.infer(
-                    ref_file=str(ref_wav),
-                    ref_text="",
-                    gen_text=chk,
-                    file_wave=str(c_wav),
-                    speed=prof["speed"],
-                )
-            except TypeError:
-                f5tts.infer(
-                    ref_file=str(ref_wav),
-                    ref_text="",
-                    gen_text=chk,
-                    file_wave=str(c_wav),
-                )
-            sr, arr = wavfile.read(str(c_wav))
-            target_sr = sr
-            f_arr = (arr.astype(np.float32) / 32768.0) if arr.dtype == np.int16 else arr.astype(np.float32)
-            if f_arr.ndim > 1:
-                f_arr = f_arr[:, 0]
-            parts.append(f_arr)
-            if c_i < len(chunks) - 1:
-                parts.append(np.zeros(int(target_sr * 0.12), dtype=np.float32))
-            c_wav.unlink(missing_ok=True)
+            for c_i, chk in enumerate(chunks):
+                c_wav = out_dir / f"_tmp_{idx}_{c_i}.wav"
+                try:
+                    f5tts.infer(
+                        ref_file=str(ref_wav),
+                        ref_text="",
+                        gen_text=chk,
+                        file_wave=str(c_wav),
+                        speed=prof["speed"],
+                    )
+                except TypeError:
+                    f5tts.infer(
+                        ref_file=str(ref_wav),
+                        ref_text="",
+                        gen_text=chk,
+                        file_wave=str(c_wav),
+                    )
+                sr, arr = wavfile.read(str(c_wav))
+                target_sr = sr
+                f_arr = (arr.astype(np.float32) / 32768.0) if arr.dtype == np.int16 else arr.astype(np.float32)
+                if f_arr.ndim > 1:
+                    f_arr = f_arr[:, 0]
+                parts.append(f_arr)
+                if c_i < len(chunks) - 1:
+                    parts.append(np.zeros(int(target_sr * 0.12), dtype=np.float32))
+                c_wav.unlink(missing_ok=True)
 
-        joined_wav = out_dir / f"_joined_{idx}.wav"
-        wavfile.write(str(joined_wav), target_sr, (np.clip(np.concatenate(parts), -1.0, 1.0) * 32767.0).astype(np.int16))
+            joined_wav = out_dir / f"_joined_{idx}.wav"
+            wavfile.write(str(joined_wav), target_sr, (np.clip(np.concatenate(parts), -1.0, 1.0) * 32767.0).astype(np.int16))
 
-        mp3_out = out_dir / f"story_{idx:02d}.mp3"
-        af = (
-            f"atempo={prof['atempo']},highpass=f=80,equalizer=f=140:t=q:w=1.2:g=3.5,"
-            "equalizer=f=320:t=q:w=1.4:g=-1.8,equalizer=f=3500:width_type=o:width=1.2:g=3.5,"
-            f"acompressor=threshold=-20dB:ratio=4:attack=5:release=60:makeup=3,volume={prof['volume']},"
-            "loudnorm=I=-14:TP=-1.5:LRA=7,alimiter=limit=0.95,apad=pad_dur=0.25"
-        )
-        subprocess.run(
-            ["ffmpeg", "-y", "-i", str(joined_wav), "-af", af, "-ar", "44100", "-ac", "2", "-b:a", "128k", str(mp3_out)],
-            check=True,
-        )
-        joined_wav.unlink(missing_ok=True)
-        dur_res = subprocess.run(
-            ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(mp3_out)],
-            capture_output=True, text=True
-        )
-        dur_s = float(dur_res.stdout.strip() or 0)
-        print(f"Generated {mp3_out.name} ({dur_s:.2f}s) [emotion={emotion}, speed={prof['speed']}, vol={prof['volume']}, ref={ref_wav.name}]")
+            mp3_out = out_dir / f"story_{idx:02d}.mp3"
+            af = (
+                f"atempo={prof['atempo']},highpass=f=80,equalizer=f=140:t=q:w=1.2:g=3.5,"
+                "equalizer=f=320:t=q:w=1.4:g=-1.8,equalizer=f=3500:width_type=o:width=1.2:g=3.5,"
+                f"acompressor=threshold=-20dB:ratio=4:attack=5:release=60:makeup=3,volume={prof['volume']},"
+                "loudnorm=I=-14:TP=-1.5:LRA=7,alimiter=limit=0.95,apad=pad_dur=0.25"
+            )
+            subprocess.run(
+                ["ffmpeg", "-y", "-i", str(joined_wav), "-af", af, "-ar", "44100", "-ac", "2", "-b:a", "128k", str(mp3_out)],
+                check=True,
+            )
+            joined_wav.unlink(missing_ok=True)
+            dur_res = subprocess.run(
+                ["ffprobe", "-v", "error", "-show_entries", "format=duration", "-of", "default=noprint_wrappers=1:nokey=1", str(mp3_out)],
+                capture_output=True, text=True
+            )
+            dur_s = float(dur_res.stdout.strip() or 0)
+            print(f"Generated {mp3_out.name} ({dur_s:.2f}s) [emotion={emotion}, speed={prof['speed']}, vol={prof['volume']}, ref={ref_wav.name}]")
+        except Exception as exc:
+            print(f"ERROR on story_{idx:02d}: {exc} (continuing batch)")
+        finally:
+            gc.collect()
+            if device == "cuda":
+                torch.cuda.empty_cache()
 
     gh_token = os.getenv("GITHUB_TOKEN", "").strip()
     gh_repo = os.getenv("GITHUB_REPO", "").strip()
