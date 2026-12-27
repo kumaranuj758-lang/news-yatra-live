@@ -687,12 +687,53 @@ async function main() {
     }
   }
 
+  const earlyCtx = resolveRunContext(workDir, process.argv, 'fetch');
+  const prevUrls = new Set();
+  const prevNorms = new Set();
+  const prevHeadlines = [];
+  const outputRoot = path.join(workDir, 'output');
+  if (fs.existsSync(outputRoot)) {
+    const curFolder = `${earlyCtx.istDate}_${earlyCtx.session}`;
+    for (const dirName of fs.readdirSync(outputRoot)) {
+      if (!dirName.startsWith(`${earlyCtx.istDate}_`) || dirName === curFolder) continue;
+      const prevStoriesFile = path.join(outputRoot, dirName, 'stories.json');
+      if (!fs.existsSync(prevStoriesFile)) continue;
+      try {
+        const prevData = JSON.parse(fs.readFileSync(prevStoriesFile, 'utf8'));
+        for (const ps of prevData.stories || []) {
+          if (ps.sourceUrl) prevUrls.add(ps.sourceUrl.trim());
+          const pNorm = (ps.headline || '').trim().toLowerCase().slice(0, 60);
+          if (pNorm) prevNorms.add(pNorm);
+          if (ps.headline) prevHeadlines.push(ps.headline);
+        }
+      } catch {}
+    }
+  }
+  if (prevHeadlines.length) {
+    console.log(`Cross-session dedup: loaded ${prevHeadlines.length} earlier stories from ${earlyCtx.istDate}.`);
+  }
+
   const results = (await Promise.all(tasks)).flat();
+  const cutoffMs = Date.now() - 18 * 60 * 60 * 1000;
+  for (const item of results) {
+    const parsedTs = Date.parse(item.publishedAt || '');
+    item._pubTs = Number.isFinite(parsedTs) ? parsedTs : 0;
+  }
+  results.sort((a, b) => b._pubTs - a._pubTs);
+  const freshItems = results.filter((it) => it._pubTs >= cutoffMs);
+  const olderItems = results.filter((it) => it._pubTs < cutoffMs);
+  const orderedResults = [...freshItems, ...olderItems];
+  console.log(`RSS items: ${results.length} total (${freshItems.length} within last 18h, ${olderItems.length} older fallback).`);
+
   const seen = new Set();
   const unique = [];
-  for (const item of results) {
+  for (const item of orderedResults) {
+    const urlKey = (item.sourceUrl || '').trim();
     const norm = item.headline.trim().toLowerCase().slice(0, 60);
     if (!norm || seen.has(norm)) continue;
+    if (urlKey && prevUrls.has(urlKey)) continue;
+    if (prevNorms.has(norm)) continue;
+    if (prevHeadlines.some((h) => isSimilarTopic(h, item.headline))) continue;
     if (unique.some((u) => isSimilarTopic(u.headline, item.headline))) continue;
     seen.add(norm);
     unique.push(item);
