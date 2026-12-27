@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { resolveRunContext } = require('./ist-helper');
+const { notifyTelegram } = require('./telegram-helper');
 
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) {
@@ -115,7 +116,9 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
 
     const pollMinArg = process.argv.find((a) => a.startsWith('--poll-minutes='));
     const pollMinutes = Math.max(1, Number(pollMinArg ? pollMinArg.split('=')[1] : 10) || 10);
-    const deadline = Date.now() + pollMinutes * 60 * 1000;
+    const pollStartMs = Date.now();
+    let lastHeartbeatAt = pollStartMs;
+    const deadline = pollStartMs + pollMinutes * 60 * 1000;
     console.log(`Polling Kaggle kernel (${kernelSlug}) for up to ${pollMinutes} minutes...`);
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, 25000));
@@ -127,9 +130,16 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       }
       if (/error|cancel|failed/i.test(statusOut)) {
         await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut });
+        await notifyTelegram(`❌ News Yatra [${session}] Kaggle IndicF5 FAILED: ${statusOut}`);
         throw new Error(`Kaggle IndicF5 kernel failed: ${statusOut}`);
       }
       console.log(`Kaggle status: Running/Queued (${statusOut})`);
+      if (Date.now() - lastHeartbeatAt >= 10 * 60 * 1000) {
+        lastHeartbeatAt = Date.now();
+        const elapsedMin = Math.round((lastHeartbeatAt - pollStartMs) / 60000);
+        const stateLabel = /running/i.test(statusOut) ? 'RUNNING' : 'QUEUED';
+        await notifyTelegram(`Audio status [${session}]: Kaggle is ${stateLabel} (elapsed: ${elapsedMin} min)...`);
+      }
     }
 
     if (!completed) {
@@ -154,6 +164,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   }
   const dlCount = fs.readdirSync(audioDir).filter((f) => /^story_\d+\.mp3$/i.test(f)).length;
   console.log(`Audio downloaded successfully (${dlCount} story_*.mp3 files in ${audioDir}).`);
+  await notifyTelegram(`Audio DONE [${session}]: ${dlCount} audio files downloaded & normalized (IndicF5). Ready for review.`);
   await saveKaggleState(session, { kernel_ref: kernelSlug, completed_at: new Date().toISOString(), pending: false });
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
   return true;

@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const { resolveRunContext } = require('./ist-helper');
+const { notifyTelegram } = require('./telegram-helper');
 
 // Load .env if present
 const envPath = path.join(__dirname, '.env');
@@ -746,6 +747,7 @@ async function main() {
   }
 
   const earlyCtx = resolveRunContext(workDir, process.argv, 'fetch');
+  await notifyTelegram(`News Yatra [${earlyCtx.session}] started: Fetching fresh stories & scripts...`);
   const prevUrls = new Set();
   const prevNorms = new Set();
   const prevHeadlines = [];
@@ -803,7 +805,21 @@ async function main() {
   const usedImageUrls = new Set();
   const usedImageHashes = new Set();
 
-  for (let idx = 0; idx < unique.length; idx++) {
+  let completedScripts = 0;
+  let downloadedImagesCount = 0;
+  let lastReportedCompleted = -1;
+  const progressTimer = setInterval(() => {
+    if (completedScripts !== lastReportedCompleted) {
+      lastReportedCompleted = completedScripts;
+      notifyTelegram(
+        `Progress [${earlyCtx.session}]: ${completedScripts}/${total} scripts ready (images downloaded: ${downloadedImagesCount})`
+      );
+    }
+  }, 10 * 60 * 1000);
+  if (typeof progressTimer.unref === 'function') progressTimer.unref();
+
+  try {
+    for (let idx = 0; idx < unique.length; idx++) {
     const item = unique[idx];
     const rawCleanHeadline = stripLeadingEnglishPrefix(
       stripPublisher(item.headline).split(/\s+[-–—]\s+(?=[A-Za-z])/)[0].trim()
@@ -938,9 +954,14 @@ async function main() {
       searchQuery
     });
     // AUTOSAVE_EVERY_STORY
+    completedScripts = stories.length;
+    downloadedImagesCount += Array.isArray(localImages) ? localImages.length : 0;
     try {
       fs.writeFileSync(path.join(workDir, 'stories.json'), JSON.stringify({ title: sessionTitle, introDuration: 4, stories }, null, 2) + '\n', 'utf8');
     } catch (e) {}
+  }
+  } finally {
+    clearInterval(progressTimer);
   }
 
   stories.sort(
@@ -968,6 +989,9 @@ async function main() {
   fs.writeFileSync(storiesPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
   console.log(`Fetched ${stories.length} stories -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'}, Google CSE: ${GOOGLE_API_KEY && GOOGLE_CSE_CX ? 'ON' : 'OFF (using Bing Clean Search)'})`);
+  await notifyTelegram(
+    `Scripts DONE [${sessionKey}]: ${stories.length} scripts ready. Starting Kaggle IndicF5 audio generation...`
+  );
   for (const s of stories) {
     console.log(`  [${s.id}] (${s.imageMode}) ${s.headline}`);
     if (s.searchQuery) console.log(`       QUERY  -> "${s.searchQuery}"`);
