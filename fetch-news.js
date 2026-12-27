@@ -27,6 +27,7 @@ let geminiKeyIdx = 0;
 let geminiExhausted = false;
 let lastGeminiCallAt = 0;
 const GEMINI_PACING_MS = 4500;
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
 
 async function callGemini(bodyObj, timeoutMs = 15000) {
   if (!GEMINI_KEYS.length) {
@@ -36,6 +37,7 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
     return { ok: false, status: 429, errMsg: 'All Gemini keys exhausted (circuit breaker)' };
   }
 
+  const backoffMs = [1500, 3000, 5000];
   const maxAttempts = GEMINI_KEYS.length * 2; // max 1 retry per key
   let lastStatus = 0;
   let lastErr = '';
@@ -49,7 +51,8 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
     const keyIdx = geminiKeyIdx;
     geminiKeyIdx = (keyIdx + 1) % GEMINI_KEYS.length; // round-robin across keys
     const key = GEMINI_KEYS[keyIdx];
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.5-flash-lite:generateContent?key=${key}`;
+    const modelName = GEMINI_MODELS[Math.min(Math.floor(attempt / GEMINI_KEYS.length), GEMINI_MODELS.length - 1)];
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`;
     lastGeminiCallAt = Date.now();
     try {
       const res = await fetch(url, {
@@ -63,28 +66,29 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
         return { ok: true, status: 200, data };
       }
       lastStatus = res.status;
-      lastErr = `HTTP ${res.status}: ${(await res.text()).slice(0, 140)}`;
+      lastErr = `HTTP ${res.status} (${modelName}): ${(await res.text()).slice(0, 140)}`;
       if (res.status === 429) {
         consecutive429++;
-        console.warn(`[Gemini 429] Key #${keyIdx + 1}/${GEMINI_KEYS.length} rate-limited; rotating...`);
+        console.warn(`[Gemini 429] Key #${keyIdx + 1}/${GEMINI_KEYS.length} (${modelName}) rate-limited; rotating...`);
         if (consecutive429 >= maxAttempts) {
           geminiExhausted = true;
           console.error('[Gemini Circuit Breaker] All keys exhausted on HTTP 429. Falling back to RSS.');
           break;
         }
-        await new Promise((r) => setTimeout(r, 2000));
+        await new Promise((r) => setTimeout(r, backoffMs[Math.min(attempt, backoffMs.length - 1)]));
         continue;
       }
-      if (res.status === 503 && attempt + 1 < maxAttempts) {
-        console.warn(`[Gemini 503] Retrying in 1500ms...`);
-        await new Promise((r) => setTimeout(r, 1500));
+      if ((res.status === 503 || res.status === 500 || res.status === 404) && attempt + 1 < maxAttempts) {
+        const waitMs = backoffMs[Math.min(attempt, backoffMs.length - 1)];
+        console.warn(`[Gemini ${res.status}] (${modelName}) Retrying with backoff ${waitMs}ms...`);
+        await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
       return { ok: false, status: lastStatus, errMsg: lastErr };
     } catch (e) {
       lastErr = e.message || String(e);
       if (attempt + 1 < maxAttempts) {
-        await new Promise((r) => setTimeout(r, 1000));
+        await new Promise((r) => setTimeout(r, backoffMs[Math.min(attempt, backoffMs.length - 1)]));
         continue;
       }
       return { ok: false, status: lastStatus || 0, errMsg: lastErr };
@@ -421,12 +425,14 @@ Return ONLY a JSON array of numbers, e.g. [0, 2, 4, 5]`;
 }
 
 const BROADCAST_ORDER = [
+  { key: 'govt_schemes', label: 'सरकारी योजनाएँ' },
+  { key: 'weather', label: 'मौसम' },
+  { key: 'gold_silver', label: 'सोना-चांदी के भाव' },
   { key: 'top_breaking', label: 'बड़ी खबर' },
   { key: 'politics_govt', label: 'राजनीति / सरकार' },
   { key: 'crime_safety', label: 'अपराध / सुरक्षा' },
   { key: 'jobs_education', label: 'रोज़गार / शिक्षा' },
   { key: 'local_civic', label: 'लोकल / नागरिक' },
-  { key: 'weather', label: 'मौसम' },
   { key: 'business_tech', label: 'व्यापार / टेक' },
   { key: 'sports', label: 'खेल' },
   { key: 'entertainment_viral', label: 'मनोरंजन / वायरल' },
@@ -435,10 +441,16 @@ const BROADCAST_ORDER = [
 
 function classifyStory(text, rssCategoryKey) {
   const t = text.toLowerCase();
-  if (t.includes('मौसम') || t.includes('पारा') || t.includes('ठंड') || t.includes('शीतलहर') || t.includes('बारिश') || t.includes('तापमान')) return 'weather';
+  if (
+    t.includes('योजना') || t.includes('आवास') || t.includes('किसान सम्मान') ||
+    t.includes('पेंशन') || t.includes('सब्सिडी') || t.includes('आयुष्मान') ||
+    t.includes('छात्रवृत्ति') || t.includes('राशन') || t.includes('मईयां') || t.includes('मंईयां')
+  ) return 'govt_schemes';
+  if (t.includes('मौसम') || t.includes('पारा') || t.includes('ठंड') || t.includes('शीतलहर') || t.includes('बारिश') || t.includes('तापमान') || t.includes('कोहरा')) return 'weather';
+  if (t.includes('सोना') || t.includes('चांदी') || t.includes('गोल्ड') || t.includes('सिल्वर') || t.includes('सर्राफा') || t.includes('कैरेट')) return 'gold_silver';
   if (t.includes('खेल') || t.includes('क्रिकेट') || t.includes('हॉकी') || t.includes('स्टेडियम') || t.includes('मैच') || t.includes('खिलाड़ी')) return 'sports';
   if (t.includes('गोली') || t.includes('हत्या') || t.includes('हमला') || t.includes('पुलिस') || t.includes('गिरफ्तार') || t.includes('रेस्क्यू') || t.includes('अपराध')) return 'crime_safety';
-  if (rssCategoryKey === 'jobs_schemes' || t.includes('भर्ती') || t.includes('नौकरी') || t.includes('छात्रवृत्ति') || t.includes('परीक्षा') || t.includes('जेएसएससी') || t.includes('जेपिएससी') || t.includes('जेपीएससी') || t.includes('स्कूल')) return 'jobs_education';
+  if (rssCategoryKey === 'jobs_schemes' || t.includes('भर्ती') || t.includes('नौकरी') || t.includes('परीक्षा') || t.includes('जेएसएससी') || t.includes('जेपिएससी') || t.includes('जेपीएससी') || t.includes('स्कूल')) return 'jobs_education';
   if (t.includes('भाजपा') || t.includes('झामुमो') || t.includes('कांग्रेस') || t.includes('विधानसभा') || t.includes('सदन') || t.includes('विधायक') || t.includes('मंत्री') || t.includes('मुख्यमंत्री') || t.includes('सरकार')) return 'politics_govt';
   if (t.includes('व्यापार') || t.includes('बाजार') || t.includes('बैंक') || t.includes('कंपनी') || t.includes('चिप') || t.includes('सेंसर') || t.includes('डिजिटल')) return 'business_tech';
   if (t.includes('वायरल') || t.includes('सिनेमा') || t.includes('लिटरेचर') || t.includes('कॉमिक') || t.includes('फिल्म')) return 'entertainment_viral';
@@ -452,19 +464,52 @@ function stripLeadingEnglishPrefix(str = '') {
 }
 
 function stripMetaPhrases(str = '') {
-  return str
+  let cleaned = (str || '')
     .replace(/Comprehensive up-to-date news coverage,?\s*aggregated from sources all over the world by Google News\.?/gi, ' ')
     .replace(/aggregated from sources all over the world by Google News\.?/gi, ' ')
     .replace(/Comprehensive up-to-date news coverage\.?/gi, ' ')
+    // Strip LLM prompt/stage labels & bracketed directions
+    .replace(/\[[^\]]{1,80}\]/g, ' ')
+    .replace(/\b(emotion|script)\s*[:=]\s*(normal|aggressive|emotional)?\s*,?/gi, ' ')
+    .replace(/\bemotion\s+(normal|aggressive|emotional)\s*,?\s*script\b\s*[:,-]?/gi, ' ')
+    // Strip stray English duplicate number helpers like "thirty-one यानी"
+    .replace(/\b[a-z-]+(?:\s+[a-z-]+)?\s+यानी\s+/gi, '')
+    .replace(/[*_`#"]/g, ' ')
+    .replace(/।+/g, '।')
+    .replace(/,\s*,+/g, ',')
+    .replace(/\s*([।,])\s*/g, '$1 ')
+    .replace(/\s+/g, ' ')
+    .trim();
+
+  const kept = cleaned
     .split('।')
     .map((s) => s.trim())
     .filter(
       (s) =>
         s &&
         !/वैश्विक समाचार|गूगल न्यूज़|Google News|Comprehensive up-to-date|aggregated from sources|समेकित समाचार|अद्यतन कवरेज|विभिन्न स्रोतों से|RSS|जुड़े रहिए|News Yatra|ताज़ा और भरोसेमंद अपडेट्स|चैनल को सब्सक्राइब|देखते रहिए/i.test(s)
-    )
-    .join('। ')
-    .trim();
+    );
+
+  // Split overly long sentences (>180 chars) cleanly at commas or word boundaries
+  const finalParts = [];
+  for (const sent of kept) {
+    if (sent.length <= 180) {
+      finalParts.push(sent);
+    } else {
+      const words = sent.split(' ');
+      let buf = '';
+      for (const w of words) {
+        if ((buf + ' ' + w).trim().length > 165 && buf) {
+          finalParts.push(buf.trim().replace(/,+$/, ''));
+          buf = w;
+        } else {
+          buf = (buf + ' ' + w).trim();
+        }
+      }
+      if (buf) finalParts.push(buf.trim());
+    }
+  }
+  return finalParts.join('। ').trim();
 }
 
 function stripLeadingJharkhand(str = '') {
@@ -616,29 +661,42 @@ async function fetchRss(source, categoryKey) {
 async function downloadVerifiedImages(urls, imagesDir, storyId, usedImageUrls, usedImageHashes) {
   fs.mkdirSync(imagesDir, { recursive: true });
   const localPaths = [];
-  for (let i = 0; i < (urls || []).length; i++) {
-    const url = urls[i];
-    if (!url || !url.startsWith('http')) continue;
-    if (usedImageUrls.has(url)) continue;
-    try {
-      const res = await fetch(url, {
-        headers: { 'User-Agent': 'Mozilla/5.0' },
-        signal: AbortSignal.timeout(7000)
-      });
-      if (!res.ok) continue;
-      const ctype = (res.headers.get('content-type') || '').toLowerCase();
-      if (!ctype.startsWith('image/')) continue;
-      const buf = Buffer.from(await res.arrayBuffer());
-      if (buf.length <= 5120) continue;
-      const hash = crypto.createHash('md5').update(buf).digest('hex');
+  const candidateUrls = (urls || []).filter((u) => u && u.startsWith('http') && !usedImageUrls.has(u));
+  const CONCURRENCY = 4;
+
+  for (let start = 0; start < candidateUrls.length && localPaths.length < 4; start += CONCURRENCY) {
+    const batch = candidateUrls.slice(start, start + CONCURRENCY);
+    const settled = await Promise.all(
+      batch.map(async (url) => {
+        try {
+          const res = await fetch(url, {
+            headers: { 'User-Agent': 'Mozilla/5.0' },
+            signal: AbortSignal.timeout(5500)
+          });
+          if (!res.ok) return null;
+          const ctype = (res.headers.get('content-type') || '').toLowerCase();
+          if (!ctype.startsWith('image/')) return null;
+          const cLen = Number(res.headers.get('content-length') || 0);
+          if (cLen > 10 * 1024 * 1024) return null;
+          const buf = Buffer.from(await res.arrayBuffer());
+          if (buf.length <= 5120 || buf.length > 10 * 1024 * 1024) return null;
+          return { url, ctype, buf };
+        } catch {
+          return null;
+        }
+      })
+    );
+    for (const item of settled) {
+      if (!item || localPaths.length >= 4) continue;
+      const hash = crypto.createHash('md5').update(item.buf).digest('hex');
       if (usedImageHashes.has(hash)) continue;
-      usedImageUrls.add(url);
+      usedImageUrls.add(item.url);
       usedImageHashes.add(hash);
-      const ext = ctype.includes('png') ? 'png' : ctype.includes('webp') ? 'webp' : 'jpg';
+      const ext = item.ctype.includes('png') ? 'png' : item.ctype.includes('webp') ? 'webp' : 'jpg';
       const fileName = `story-${storyId}-${localPaths.length + 1}.${ext}`;
-      fs.writeFileSync(path.join(imagesDir, fileName), buf);
+      fs.writeFileSync(path.join(imagesDir, fileName), item.buf);
       localPaths.push(`images/${fileName}`);
-    } catch {}
+    }
   }
   if (localPaths.length === 0) {
     const defaultNews = path.join(imagesDir, 'default-news.jpg');

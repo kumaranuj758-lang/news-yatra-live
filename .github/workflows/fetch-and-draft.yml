@@ -23,7 +23,7 @@ on:
           - evening
 
 concurrency:
-  group: fetch-and-draft
+  group: fetch-and-draft-${{ inputs.session || 'auto' }}
   cancel-in-progress: false
 
 jobs:
@@ -107,10 +107,10 @@ jobs:
 
       - name: Generate F5-TTS audio via Kaggle GPU (if configured)
         if: steps.cycle.outputs.should_run == 'true'
-        continue-on-error: true
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -120,9 +120,9 @@ jobs:
             if [ "${{ steps.cycle.outputs.is_retry }}" = "true" ]; then
               RETRY_FLAG="--retry"
             fi
-            node generate-audio.js --session=${{ steps.cycle.outputs.session }} $RETRY_FLAG
+            node generate-audio.js --session=${{ steps.cycle.outputs.session }} --poll-minutes=270 $RETRY_FLAG
           else
-            echo "Skipping Kaggle F5-TTS: KAGGLE_USERNAME / KAGGLE_KEY not set."
+            echo "Skipping Kaggle IndicF5: KAGGLE_USERNAME / KAGGLE_KEY not set."
           fi
 
       - name: Verify story_*.mp3 audio gate
@@ -137,13 +137,15 @@ jobs:
             echo "has_audio=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Mark Firestore session as audio_pending (when Kaggle timed out)
+      - name: Mark Firestore session as audio_pending & auto-relay next poll (when Kaggle still running/queued)
         if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          echo "Audio not ready yet; marking ${{ steps.cycle.outputs.session }} as audio_pending for automatic retry."
+          echo "Audio not ready yet; marking ${{ steps.cycle.outputs.session }} as audio_pending and triggering relay run..."
           node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.cycle.outputs.session }}
+          gh workflow run fetch-and-draft.yml -f session=${{ steps.cycle.outputs.session }} || true
 
       - name: Push Firestore draft metadata (ready_for_review)
         if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
@@ -207,18 +209,66 @@ jobs:
         run: |
           set +x
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set; skipping Telegram notification."
-            exit 0
+            echo "ERROR: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set."
+            exit 1
           fi
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
           PIN_VAL="${REVIEW_PIN:-2468}"
           BASE_CLEAN="${REVIEW_BASE_URL%/}"
           if [ -z "$BASE_CLEAN" ]; then
-            TARGET_URL="https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}/review.html?pin=${PIN_VAL}"
+            TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=${PIN_VAL}"
           elif [[ "$BASE_CLEAN" == *".html"* ]]; then
             TARGET_URL="${BASE_CLEAN}?pin=${PIN_VAL}"
           else
             TARGET_URL="${BASE_CLEAN}/review.html?pin=${PIN_VAL}"
           fi
           MSG=$(printf "⏰ News Yatra (%s): %s stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link (24/7): %s\n\n💡 किसी भी मोबाइल/Wi-Fi से सीधे खोलें (PC बंद होने पर भी काम करेगा)।" "${{ steps.cycle.outputs.session }}" "$COUNT" "$TARGET_URL")
-          node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);console.log('Telegram notification sent.');})" "$MSG"
+          node -e "
+            (async () => {
+              const waits = [1500, 3000, 5000];
+              for (let i = 0; i < 3; i++) {
+                try {
+                  const res = await fetch('https://api.telegram.org/bot' + process.env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: process.argv[1], disable_web_page_preview: false })
+                  });
+                  const txt = await res.text();
+                  let j = {};
+                  try { j = JSON.parse(txt); } catch {}
+                  if (res.ok && j.ok === true) {
+                    console.log('Telegram notification sent (ok=true).');
+                    return;
+                  }
+                  console.error('Telegram API error (attempt ' + (i + 1) + '): HTTP ' + res.status + ' -> ' + txt);
+                  if (res.status !== 429 && res.status < 500) process.exit(1);
+                } catch (e) {
+                  console.error('Telegram network error (attempt ' + (i + 1) + '):', e.message);
+                }
+                await new Promise(r => setTimeout(r, waits[i]));
+              }
+              process.exit(1);
+            })();
+          " "$MSG"
+
+      - name: Send Telegram Kaggle/Draft failure alert
+        if: failure()
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          set +x
+          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then exit 0; fi
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          MSG=$(printf "❌ News Yatra Draft/Kaggle FAILED (%s)\n🔗 Run: %s" "${{ steps.cycle.outputs.session }}" "$RUN_URL")
+          node -e "
+            (async () => {
+              const res = await fetch('https://api.telegram.org/bot' + process.env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: process.argv[1] })
+              });
+              const txt = await res.text();
+              if (!res.ok) { console.error('Telegram alert error:', res.status, txt); process.exit(1); }
+            })();
+          " "$MSG"

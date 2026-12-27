@@ -90,10 +90,14 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       }))
     };
     const storiesB64 = Buffer.from(JSON.stringify(compactPayload), 'utf8').toString('base64');
+    const hfToken = (process.env.HF_TOKEN || '').trim().replace(/["\\]/g, '');
     const f5Src = fs.readFileSync(path.join(kaggleSrc, 'generate_f5.py'), 'utf8');
-    const f5Injected = f5Src.includes('EMBEDDED_STORIES_B64 = ""')
+    let f5Injected = f5Src.includes('EMBEDDED_STORIES_B64 = ""')
       ? f5Src.replace('EMBEDDED_STORIES_B64 = ""', `EMBEDDED_STORIES_B64 = "${storiesB64}"`)
       : `EMBEDDED_STORIES_B64 = "${storiesB64}"\n${f5Src}`;
+    if (hfToken && f5Injected.includes('EMBEDDED_HF_TOKEN = ""')) {
+      f5Injected = f5Injected.replace('EMBEDDED_HF_TOKEN = ""', `EMBEDDED_HF_TOKEN = "${hfToken}"`);
+    }
     fs.writeFileSync(path.join(tmpKaggle, 'generate_f5.py'), f5Injected, 'utf8');
     fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
@@ -109,23 +113,27 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       pending: true
     });
 
-    const deadline = Date.now() + 10 * 60 * 1000;
+    const pollMinArg = process.argv.find((a) => a.startsWith('--poll-minutes='));
+    const pollMinutes = Math.max(1, Number(pollMinArg ? pollMinArg.split('=')[1] : 10) || 10);
+    const deadline = Date.now() + pollMinutes * 60 * 1000;
+    console.log(`Polling Kaggle kernel (${kernelSlug}) for up to ${pollMinutes} minutes...`);
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 20000));
-      const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' });
-      console.log('Kaggle status:', statusOut.trim());
+      await new Promise((r) => setTimeout(r, 25000));
+      const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' }).trim();
       if (/complete/i.test(statusOut)) {
+        console.log('Kaggle status: COMPLETE');
         completed = true;
         break;
       }
-      if (/error|cancel/i.test(statusOut)) {
-        await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut.trim() });
-        throw new Error(`Kaggle XTTS kernel failed: ${statusOut.trim()}`);
+      if (/error|cancel|failed/i.test(statusOut)) {
+        await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut });
+        throw new Error(`Kaggle IndicF5 kernel failed: ${statusOut}`);
       }
+      console.log(`Kaggle status: Running/Queued (${statusOut})`);
     }
 
     if (!completed) {
-      console.warn('⚠️ Kaggle F5-TTS timed out after 10 minutes (still QUEUED/RUNNING); leaving kernel in queue.');
+      console.warn(`⚠️ Kaggle IndicF5 still Running/Queued after ${pollMinutes} minutes; keeping kernel in queue (audio_pending).`);
       fs.rmSync(tmpKaggle, { recursive: true, force: true });
       return 'timed_out';
     }
@@ -144,6 +152,8 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       }
     }
   }
+  const dlCount = fs.readdirSync(audioDir).filter((f) => /^story_\d+\.mp3$/i.test(f)).length;
+  console.log(`Audio downloaded successfully (${dlCount} story_*.mp3 files in ${audioDir}).`);
   await saveKaggleState(session, { kernel_ref: kernelSlug, completed_at: new Date().toISOString(), pending: false });
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
   return true;
@@ -223,14 +233,10 @@ function cleanHindiSpeech(text) {
 }
 
 const MASTERING_FILTER = [
-  'atempo=1.07',
+  'atempo=1.05',
   'highpass=f=80',
-  'equalizer=f=140:t=q:w=1.2:g=3.5',
-  'equalizer=f=320:t=q:w=1.4:g=-1.8',
-  'equalizer=f=3500:width_type=o:width=1.2:g=3.5',
-  'acompressor=threshold=-20dB:ratio=4:attack=5:release=60:makeup=3',
-  'alimiter=limit=0.92',
-  'loudnorm=I=-14:TP=-1.5:LRA=7',
+  'loudnorm=I=-16:TP=-1.5:LRA=11',
+  'alimiter=limit=0.95',
   'apad=pad_dur=0.25'
 ].join(',');
 

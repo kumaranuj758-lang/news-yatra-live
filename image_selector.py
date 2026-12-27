@@ -228,7 +228,7 @@ def search_wikipedia_entity_photo(entity_name: str, logger: logging.Logger = Non
                 "redirects": 1,
                 "format": "json",
             }
-            res = requests.get(api, params=params, headers=HEADERS, timeout=10)
+            res = requests.get(api, params=params, headers=HEADERS, timeout=5)
             if res.status_code != 200:
                 continue
             pages = res.json().get("query", {}).get("pages", {}).values()
@@ -259,7 +259,7 @@ def search_wikimedia(query: str, limit: int = 8, logger: logging.Logger = None) 
             "iiprop": "url|size|mime",
             "format": "json",
         }
-        res = requests.get(api, params=params, headers=HEADERS, timeout=10)
+        res = requests.get(api, params=params, headers=HEADERS, timeout=5)
         if res.status_code != 200:
             return results
         pages = res.json().get("query", {}).get("pages", {}).values()
@@ -286,7 +286,7 @@ def search_unsplash(query: str, limit: int = 8, logger: logging.Logger = None) -
             "https://api.unsplash.com/search/photos",
             headers={"Authorization": f"Client-ID {UNSPLASH_ACCESS_KEY}"},
             params={"query": query, "per_page": limit, "orientation": "landscape"},
-            timeout=10,
+            timeout=5,
         )
         if res.status_code != 200:
             return results
@@ -309,7 +309,7 @@ def search_web_images(query: str, limit: int = 10, logger: logging.Logger = None
             f"https://www.bing.com/images/search?q={quote_plus(clean_q)}"
             "&qft=+filterui:imagesize-large+filterui:aspect-wide+filterui:photo-photo&form=IRFLTR"
         )
-        res = requests.get(url, headers=WEB_HEADERS, timeout=10)
+        res = requests.get(url, headers=WEB_HEADERS, timeout=5)
         if res.status_code != 200:
             return results
         matches = re.findall(r'murl&quot;:&quot;(https?://[^&"]+)&quot;', res.text, flags=re.IGNORECASE)
@@ -338,7 +338,7 @@ def download_and_initial_filter(
     seen_hashes: list,
     stats: dict,
     logger: logging.Logger,
-    max_pass: int = 8,
+    max_pass: int = 3,
     story_type: str = "general_issue",
 ) -> list[dict]:
     os.makedirs(temp_dir, exist_ok=True)
@@ -351,7 +351,7 @@ def download_and_initial_filter(
             stats["removed_http"] += 1
             continue
         try:
-            res = requests.get(url, headers=WEB_HEADERS if cand["source"] == "web_search" else HEADERS, timeout=9)
+            res = requests.get(url, headers=WEB_HEADERS if cand["source"] == "web_search" else HEADERS, timeout=5)
             if res.status_code != 200:
                 stats["removed_http"] += 1
                 continue
@@ -501,23 +501,30 @@ def gather_candidates_for_scene(scene: dict, story_type: str, og_image: str, log
         cands.append({"url": og_image, "source": "og_image", "query": "og:image"})
 
     if story_type == "famous_person":
-        for ent in scene["entity_queries"]:
+        for ent in scene["entity_queries"][:2]:
             cands.extend(search_wikipedia_entity_photo(ent, logger))
-        for q in scene["entity_queries"] + scene["scene_queries"]:
-            cands.extend(search_wikimedia(q, 5, logger))
-        for q in ([f"{e} {scene['location_context']}" for e in scene["entity_queries"]] + scene["scene_queries"])[:2]:
-            cands.extend(search_web_images(q, 6, logger))
-        for q in scene["scene_queries"][:2]:
-            cands.extend(search_unsplash(q, 5, logger))
-    else:
-        for q in scene["scene_queries"][:2]:
-            cands.extend(search_web_images(q, 6, logger))
-        for q in scene["entity_queries"] + scene["scene_queries"][:1]:
+        for q in (scene["entity_queries"] + scene["scene_queries"])[:2]:
+            if len(cands) >= 6:
+                break
             cands.extend(search_wikimedia(q, 4, logger))
-        for q in scene["scene_queries"][:2]:
-            cands.extend(search_unsplash(q, 5, logger))
+        for q in ([f"{e} {scene['location_context']}" for e in scene["entity_queries"]] + scene["scene_queries"])[:1]:
+            if len(cands) >= 6:
+                break
+            cands.extend(search_web_images(q, 5, logger))
+        if len(cands) < 4:
+            for q in scene["scene_queries"][:1]:
+                cands.extend(search_unsplash(q, 4, logger))
+    else:
+        for q in scene["scene_queries"][:1]:
+            cands.extend(search_web_images(q, 5, logger))
+        if len(cands) < 4:
+            for q in (scene["entity_queries"] + scene["scene_queries"][:1])[:1]:
+                cands.extend(search_wikimedia(q, 3, logger))
+        if len(cands) < 4:
+            for q in scene["scene_queries"][:1]:
+                cands.extend(search_unsplash(q, 4, logger))
 
-    # Deduplicate by URL preserving priority order
+    # Deduplicate by URL preserving priority order (~4 per scene => ~12-16 total per story)
     seen_urls = set()
     unique = []
     for c in cands:
@@ -525,7 +532,7 @@ def gather_candidates_for_scene(scene: dict, story_type: str, og_image: str, log
         if u and u not in seen_urls and is_clean_url(u):
             seen_urls.add(u)
             unique.append(c)
-    return unique[:14]
+    return unique[:4]
 
 
 def process_story_for_review(story: dict, output_dir: str, hashes_file: str, logger: logging.Logger) -> dict:
@@ -555,7 +562,7 @@ def process_story_for_review(story: dict, output_dir: str, hashes_file: str, log
         s_idx = scene["scene_index"]
         raw_cands = gather_candidates_for_scene(scene, story_type, og_image if s_idx == 1 else "", logger)
         stats["fetched_total"] += len(raw_cands)
-        filtered = download_and_initial_filter(raw_cands, temp_dir, seen_hashes, stats, logger, max_pass=8, story_type=story_type)
+        filtered = download_and_initial_filter(raw_cands, temp_dir, seen_hashes, stats, logger, max_pass=3, story_type=story_type)
 
         ranked = []
         if ENABLE_GEMINI_VISION and GEMINI_KEYS and not _gemini_exhausted:
