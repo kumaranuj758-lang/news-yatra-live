@@ -116,10 +116,14 @@ def chunk_hindi(text: str, max_chars: int = 165) -> list[str]:
 
 
 def main():
-    subprocess.run(
-        [sys.executable, "-m", "pip", "install", "-q", "transformers", "accelerate", "soundfile", "scipy", "numpy", "huggingface_hub", "vocos", "cached_path"],
-        check=True,
+    subprocess.check_call(
+        [
+            sys.executable, "-m", "pip", "install", "-q",
+            "f5-tts", "transformers", "accelerate", "soundfile", "scipy", "numpy", "huggingface_hub", "vocos", "cached_path",
+        ]
     )
+    import f5_tts  # fail fast if f5_tts install failed on Kaggle
+    print(f"Verified f5_tts installed: {getattr(f5_tts, '__file__', 'ok')}")
 
     import numpy as np
     import torch
