@@ -33,7 +33,7 @@ on:
         type: string
 
 concurrency:
-  group: fetch-and-draft-${{ inputs.session || 'auto' }}
+  group: fetch-and-draft-kaggle
   cancel-in-progress: false
 
 jobs:
