@@ -848,17 +848,18 @@ async function main() {
     );
     const wordCount = anchorScript.split(/\s+/).filter(Boolean).length;
 
+    const ogCandidate = details.ogImage || (isCleanImageUrl(item.image) ? item.image : '');
+    const skipImages = process.argv.includes('--skip-images');
     let localImages = [];
-    let imageSource = 'Python Image Selector';
+    let imageSource = skipImages ? 'Deferred to Review Bundle' : 'Python Image Selector';
     let namedEntities = [];
     let imageDetails = [];
     let beatAudit = [];
     let searchQuery = '';
 
-    if (!isExtremeSensitive) {
+    if (!isExtremeSensitive && !skipImages) {
       try {
         const fullSummaryForImage = [anchorScript, cleanDesc].filter(Boolean).join('\n');
-        const ogCandidate = details.ogImage || (isCleanImageUrl(item.image) ? item.image : '');
         const pyArgs = [
           path.join(workDir, 'image_selector.py'),
           '--headline', cleanHeadline,
@@ -937,6 +938,7 @@ async function main() {
       sourceName: item.sourceName,
       sourceUrl: item.sourceUrl,
       publishedAt: item.publishedAt,
+      ogImage: ogCandidate,
       imageMode: 'photo',
       imageSource,
       namedEntities,

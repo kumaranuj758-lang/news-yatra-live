@@ -114,7 +114,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          node fetch-news.js --session=${{ steps.cycle.outputs.session }}
+          node fetch-news.js --session=${{ steps.cycle.outputs.session }} --skip-images
           python3 image_selector.py --review-all
 
       - name: Generate F5-TTS audio via Kaggle GPU (if configured)
