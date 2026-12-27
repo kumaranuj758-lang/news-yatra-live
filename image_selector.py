@@ -711,6 +711,9 @@ def build_review_bundle(stories_json_path: str, work_dir: str, rerun_flagged: bo
     review_data = {
         "generated_at": time.strftime("%Y-%m-%d %H:%M:%S"),
         "title": data.get("title", "News Yatra"),
+        "ytTitle": data.get("ytTitle", ""),
+        "ytDescription": data.get("ytDescription", ""),
+        "ytTags": data.get("ytTags", ""),
         "stories": review_stories,
     }
     with open(review_json_path, "w", encoding="utf-8") as f:

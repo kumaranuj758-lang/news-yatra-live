@@ -204,7 +204,25 @@ jobs:
           UPLOAD_NAME="${{ steps.meta.outputs.upload_name }}"
           LIVE_NAME="${{ steps.meta.outputs.live_name }}"
           DL_URL="https://github.com/${{ github.repository }}/releases/download/live-latest/${UPLOAD_NAME}"
-          MSG=$(printf "✅ News Yatra Render Complete!\n📅 %s | %s\n🎬 File: %s\n⬇️ Download: %s\n📡 Note: Live video (%s) has been scheduled separately and will auto-delete after streaming." "$IST_DATE" "$SESSION_CAP" "$UPLOAD_NAME" "$DL_URL" "$LIVE_NAME")
+          SEO_BLOCK=$(node -e "
+            const fs = require('fs');
+            let src = {};
+            for (const f of ['selected_final.json', 'stories.json']) {
+              if (fs.existsSync(f)) {
+                try {
+                  const d = JSON.parse(fs.readFileSync(f, 'utf8'));
+                  if (d.ytTitle || d.ytDescription || d.ytTags) { src = d; break; }
+                } catch {}
+              }
+            }
+            const t = src.ytTitle || '';
+            const desc = (src.ytDescription || '').slice(0, 1800);
+            const tags = (src.ytTags || '').slice(0, 500);
+            if (t || desc || tags) {
+              console.log('\n\n🎬 TITLE:\n' + t + '\n\n📝 DESCRIPTION:\n' + desc + '\n\n🏷️ TAGS:\n' + tags);
+            }
+          ")
+          MSG=$(printf "✅ News Yatra Render Complete!\n📅 %s | %s\n🎬 File: %s\n⬇️ Download: %s\n📡 Note: Live video (%s) has been scheduled separately and will auto-delete after streaming.%s" "$IST_DATE" "$SESSION_CAP" "$UPLOAD_NAME" "$DL_URL" "$LIVE_NAME" "$SEO_BLOCK")
           node -e "
             (async () => {
               const waits = [1500, 3000, 5000];

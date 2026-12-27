@@ -303,6 +303,21 @@
     </div>
   </div>
 
+  <div id="seo-panel" class="story-card" style="display:none;border-color:#facc15;">
+    <div class="story-head" style="margin-bottom:8px;">
+      <div class="story-title" style="color:#facc15;">🎬 YouTube Viral SEO Metadata</div>
+      <span class="badge" id="yt-title-count">0/92</span>
+    </div>
+    <div class="inline-panel" style="margin-top:0;">
+      <label>YouTube Title (Max 92 chars):</label>
+      <input type="text" id="yt-title-input" maxlength="92" oninput="updateYtSeoState()" placeholder="YouTube Title..." />
+      <label>YouTube Description:</label>
+      <textarea rows="5" id="yt-desc-input" oninput="updateYtSeoState()" placeholder="YouTube Description..."></textarea>
+      <label>YouTube Tags (comma-separated):</label>
+      <input type="text" id="yt-tags-input" oninput="updateYtSeoState()" placeholder="tag1, tag2, ..." />
+    </div>
+  </div>
+
   <div id="stories-container"></div>
   <div id="uploads-container" style="display:none"></div>
 
@@ -606,6 +621,32 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    function populateYtSeoPanel() {
+      const panel = document.getElementById('seo-panel');
+      if (!panel) return;
+      panel.style.display = 'block';
+      const tEl = document.getElementById('yt-title-input');
+      const dEl = document.getElementById('yt-desc-input');
+      const gEl = document.getElementById('yt-tags-input');
+      if (tEl) tEl.value = reviewData?.ytTitle || '';
+      if (dEl) dEl.value = reviewData?.ytDescription || '';
+      if (gEl) gEl.value = reviewData?.ytTags || '';
+      updateYtSeoState();
+    }
+
+    function updateYtSeoState() {
+      const tEl = document.getElementById('yt-title-input');
+      const dEl = document.getElementById('yt-desc-input');
+      const gEl = document.getElementById('yt-tags-input');
+      const cEl = document.getElementById('yt-title-count');
+      if (reviewData) {
+        if (tEl) reviewData.ytTitle = tEl.value;
+        if (dEl) reviewData.ytDescription = dEl.value;
+        if (gEl) reviewData.ytTags = gEl.value;
+      }
+      if (cEl && tEl) cEl.textContent = `${tEl.value.length}/92`;
+    }
+
     async function init() {
       if (location.protocol !== 'file:') {
         try {
@@ -624,6 +665,7 @@ window.__REVIEW_DATA__ = null;
       }
       document.getElementById('meta-summary').textContent =
         `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Generated: ${reviewData.generated_at || ''}`;
+      populateYtSeoPanel();
       render();
     }
 
@@ -973,6 +1015,9 @@ window.__REVIEW_DATA__ = null;
         scheduledTime: schedInfo.slot,
         scheduledIst: schedInfo.label,
         scheduledTimestampMs: schedInfo.timestampMs,
+        ytTitle: reviewData?.ytTitle || '',
+        ytDescription: reviewData?.ytDescription || '',
+        ytTags: reviewData?.ytTags || '',
         stories: (reviewData.stories || []).map((s) => ({
           id: s.id,
           headline: s.headline,

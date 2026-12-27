@@ -974,14 +974,89 @@ async function main() {
     s.index = `खबर ${i + 1}/${stories.length}`;
   });
 
+async function generateYouTubeSeo(stories, sessionKey, sessionTitle, istDate) {
+  const topBullets = stories
+    .slice(0, 8)
+    .map((s) => `• ${s.headline}`)
+    .join('\n');
+  const fallbackTitle = `${stories[0]?.headline || sessionTitle} | ${sessionTitle}`.slice(0, 92);
+  const fallbackDesc = `${sessionTitle} (${istDate}) — आज की प्रमुख और ताज़ा खबरें।\n\nमुख्य खबरें:\n${topBullets}\n\nNews Yatra पर पाएं हर बड़ी खबर, सरकारी योजनाएँ, मौसम और स्थानीय अपडेट्स।\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #AajKiTaazaKhabar #TopNews #LatestNews #IndiaNews`;
+  const fallbackTags = [
+    'News Yatra', 'Hindi News', 'Breaking News', 'Aaj Ki Taaza Khabar', 'Jharkhand News',
+    'Ranchi News', 'Dhanbad News', 'Sarkari Yojana', 'Mausam Samachar', 'Gold Silver Rate',
+    'Today News Hindi', 'Fatafat Khabrein', 'Live News Hindi', 'India News', 'Latest Hindi News'
+  ].join(', ');
+
+  if (!GEMINI_KEYS.length || geminiExhausted || !stories.length) {
+    return { ytTitle: fallbackTitle, ytDescription: fallbackDesc, ytTags: fallbackTags };
+  }
+
+  try {
+    const digest = stories.slice(0, 15).map((s, idx) => ({
+      n: idx + 1,
+      category: s.category,
+      location: s.location,
+      entities: s.namedEntities || [],
+      headline: s.headline,
+      summary: (s.anchorScript || '').slice(0, 180)
+    }));
+
+    const prompt = `You are a senior YouTube News SEO Strategist for "News Yatra" (Hindi news channel).
+Analyze these top stories for ${istDate} (${sessionTitle}) and generate high-CTR, policy-compliant YouTube SEO metadata.
+
+Return ONLY valid JSON with these exact keys:
+{"ytTitle": "...", "ytDescription": "...", "ytTags": "..."}
+
+Rules:
+1. Pick the 2-3 stories with the highest mass appeal, urgency, and search trend potential.
+2. ytTitle (MAX 92 characters): Strong Hindi breaking-news hook + high-search keywords + specific names/numbers from the top stories. No fake clickbait.
+3. ytDescription:
+   - First 2 lines: keyword-rich breaking summary for YouTube Search & Browse SEO.
+   - Next: bulleted highlights of key topics/leaders/places covered in this bulletin.
+   - Footer: brief News Yatra channel intro + 8 to 12 targeted trending hashtags (#NewsYatra #HindiNews #BreakingNews ...).
+4. ytTags: 15 to 20 comma-separated high-volume Hindi + Hinglish + English search tags directly tied to today's exact topics, leaders, places, and events.
+
+Stories:
+${JSON.stringify(digest)}`;
+
+    const res = await callGemini(
+      {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      },
+      20000
+    );
+    if (!res.ok) return { ytTitle: fallbackTitle, ytDescription: fallbackDesc, ytTags: fallbackTags };
+    const raw = res.data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}';
+    const parsed = JSON.parse(raw);
+    const ytTitle = String(parsed.ytTitle || fallbackTitle).replace(/\s+/g, ' ').trim().slice(0, 92);
+    const ytDescription = String(parsed.ytDescription || fallbackDesc).trim();
+    const ytTags = Array.isArray(parsed.ytTags)
+      ? parsed.ytTags.join(', ')
+      : String(parsed.ytTags || fallbackTags).trim();
+    return {
+      ytTitle: ytTitle || fallbackTitle,
+      ytDescription: ytDescription || fallbackDesc,
+      ytTags: ytTags || fallbackTags
+    };
+  } catch (e) {
+    console.warn('[YouTube SEO fallback]', e.message);
+    return { ytTitle: fallbackTitle, ytDescription: fallbackDesc, ytTags: fallbackTags };
+  }
+}
+
   const ctx = resolveRunContext(workDir, process.argv, 'fetch');
   fs.mkdirSync(ctx.runDir, { recursive: true });
   const sessionKey = ctx.session;
+  const seoMeta = await generateYouTubeSeo(stories, sessionKey, ctx.sessionTitle, ctx.istDate);
   const out = {
     istDate: ctx.istDate,
     session: sessionKey,
     title: ctx.sessionTitle,
     introDuration: 4,
+    ytTitle: seoMeta.ytTitle,
+    ytDescription: seoMeta.ytDescription,
+    ytTags: seoMeta.ytTags,
     stories
   };
 

@@ -66,6 +66,9 @@ async function pushDraft(fb, session, statusOverride = '') {
       session,
       status: docStatus,
       reviewUrl: 'https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=2468',
+      ytTitle: reviewData.ytTitle || '',
+      ytDescription: reviewData.ytDescription || '',
+      ytTags: reviewData.ytTags || '',
       storyCount: stories.length,
       stories: compactStories,
       updatedAt: admin.firestore.FieldValue.serverTimestamp()
