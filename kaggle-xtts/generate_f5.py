@@ -150,9 +150,15 @@ def main():
 
     device = "cuda" if torch.cuda.is_available() else "cpu"
     print(f"Loading ai4bharat/IndicF5 on {device}...")
-    model = AutoModel.from_pretrained("ai4bharat/IndicF5", trust_remote_code=True, token=hf_token)
-    if hasattr(model, "to"):
-        model = model.to(device)
+    model = AutoModel.from_pretrained(
+        "ai4bharat/IndicF5",
+        trust_remote_code=True,
+        token=hf_token,
+        low_cpu_mem_usage=False,
+        device_map=None,
+    )
+    if device == "cuda" and hasattr(model, "to"):
+        model = model.to("cuda")
 
     for idx, story in enumerate(stories, 1):
         try:
