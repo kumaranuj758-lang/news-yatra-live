@@ -132,8 +132,9 @@ async function callGroqSingle(groqKey, modelId, prompt, wantsJson, timeoutMs) {
 async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
   if (!groqKey) return null;
-  const prompt = bodyObj?.contents?.[0]?.parts?.[0]?.text || '';
-  if (!prompt) return null;
+  const rawPrompt = bodyObj?.contents?.[0]?.parts?.[0]?.text || '';
+  if (!rawPrompt) return null;
+  const prompt = rawPrompt.length > 3600 ? rawPrompt.slice(0, 3600) : rawPrompt;
   const wantsJson = bodyObj?.generationConfig?.responseMimeType === 'application/json';
   const models = await getGroqChatModels(groqKey);
   const now = Date.now();
@@ -147,10 +148,12 @@ async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   }
 
   if ((ready.length === 0 || saw429) && models.length > 0) {
-    const waitMs = 7000;
-    console.warn(`[Groq Cooldown] All tried models rate-limited; waiting ${waitMs}ms before 1 retry...`);
-    await new Promise((r) => setTimeout(r, waitMs));
     const sorted = [...models].sort((a, b) => (groqModelCooldownUntil.get(a) || 0) - (groqModelCooldownUntil.get(b) || 0));
+    const earliestUntil = groqModelCooldownUntil.get(sorted[0]) || 0;
+    const remMs = earliestUntil > Date.now() ? earliestUntil - Date.now() : 25000;
+    const waitMs = Math.min(60000, Math.max(25000, remMs));
+    console.warn(`[Groq Cooldown] All tried models rate-limited; waiting ${waitMs}ms before 1 retry...`);
+    await sleep(waitMs);
     const retry = await callGroqSingle(groqKey, sorted[0], prompt, wantsJson, timeoutMs);
     if (retry.ok) return retry.result;
   }
@@ -770,7 +773,7 @@ Script rules:
 
 Location: ${loc}
 Headline: ${headline}
-Article Facts: ${cleanDesc || bullets.join('। ')}`;
+Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
 
     const res = await callGemini(
       {
@@ -1016,6 +1019,8 @@ async function main() {
   let completedScripts = 0;
   let downloadedImagesCount = 0;
   let lastReportedCompleted = -1;
+  const MAX_AI_REWRITES = Math.max(10, Number(process.env.MAX_AI_REWRITES || 60));
+  let aiRewritesCount = 0;
   const progressTimer = setInterval(() => {
     if (completedScripts !== lastReportedCompleted) {
       lastReportedCompleted = completedScripts;
@@ -1049,9 +1054,19 @@ async function main() {
     const loc = detectLocation(fullText);
     const cachedHit = (item.sourceUrl && cachedScriptsByKey.get(String(item.sourceUrl).trim()))
       || cachedScriptsByKey.get(cleanHeadline.trim().toLowerCase().slice(0, 50));
-    const { script: anchorScript, emotion, aiStatus } = cachedHit
-      ? { script: cachedHit.anchorScript, emotion: cachedHit.emotion || 'normal', aiStatus: cachedHit.aiStatus || 'Gemini AI' }
-      : await buildAnchorNarration(cleanHeadline, cleanDesc, details.bodyText, [], loc);
+    let anchorScript, emotion, aiStatus;
+    if (cachedHit) {
+      anchorScript = cachedHit.anchorScript;
+      emotion = cachedHit.emotion || 'normal';
+      aiStatus = cachedHit.aiStatus || 'Gemini AI';
+    } else if (aiRewritesCount < MAX_AI_REWRITES) {
+      aiRewritesCount++;
+      ({ script: anchorScript, emotion, aiStatus } = await buildAnchorNarration(cleanHeadline, cleanDesc, details.bodyText, [], loc));
+    } else {
+      anchorScript = cleanDesc ? `${cleanHeadline}। ${cleanDesc.slice(0, 220)}` : cleanHeadline;
+      emotion = 'normal';
+      aiStatus = 'RSS Cap Fallback';
+    }
     const wordCount = anchorScript.split(/\s+/).filter(Boolean).length;
 
     const ogCandidate = details.ogImage || (isCleanImageUrl(item.image) ? item.image : '');
