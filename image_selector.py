@@ -28,6 +28,12 @@ GOOGLE_CSE_CX = os.getenv("GOOGLE_CSE_CX", "").strip()
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
 GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"]
+GROQ_API_KEY = os.getenv("GROQ_API_KEY", "").strip()
+_consecutive_503_or_timeout = 0
+_gemini_cooldown_until = 0.0
+GEMINI_503_COOLDOWN_SEC = 600.0
+_groq_models_cache: list[str] = []
+_last_groq_call_at = 0.0
 HEADERS = {"User-Agent": "NewsYatraLive/1.0 (https://github.com/newsyatra)"}
 WEB_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -64,22 +70,135 @@ def is_clean_url(url: str) -> bool:
     return not any(b in low for b in BLOCKED_DOMAINS)
 
 
-def call_gemini_with_retry(url_template: str, payload: dict, timeout: int, logger: logging.Logger, label: str):
-    global _gemini_key_idx, _gemini_exhausted
-    if not GEMINI_KEYS or _gemini_exhausted:
+class _SyntheticJsonResponse:
+    def __init__(self, status_code: int, body: dict):
+        self.status_code = status_code
+        self._body = body
+
+    def json(self) -> dict:
+        return self._body
+
+
+def _get_groq_models(logger: logging.Logger) -> list[str]:
+    global _groq_models_cache
+    if _groq_models_cache:
+        return _groq_models_cache
+    if not GROQ_API_KEY:
+        return []
+    try:
+        r = requests.get(
+            "https://api.groq.com/openai/v1/models",
+            headers={"Authorization": f"Bearer {GROQ_API_KEY}"},
+            timeout=6,
+        )
+        if r.status_code == 200:
+            raw = [
+                str(m.get("id"))
+                for m in (r.json().get("data") or [])
+                if m and m.get("id") and m.get("active", True) is not False
+            ]
+            filtered = [
+                mid for mid in raw
+                if not re.search(r"whisper|tts|playai|guard|safeguard|embed|vision-preview|orpheus", mid, re.I)
+            ]
+            if filtered:
+                _groq_models_cache = filtered
+                return _groq_models_cache
+    except Exception as exc:
+        logger.debug(f"Groq models discovery skipped: {exc}")
+    _groq_models_cache = ["llama-3.1-8b-instant"]
+    return _groq_models_cache
+
+
+def _call_groq_fallback(payload: dict, timeout: int, logger: logging.Logger, label: str):
+    global _last_groq_call_at
+    if not GROQ_API_KEY:
         return None
+    parts = ((payload.get("contents") or [{}])[0].get("parts") or [{}])
+    prompt = parts[0].get("text", "") if parts else ""
+    if not prompt:
+        return None
+    models = _get_groq_models(logger)
+    for model_id in models[:2]:
+        elapsed = time.time() - _last_groq_call_at
+        if _last_groq_call_at > 0 and elapsed < 1.5:
+            time.sleep(1.5 - elapsed)
+        _last_groq_call_at = time.time()
+        try:
+            r = requests.post(
+                "https://api.groq.com/openai/v1/chat/completions",
+                headers={
+                    "Content-Type": "application/json",
+                    "Authorization": f"Bearer {GROQ_API_KEY}",
+                },
+                json={
+                    "model": model_id,
+                    "messages": [{"role": "user", "content": prompt}],
+                    "temperature": 0.3,
+                    "response_format": {"type": "json_object"},
+                },
+                timeout=min(timeout, 8),
+            )
+            if r.status_code == 200:
+                text = (((r.json().get("choices") or [{}])[0].get("message") or {}).get("content") or "")
+                if text:
+                    return _SyntheticJsonResponse(200, {"candidates": [{"content": {"parts": [{"text": text}]}}]})
+            elif r.status_code == 404 and model_id in _groq_models_cache:
+                _groq_models_cache.remove(model_id)
+        except Exception:
+            continue
+    return None
+
+
+def _safe_parse_json(raw: str):
+    if not raw:
+        return None
+    txt = str(raw).strip()
+    txt = re.sub(r"^```(?:json)?\s*", "", txt, flags=re.I)
+    txt = re.sub(r"\s*```$", "", txt)
+    start = txt.find("{")
+    end = txt.rfind("}")
+    if start >= 0 and end > start:
+        txt = txt[start:end + 1]
+    txt = re.sub(r"\\u(?![0-9a-fA-F]{4})", r"\\\\u", txt)
+    txt = re.sub(r",\s*([}\]])", r"\1", txt)
+    try:
+        return json.loads(txt, strict=False)
+    except Exception:
+        return None
+
+
+def call_gemini_with_retry(url_template: str, payload: dict, timeout: int, logger: logging.Logger, label: str):
+    global _gemini_key_idx, _gemini_exhausted, _consecutive_503_or_timeout, _gemini_cooldown_until
+    if time.time() < _gemini_cooldown_until:
+        return _call_groq_fallback(payload, timeout, logger, label)
+    if not GEMINI_KEYS or _gemini_exhausted:
+        return _call_groq_fallback(payload, timeout, logger, label)
     max_attempts = min(4, max(2, len(GEMINI_KEYS) + len(GEMINI_MODELS)))
     consecutive_429 = 0
     model_idx = 0
     res = None
+    req_timeout = min(timeout, 8)
     for attempt in range(max_attempts):
         idx = _gemini_key_idx
         key = GEMINI_KEYS[idx]
         model_name = GEMINI_MODELS[model_idx % len(GEMINI_MODELS)]
         url = url_template.replace(GEMINI_MODEL, model_name)
         url = url.format(key=key) if "{key}" in url else url
-        res = requests.post(url, json=payload, timeout=timeout)
+        try:
+            res = requests.post(url, json=payload, timeout=req_timeout)
+        except requests.RequestException as exc:
+            _consecutive_503_or_timeout += 1
+            _gemini_key_idx = (idx + 1) % len(GEMINI_KEYS)
+            model_idx += 1
+            logger.warning(f"{label}: Gemini timeout/error ({model_name}): {exc}")
+            if _consecutive_503_or_timeout >= 2:
+                _gemini_cooldown_until = time.time() + GEMINI_503_COOLDOWN_SEC
+                logger.warning(f"{label}: [Gemini Cooldown] 2 consecutive 503/timeouts; skipping Gemini for 10m.")
+                return _call_groq_fallback(payload, req_timeout, logger, label)
+            continue
         if res.status_code == 200:
+            _consecutive_503_or_timeout = 0
             time.sleep(0.3)
             return res
         if res.status_code == 429:
@@ -89,17 +208,27 @@ def call_gemini_with_retry(url_template: str, payload: dict, timeout: int, logge
             if consecutive_429 >= max_attempts:
                 _gemini_exhausted = True
                 logger.error(f"{label}: All Gemini keys exhausted (circuit breaker).")
-                return res
+                return _call_groq_fallback(payload, req_timeout, logger, label)
             if len(GEMINI_KEYS) == 1 or consecutive_429 >= len(GEMINI_KEYS):
                 time.sleep(1.0)
             continue
+        if res.status_code == 503:
+            _consecutive_503_or_timeout += 1
+            if _consecutive_503_or_timeout >= 2:
+                _gemini_cooldown_until = time.time() + GEMINI_503_COOLDOWN_SEC
+                logger.warning(f"{label}: [Gemini Cooldown] 2 consecutive HTTP 503s; skipping Gemini for 10m.")
+                return _call_groq_fallback(payload, req_timeout, logger, label)
+        else:
+            _consecutive_503_or_timeout = 0
         if res.status_code in (503, 500, 404) and attempt + 1 < max_attempts:
             _gemini_key_idx = (idx + 1) % len(GEMINI_KEYS)
             model_idx += 1
             logger.warning(f"{label}: Gemini HTTP {res.status_code} ({model_name}), failing over to next model/key...")
-            time.sleep(1.0)
+            time.sleep(0.8)
             continue
         return res
+    if res is not None and res.status_code in (503, 429, 500):
+        return _call_groq_fallback(payload, req_timeout, logger, label) or res
     return res
 
 
@@ -173,16 +302,20 @@ def analyze_script_with_gemini(full_script: str, headline: str, logger: logging.
                 "contents": [{"parts": [{"text": prompt}]}],
                 "generationConfig": {"responseMimeType": "application/json"},
             },
-            18,
+            8,
             logger,
             "Step 1 Analysis",
         )
-        if res is None or res.status_code != 200:
-            code = res.status_code if res is not None else "NO_RESP"
-            logger.warning(f"Step 1 Analysis: Gemini HTTP {code}")
+        if res is None:
+            return fallback
+        if res.status_code != 200:
+            logger.warning(f"Step 1 Analysis: LLM HTTP {res.status_code}")
             return fallback
         raw = res.json()["candidates"][0]["content"]["parts"][0]["text"]
-        data = json.loads(raw)
+        data = _safe_parse_json(raw)
+        if not isinstance(data, dict):
+            logger.debug("Step 1 Analysis: malformed JSON from LLM, using deterministic fallback")
+            return fallback
         st = str(data.get("story_type") or "general_issue").strip()
         if st not in ("famous_person", "ordinary_person", "incident", "general_issue"):
             st = "general_issue"
