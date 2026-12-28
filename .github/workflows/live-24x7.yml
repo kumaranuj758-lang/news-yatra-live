@@ -99,7 +99,11 @@ jobs:
             exit 1
           fi
           echo "Using Devanagari font: $HINDI_FONT"
-          VF="drawtext=fontfile=${HINDI_FONT}:expansion=strftime:text='%-I बजे तक की बड़ी खबरें':x=(w-text_w)/2:y=22:fontsize=34:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8"
+          node ticker-updater.js --once
+          node ticker-updater.js --watch &
+          TICKER_PID=$!
+          trap 'kill $TICKER_PID 2>/dev/null || true' EXIT
+          VF="drawtext=fontfile=${HINDI_FONT}:expansion=strftime:text='%-I बजे तक की बड़ी खबरें':x=(w-text_w)/2:y=22:fontsize=34:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8,drawtext=fontfile=${HINDI_FONT}:textfile=ticker.txt:reload=1:x=240:y=h-44:fontsize=24:fontcolor=white:box=1:boxcolor=0x061838@1.0:boxborderw=10"
           if [ -n "$FACEBOOK_STREAM_KEY" ]; then
             echo "Simulcasting $INPUT_MP4 (${{ steps.slot.outputs.slot_id }}) for ${DUR}s (3h)..."
             timeout "$DUR" ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i "$INPUT_MP4" \
@@ -115,6 +119,7 @@ jobs:
               -c:a aac -b:a 192k -ar 44100 \
               -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}" || [ $? -eq 124 ]
           fi
+          kill $TICKER_PID 2>/dev/null || true
 
       - name: Mark slot done, delete release live MP4 & clean local file
         if: always() && steps.slot.outputs.empty != 'true'

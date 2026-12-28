@@ -70,10 +70,13 @@ function checkPendingSwitch() {
 }
 
 function buildLiveOverlayFilter() {
-  // Real-time IST hourly banner + live clock overlay rendered at stream time (TZ=IST-5:30)
+  // Real-time IST hourly banner + live clock + reload=1 live ticker overlay (TZ=IST-5:30)
+  const hrFmt = process.platform === 'win32' ? '%#I' : '%-I';
+  const tickerFile = path.join(WORK_DIR, 'ticker.txt').replace(/\\/g, '/').replace(/^([A-Za-z]):/, '$1\\:');
   return [
-    "drawtext=fontfile='C\\:/Windows/Fonts/NirmalaB.ttf':expansion=strftime:text='%-I बजे तक की बड़ी खबरें':x=(w-text_w)/2:y=22:fontsize=34:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10",
-    "drawtext=fontfile='C\\:/Windows/Fonts/arialbd.ttf':expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\\:%M\\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8"
+    `drawtext=fontfile='C\\:/Windows/Fonts/NirmalaB.ttf':expansion=strftime:text='${hrFmt} बजे तक की बड़ी खबरें':x=(w-text_w)/2:y=22:fontsize=34:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10`,
+    "drawtext=fontfile='C\\:/Windows/Fonts/arialbd.ttf':expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\\:%M\\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8",
+    `drawtext=fontfile='C\\:/Windows/Fonts/NirmalaB.ttf':textfile='${tickerFile}':reload=1:x=240:y=h-44:fontsize=24:fontcolor=white:box=1:boxcolor=0x061838@1.0:boxborderw=10`
   ].join(',');
 }
 
@@ -117,6 +120,15 @@ function startLiveLoop() {
     return;
   }
 
+  const tickerFile = path.join(WORK_DIR, 'ticker.txt');
+  if (!fs.existsSync(tickerFile)) {
+    fs.writeFileSync(tickerFile, 'News Yatra झारखंड — ताज़ा बड़ी खबरें\n', 'utf8');
+  }
+  const tickerProc = spawn(process.execPath, [path.join(WORK_DIR, 'ticker-updater.js'), '--watch'], {
+    cwd: WORK_DIR,
+    stdio: 'inherit'
+  });
+
   const target = `${rtmpUrl.replace(/\/$/, '')}/${streamKey}`;
   console.log(`[${formatIST()}] Starting YouTube Live FFmpeg stream with TZ=Asia/Kolkata drawtext overlay...`);
   const ff = spawn(
@@ -138,6 +150,7 @@ function startLiveLoop() {
   streamHealthy = true;
   ff.on('close', (code) => {
     streamHealthy = false;
+    try { tickerProc.kill('SIGTERM'); } catch {}
     console.log(`[${formatIST()}] YouTube Live FFmpeg exited with code ${code}`);
   });
 }
