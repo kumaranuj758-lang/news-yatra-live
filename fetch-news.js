@@ -67,8 +67,9 @@ async function getGroqChatModels(groqKey) {
   return groqModelsCache;
 }
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let lastGroqCallAt = 0;
-const GROQ_PACING_MS = 1500;
+const GROQ_PACING_MS = 3500;
 const groqModelCooldownUntil = new Map();
 let totalLlmCalls = 0;
 let geminiLlmCalls = 0;
@@ -77,7 +78,7 @@ let groqLlmCalls = 0;
 async function callGroqSingle(groqKey, modelId, prompt, wantsJson, timeoutMs) {
   const elapsed = Date.now() - lastGroqCallAt;
   if (lastGroqCallAt > 0 && elapsed < GROQ_PACING_MS) {
-    await new Promise((r) => setTimeout(r, GROQ_PACING_MS - elapsed));
+    await sleep(GROQ_PACING_MS - elapsed);
   }
   const payload = {
     model: modelId,
