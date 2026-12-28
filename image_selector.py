@@ -27,6 +27,7 @@ GOOGLE_API_KEY = os.getenv("GOOGLE_API_KEY", "").strip()
 GOOGLE_CSE_CX = os.getenv("GOOGLE_CSE_CX", "").strip()
 
 GEMINI_MODEL = "gemini-3.5-flash-lite"
+GEMINI_MODELS = ["gemini-3.5-flash-lite", "gemini-3.5-flash", "gemini-flash-latest"]
 HEADERS = {"User-Agent": "NewsYatraLive/1.0 (https://github.com/newsyatra)"}
 WEB_HEADERS = {
     "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0.0.0 Safari/537.36",
@@ -67,13 +68,16 @@ def call_gemini_with_retry(url_template: str, payload: dict, timeout: int, logge
     global _gemini_key_idx, _gemini_exhausted
     if not GEMINI_KEYS or _gemini_exhausted:
         return None
-    max_attempts = len(GEMINI_KEYS) * 2
+    max_attempts = min(4, max(2, len(GEMINI_KEYS) + len(GEMINI_MODELS)))
     consecutive_429 = 0
+    model_idx = 0
     res = None
     for attempt in range(max_attempts):
         idx = _gemini_key_idx
         key = GEMINI_KEYS[idx]
-        url = url_template.format(key=key) if "{key}" in url_template else url_template
+        model_name = GEMINI_MODELS[model_idx % len(GEMINI_MODELS)]
+        url = url_template.replace(GEMINI_MODEL, model_name)
+        url = url.format(key=key) if "{key}" in url else url
         res = requests.post(url, json=payload, timeout=timeout)
         if res.status_code == 200:
             time.sleep(0.3)
@@ -81,17 +85,19 @@ def call_gemini_with_retry(url_template: str, payload: dict, timeout: int, logge
         if res.status_code == 429:
             consecutive_429 += 1
             _gemini_key_idx = (idx + 1) % len(GEMINI_KEYS)
-            logger.warning(f"{label}: Gemini HTTP 429 on key #{idx + 1}/{len(GEMINI_KEYS)}, rotating...")
+            logger.warning(f"{label}: Gemini HTTP 429 on key #{idx + 1}/{len(GEMINI_KEYS)} ({model_name}), rotating...")
             if consecutive_429 >= max_attempts:
                 _gemini_exhausted = True
                 logger.error(f"{label}: All Gemini keys exhausted (circuit breaker).")
                 return res
             if len(GEMINI_KEYS) == 1 or consecutive_429 >= len(GEMINI_KEYS):
-                time.sleep(1.5)
+                time.sleep(1.0)
             continue
-        if res.status_code == 503 and attempt + 1 < max_attempts:
-            logger.warning(f"{label}: Gemini HTTP 503, retrying in 1.5s...")
-            time.sleep(1.5)
+        if res.status_code in (503, 500, 404) and attempt + 1 < max_attempts:
+            _gemini_key_idx = (idx + 1) % len(GEMINI_KEYS)
+            model_idx += 1
+            logger.warning(f"{label}: Gemini HTTP {res.status_code} ({model_name}), failing over to next model/key...")
+            time.sleep(1.0)
             continue
         return res
     return res

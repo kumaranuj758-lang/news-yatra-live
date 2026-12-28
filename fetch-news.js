@@ -28,7 +28,8 @@ let geminiKeyIdx = 0;
 let geminiExhausted = false;
 let lastGeminiCallAt = 0;
 const GEMINI_PACING_MS = 4500;
-const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-2.5-flash'];
+const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
+const activeGeminiModels = [...GEMINI_MODELS];
 
 async function callGemini(bodyObj, timeoutMs = 15000) {
   if (!GEMINI_KEYS.length) {
@@ -38,11 +39,12 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
     return { ok: false, status: 429, errMsg: 'All Gemini keys exhausted (circuit breaker)' };
   }
 
-  const backoffMs = [1500, 3000, 5000];
-  const maxAttempts = GEMINI_KEYS.length * 2; // max 1 retry per key
+  const backoffMs = [800, 1500, 2500];
+  const maxAttempts = Math.min(4, Math.max(2, GEMINI_KEYS.length + activeGeminiModels.length));
   let lastStatus = 0;
   let lastErr = '';
   let consecutive429 = 0;
+  let modelIdx = 0;
 
   for (let attempt = 0; attempt < maxAttempts; attempt++) {
     const elapsed = Date.now() - lastGeminiCallAt;
@@ -52,7 +54,8 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
     const keyIdx = geminiKeyIdx;
     geminiKeyIdx = (keyIdx + 1) % GEMINI_KEYS.length; // round-robin across keys
     const key = GEMINI_KEYS[keyIdx];
-    const modelName = GEMINI_MODELS[Math.min(Math.floor(attempt / GEMINI_KEYS.length), GEMINI_MODELS.length - 1)];
+    const pool = activeGeminiModels.length ? activeGeminiModels : GEMINI_MODELS;
+    const modelName = pool[modelIdx % pool.length];
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`;
     lastGeminiCallAt = Date.now();
     try {
@@ -80,14 +83,21 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
         continue;
       }
       if ((res.status === 503 || res.status === 500 || res.status === 404) && attempt + 1 < maxAttempts) {
+        if (res.status === 404 && activeGeminiModels.length > 1) {
+          const dropIdx = activeGeminiModels.indexOf(modelName);
+          if (dropIdx >= 0) activeGeminiModels.splice(dropIdx, 1);
+        } else {
+          modelIdx++;
+        }
         const waitMs = backoffMs[Math.min(attempt, backoffMs.length - 1)];
-        console.warn(`[Gemini ${res.status}] (${modelName}) Retrying with backoff ${waitMs}ms...`);
+        console.warn(`[Gemini ${res.status}] (${modelName}) Failing over to next model/key in ${waitMs}ms...`);
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
       return { ok: false, status: lastStatus, errMsg: lastErr };
     } catch (e) {
       lastErr = e.message || String(e);
+      modelIdx++;
       if (attempt + 1 < maxAttempts) {
         await new Promise((r) => setTimeout(r, backoffMs[Math.min(attempt, backoffMs.length - 1)]));
         continue;
