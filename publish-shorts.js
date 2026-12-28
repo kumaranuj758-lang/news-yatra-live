@@ -5,6 +5,7 @@ const WORK_DIR = __dirname;
 const DRY_RUN = process.argv.includes('--dry-run');
 const MAX_YT_PER_DAY = 5;
 const MAX_FB_PER_DAY = 12;
+const MAX_IG_PER_DAY = 12;
 
 function getArgValue(prefix, fallback = '') {
   const hit = process.argv.find((a) => a.startsWith(prefix));
@@ -160,11 +161,64 @@ async function uploadFacebookReel(pageId, pageToken, videoPath, sh) {
   return videoId;
 }
 
+async function uploadInstagramReel(igUserId, accessToken, videoUrl, sh) {
+  const caption = `${sh.headline}\n\n${sh.ytDescription || ''}`.slice(0, 2200);
+  const createRes = await fetch(`https://graph.facebook.com/v27.0/${encodeURIComponent(igUserId)}/media`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      media_type: 'REELS',
+      video_url: videoUrl,
+      caption,
+      access_token: accessToken
+    })
+  });
+  if (!createRes.ok) {
+    throw new Error(`IG media container failed (${createRes.status}): ${await createRes.text()}`);
+  }
+  const createData = await createRes.json();
+  const creationId = createData.id;
+  if (!creationId) throw new Error('IG media container did not return id');
+
+  const deadline = Date.now() + 180000;
+  while (Date.now() < deadline) {
+    await new Promise((r) => setTimeout(r, 5000));
+    const statusRes = await fetch(
+      `https://graph.facebook.com/v27.0/${encodeURIComponent(creationId)}?fields=status_code,status&access_token=${encodeURIComponent(accessToken)}`
+    );
+    if (!statusRes.ok) {
+      throw new Error(`IG container status check failed (${statusRes.status}): ${await statusRes.text()}`);
+    }
+    const statusData = await statusRes.json();
+    const code = String(statusData.status_code || '').toUpperCase();
+    if (code === 'FINISHED') break;
+    if (code === 'ERROR' || code === 'EXPIRED') {
+      throw new Error(`IG container processing failed (${code}): ${JSON.stringify(statusData)}`);
+    }
+  }
+
+  const pubRes = await fetch(`https://graph.facebook.com/v27.0/${encodeURIComponent(igUserId)}/media_publish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      creation_id: creationId,
+      access_token: accessToken
+    })
+  });
+  if (!pubRes.ok) {
+    throw new Error(`IG media_publish failed (${pubRes.status}): ${await pubRes.text()}`);
+  }
+  const pubData = await pubRes.json();
+  return pubData.id || creationId;
+}
+
 async function main() {
   const storiesPath = path.resolve(WORK_DIR, getArgValue('--stories=', 'stories.json'));
   const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
   const istDate = getArgValue('--date=', data.istDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()));
   const shortsDir = path.resolve(WORK_DIR, getArgValue('--shorts-dir=', path.join('output', `${istDate}_daily`, 'shorts')));
+  const releaseTag = getArgValue('--release-tag=', `batch-${istDate}`);
+  const ghRepo = (process.env.GITHUB_REPOSITORY || 'kumaranuj758-lang/news-yatra-live').trim();
   const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter((s) => s.approved !== false).slice(0, MAX_FB_PER_DAY);
 
   if (!shorts.length) {
@@ -176,9 +230,14 @@ async function main() {
   const ytToken = DRY_RUN ? '' : await getYouTubeAccessToken();
   const fbPageId = (process.env.FB_PAGE_ID || '').trim();
   const fbPageToken = (process.env.FB_PAGE_ACCESS_TOKEN || '').trim();
+  const igUserId = (process.env.IG_USER_ID || '').trim();
+  if (!DRY_RUN && !igUserId) {
+    console.warn('⚠️ IG_USER_ID not set; skipping Instagram Reels publishing.');
+  }
 
   let ytUploaded = 0;
   let fbUploaded = 0;
+  let igUploaded = 0;
 
   for (const sh of shorts) {
     const docId = `${istDate}_${sh.id}`;
@@ -193,9 +252,11 @@ async function main() {
     const mp4Exists = fs.existsSync(mp4Path);
 
     if (DRY_RUN) {
-      console.log(`[DRY-RUN] ${sh.id} | mp4=${mp4Exists ? mp4Path : 'MISSING'} | sched=${sh.scheduledAt} | YT=${wantsYt} | FB=true | title="${sh.ytTitle}"`);
+      const wantsIg = igUploaded < MAX_IG_PER_DAY;
+      console.log(`[DRY-RUN] ${sh.id} | mp4=${mp4Exists ? mp4Path : 'MISSING'} | sched=${sh.scheduledAt} | YT=${wantsYt} | FB=true | IG=${wantsIg} | title="${sh.ytTitle}"`);
       if (wantsYt) ytUploaded++;
       fbUploaded++;
+      if (wantsIg) igUploaded++;
       continue;
     }
 
@@ -250,13 +311,38 @@ async function main() {
       console.log(`[FB ALREADY LOGGED] ${sh.id} -> ${existing.fbReelId}`);
     }
 
+    // 3) Instagram Reels (up to 12/day via GitHub Release HTTPS URL)
+    if (igUploaded < MAX_IG_PER_DAY && !existing.igMediaId) {
+      if (igUserId && fbPageToken) {
+        const videoUrl = `https://github.com/${ghRepo}/releases/download/${releaseTag}/${sh.id}.mp4`;
+        try {
+          const igId = await uploadInstagramReel(igUserId, fbPageToken, videoUrl, sh);
+          igUploaded++;
+          logPatch.igMediaId = igId;
+          logPatch.igStatus = 'published';
+          console.log(`[IG REEL PUBLISHED] ${sh.id} -> media_id=${igId}`);
+        } catch (err) {
+          logPatch.igStatus = 'error';
+          logPatch.igError = err.message;
+          console.error(`[IG ERROR] ${sh.id}:`, err.message);
+        }
+      } else if (!igUserId) {
+        console.log(`[IG SKIPPED] ${sh.id}: IG_USER_ID not configured.`);
+      } else {
+        console.log(`[IG SKIPPED] ${sh.id}: FB_PAGE_ACCESS_TOKEN not configured.`);
+      }
+    } else if (existing.igMediaId) {
+      igUploaded++;
+      console.log(`[IG ALREADY LOGGED] ${sh.id} -> ${existing.igMediaId}`);
+    }
+
     if (fb) {
       logPatch.updatedAt = fb.admin.firestore.FieldValue.serverTimestamp();
       await fb.db.collection('shorts_publish_log').doc(docId).set(logPatch, { merge: true });
     }
   }
 
-  console.log(`Done. YouTube scheduled=${ytUploaded}/${MAX_YT_PER_DAY}, Facebook scheduled=${fbUploaded}/${MAX_FB_PER_DAY}.`);
+  console.log(`Done. YouTube scheduled=${ytUploaded}/${MAX_YT_PER_DAY}, Facebook scheduled=${fbUploaded}/${MAX_FB_PER_DAY}, Instagram scheduled=${igUploaded}/${MAX_IG_PER_DAY}.`);
 }
 
 main().catch((err) => {
