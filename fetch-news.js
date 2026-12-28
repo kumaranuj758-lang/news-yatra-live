@@ -67,6 +67,62 @@ async function getGroqChatModels(groqKey) {
   return groqModelsCache;
 }
 
+let lastGroqCallAt = 0;
+const GROQ_PACING_MS = 1500;
+const groqModelCooldownUntil = new Map();
+
+async function callGroqSingle(groqKey, modelId, prompt, wantsJson, timeoutMs) {
+  const elapsed = Date.now() - lastGroqCallAt;
+  if (lastGroqCallAt > 0 && elapsed < GROQ_PACING_MS) {
+    await new Promise((r) => setTimeout(r, GROQ_PACING_MS - elapsed));
+  }
+  const payload = {
+    model: modelId,
+    messages: [{ role: 'user', content: prompt }],
+    temperature: 0.4
+  };
+  if (wantsJson) payload.response_format = { type: 'json_object' };
+  lastGroqCallAt = Date.now();
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${groqKey}`
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res.ok) {
+      const errTxt = (await res.text()).slice(0, 140);
+      console.warn(`[Groq Fallback] HTTP ${res.status} (${modelId}): ${errTxt}`);
+      if (res.status === 404 && Array.isArray(groqModelsCache)) {
+        groqModelsCache = groqModelsCache.filter((m) => m !== modelId);
+      } else if (res.status === 429) {
+        const ra = Number(res.headers.get('retry-after'));
+        const coolSec = Number.isFinite(ra) && ra > 0 ? Math.min(60, Math.max(5, ra)) : 20;
+        groqModelCooldownUntil.set(modelId, Date.now() + coolSec * 1000);
+      }
+      return { ok: false, status: res.status };
+    }
+    const json = await res.json();
+    const text = json?.choices?.[0]?.message?.content || '';
+    if (!text) return { ok: false, status: 500 };
+    console.log(`[Groq Fallback] Succeeded using ${modelId}`);
+    return {
+      ok: true,
+      result: {
+        ok: true,
+        status: 200,
+        data: { candidates: [{ content: { parts: [{ text }] } }] }
+      }
+    };
+  } catch (e) {
+    console.warn(`[Groq Fallback] Error (${modelId}):`, e.message || e);
+    return { ok: false, status: 0 };
+  }
+}
+
 async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
   if (!groqKey) return null;
@@ -74,45 +130,23 @@ async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   if (!prompt) return null;
   const wantsJson = bodyObj?.generationConfig?.responseMimeType === 'application/json';
   const models = await getGroqChatModels(groqKey);
+  const now = Date.now();
+  const ready = models.filter((m) => (groqModelCooldownUntil.get(m) || 0) <= now);
+  let saw429 = false;
 
-  for (let i = 0; i < Math.min(3, models.length); i++) {
-    const modelId = models[i];
-    const payload = {
-      model: modelId,
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.4
-    };
-    if (wantsJson) payload.response_format = { type: 'json_object' };
-    try {
-      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${groqKey}`
-        },
-        body: JSON.stringify(payload),
-        signal: AbortSignal.timeout(timeoutMs)
-      });
-      if (!res.ok) {
-        const errTxt = (await res.text()).slice(0, 140);
-        console.warn(`[Groq Fallback] HTTP ${res.status} (${modelId}): ${errTxt}`);
-        if (res.status === 404 && Array.isArray(groqModelsCache)) {
-          groqModelsCache = groqModelsCache.filter((m) => m !== modelId);
-        }
-        continue;
-      }
-      const json = await res.json();
-      const text = json?.choices?.[0]?.message?.content || '';
-      if (!text) continue;
-      console.log(`[Groq Fallback] Succeeded using ${modelId}`);
-      return {
-        ok: true,
-        status: 200,
-        data: { candidates: [{ content: { parts: [{ text }] } }] }
-      };
-    } catch (e) {
-      console.warn(`[Groq Fallback] Error (${modelId}):`, e.message || e);
-    }
+  for (let i = 0; i < Math.min(4, ready.length); i++) {
+    const attempt = await callGroqSingle(groqKey, ready[i], prompt, wantsJson, timeoutMs);
+    if (attempt.ok) return attempt.result;
+    if (attempt.status === 429) saw429 = true;
+  }
+
+  if ((ready.length === 0 || saw429) && models.length > 0) {
+    const waitMs = 7000;
+    console.warn(`[Groq Cooldown] All tried models rate-limited; waiting ${waitMs}ms before 1 retry...`);
+    await new Promise((r) => setTimeout(r, waitMs));
+    const sorted = [...models].sort((a, b) => (groqModelCooldownUntil.get(a) || 0) - (groqModelCooldownUntil.get(b) || 0));
+    const retry = await callGroqSingle(groqKey, sorted[0], prompt, wantsJson, timeoutMs);
+    if (retry.ok) return retry.result;
   }
   return null;
 }
