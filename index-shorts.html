@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=1080, height=1920, initial-scale=1.0" />
+  <title>News Yatra Shorts (9:16)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@500;700;800;900&display=swap" rel="stylesheet" />
+  <style>
+    :root {
+      --theme: #1d4ed8;
+      --theme-light: #60a5fa;
+      --theme-glow: rgba(29, 78, 216, 0.42);
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    html, body {
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #051126;
+      font-family: 'Noto Sans Devanagari', 'Segoe UI', system-ui, sans-serif;
+      color: #ffffff;
+    }
+
+    .canvas {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      padding: 54px 48px 136px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      background: linear-gradient(180deg, #0a1f47 0%, #07193a 55%, #051126 100%);
+      overflow: hidden;
+    }
+
+    .bg-glow {
+      position: absolute;
+      inset: -120px;
+      background:
+        radial-gradient(circle at 82% 16%, var(--theme-glow) 0%, transparent 48%),
+        radial-gradient(circle at 18% 78%, var(--theme-glow) 0%, transparent 45%);
+      pointer-events: none;
+      z-index: 0;
+    }
+
+    .top-bar {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      align-items: center;
+      gap: 22px;
+    }
+
+    .brand-box {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      padding: 10px 20px;
+      border: 2.5px solid #facc15;
+      border-radius: 18px;
+      background: rgba(6, 18, 45, 0.85);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.35);
+    }
+
+    .brand-ny {
+      width: 50px;
+      height: 50px;
+      border-radius: 12px;
+      background: linear-gradient(135deg, #facc15 0%, #d97706 100%);
+      color: #06122d;
+      font-size: 26px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: 0.5px;
+    }
+
+    .brand-title {
+      font-size: 28px;
+      font-weight: 900;
+      letter-spacing: 1px;
+      color: #ffffff;
+      line-height: 1.1;
+    }
+
+    .top-divider {
+      width: 2px;
+      height: 46px;
+      background: rgba(255, 255, 255, 0.22);
+    }
+
+    .slot-pill {
+      padding: 12px 28px;
+      border-radius: 999px;
+      background: var(--theme);
+      border: 2px solid var(--theme-light);
+      box-shadow: 0 0 28px var(--theme-glow);
+      font-size: 26px;
+      font-weight: 800;
+      color: #ffffff;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      max-width: 580px;
+    }
+
+    .visual-card {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      height: 820px;
+      border-radius: 34px;
+      border: 3px solid var(--theme);
+      box-shadow: 0 24px 60px var(--theme-glow);
+      overflow: hidden;
+      background: #0b1730;
+      flex-shrink: 0;
+      transition: height 0.3s ease;
+    }
+
+    .canvas.no-points .visual-card {
+      height: 920px;
+    }
+
+    #sceneImage {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+      animation: kenBurns 12s ease-in-out infinite alternate;
+    }
+
+    @keyframes kenBurns {
+      0% { transform: scale(1) translate3d(0, 0, 0); }
+      100% { transform: scale(1.07) translate3d(-1%, -1%, 0); }
+    }
+
+    .visual-vignette {
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(180deg, rgba(5, 17, 38, 0.15) 0%, rgba(5, 17, 38, 0) 45%, rgba(5, 17, 38, 0.82) 100%);
+      pointer-events: none;
+    }
+
+    .category-tag {
+      position: absolute;
+      top: 24px;
+      left: 24px;
+      z-index: 3;
+      padding: 10px 24px;
+      border-radius: 999px;
+      background: var(--theme);
+      border: 2px solid rgba(255, 255, 255, 0.45);
+      box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+      font-size: 24px;
+      font-weight: 800;
+      color: #ffffff;
+    }
+
+    .headline-block {
+      position: relative;
+      z-index: 2;
+      border-left: 8px solid var(--theme);
+      padding-left: 24px;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+
+    .kicker {
+      font-size: 24px;
+      font-weight: 800;
+      color: #fde047;
+      letter-spacing: 0.6px;
+    }
+
+    .headline {
+      font-size: 50px;
+      font-weight: 900;
+      line-height: 1.24;
+      color: #ffffff;
+      text-shadow: 0 4px 16px rgba(0, 0, 0, 0.5);
+    }
+
+    .canvas.no-points .headline {
+      font-size: 56px;
+      line-height: 1.22;
+    }
+
+    .hl-gold {
+      color: #fde047;
+    }
+
+    .hl-white {
+      color: #ffffff;
+    }
+
+    .content-area {
+      position: relative;
+      z-index: 2;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      justify-content: flex-start;
+      min-height: 0;
+    }
+
+    .points-list {
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    .canvas.no-points .points-list {
+      display: none;
+    }
+
+    .point-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 16px;
+      padding: 16px 22px;
+      border-radius: 18px;
+      background: rgba(15, 31, 68, 0.62);
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-left: 5px solid rgba(255, 255, 255, 0.25);
+      font-size: 31px;
+      font-weight: 700;
+      line-height: 1.32;
+      color: #e2e8f0;
+      opacity: 0;
+      transform: translateX(52px);
+      transition: opacity 0.45s ease, transform 0.45s cubic-bezier(0.22, 1, 0.36, 1), background 0.3s ease, border-color 0.3s ease, box-shadow 0.3s ease;
+    }
+
+    .point-item.active {
+      opacity: 1;
+      transform: translateX(0);
+    }
+
+    .point-item.current {
+      background: rgba(25, 49, 102, 0.88);
+      border-color: rgba(255, 255, 255, 0.25);
+      border-left: 7px solid var(--theme);
+      box-shadow: 0 10px 28px var(--theme-glow);
+      color: #ffffff;
+    }
+
+    .point-num {
+      min-width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: var(--theme);
+      color: #ffffff;
+      font-size: 24px;
+      font-weight: 900;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      margin-top: 2px;
+    }
+
+    .single-summary {
+      display: none;
+      padding: 20px 24px;
+      border-radius: 22px;
+      background: rgba(15, 31, 68, 0.78);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+      border-left: 8px solid var(--theme);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.35);
+      font-size: 31px;
+      font-weight: 600;
+      line-height: 1.42;
+      color: #f1f5f9;
+    }
+
+    .canvas.no-points .single-summary {
+      display: block;
+    }
+
+    .progress-wrap {
+      position: relative;
+      z-index: 2;
+      width: 100%;
+      padding: 4px 0;
+    }
+
+    .progress-track {
+      position: relative;
+      width: 100%;
+      height: 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.16);
+      overflow: visible;
+    }
+
+    .progress-fill {
+      height: 100%;
+      width: 25%;
+      border-radius: 999px;
+      background: linear-gradient(90deg, var(--theme), var(--theme-light));
+      transition: width 0.25s linear;
+    }
+
+    .progress-dot {
+      position: absolute;
+      top: 50%;
+      left: 25%;
+      width: 22px;
+      height: 22px;
+      border-radius: 50%;
+      background: #ffffff;
+      border: 3px solid var(--theme);
+      box-shadow: 0 0 16px #ffffff, 0 0 24px var(--theme-glow);
+      transform: translate(-50%, -50%);
+      transition: left 0.25s linear;
+    }
+
+    .footer-strip {
+      position: relative;
+      z-index: 2;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      padding-top: 4px;
+    }
+
+    .footer-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+    }
+
+    .breaking-badge {
+      padding: 10px 24px;
+      border-radius: 14px;
+      background: linear-gradient(90deg, #dc2626 0%, #991b1b 100%);
+      border: 1.5px solid rgba(255, 255, 255, 0.35);
+      font-size: 22px;
+      font-weight: 900;
+      letter-spacing: 0.6px;
+      color: #ffffff;
+    }
+
+    .subscribe-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 10px;
+      padding: 10px 24px;
+      border-radius: 999px;
+      background: linear-gradient(135deg, #facc15 0%, #eab308 100%);
+      color: #06122d;
+      font-size: 23px;
+      font-weight: 900;
+      box-shadow: 0 6px 20px rgba(250, 204, 21, 0.35);
+    }
+
+    .bottom-text {
+      font-size: 24px;
+      font-weight: 600;
+      color: #cbd5e1;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+  </style>
+</head>
+<body>
+  <div class="canvas" id="canvas">
+    <div class="bg-glow"></div>
+
+    <header class="top-bar">
+      <div class="brand-box">
+        <div class="brand-ny">NY</div>
+        <div class="brand-title">NEWS YATRA</div>
+      </div>
+      <div class="top-divider"></div>
+      <div class="slot-pill" id="slotLabel">देश की बड़ी ख़बर ★</div>
+    </header>
+
+    <section class="visual-card">
+      <img id="sceneImage" src="" alt="News Visual" />
+      <div class="visual-vignette"></div>
+      <div class="category-tag" id="categoryTag">बड़ा अपडेट</div>
+    </section>
+
+    <section class="headline-block">
+      <div class="kicker">★ बड़ी ख़बर | NEWS YATRA</div>
+      <h1 class="headline" id="headline">ताज़ा हिंदी समाचार लोड हो रहा है...</h1>
+    </section>
+
+    <section class="content-area">
+      <ul class="points-list" id="pointsList"></ul>
+      <div class="single-summary" id="singleSummary"></div>
+    </section>
+
+    <div class="progress-wrap">
+      <div class="progress-track">
+        <div class="progress-fill" id="progressFill"></div>
+        <div class="progress-dot" id="progressDot"></div>
+      </div>
+    </div>
+
+    <footer class="footer-strip">
+      <div class="footer-top">
+        <div class="breaking-badge" id="breakingBadge">ब्रेकिंग न्यूज़ | BREAKING NEWS</div>
+        <div class="subscribe-pill">
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.9 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5S10.5 3.17 10.5 4v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z"/>
+          </svg>
+          <span>SUBSCRIBE करें</span>
+        </div>
+      </div>
+      <div class="bottom-text" id="bottomText">टेक, UPI, सरकारी नीति, सोना-चांदी और देश की तमाम बड़ी ख़बरें</div>
+    </footer>
+  </div>
+
+  <script>
+    function hexToRgb(hex) {
+      const clean = String(hex || '#1d4ed8').replace('#', '').trim();
+      const full = clean.length === 3 ? clean.split('').map(c => c + c).join('') : clean.padEnd(6, '0').slice(0, 6);
+      const n = parseInt(full, 16);
+      return { r: (n >> 16) & 255, g: (n >> 8) & 255, b: n & 255 };
+    }
+
+    function lightenHex(hex, amount = 0.35) {
+      const { r, g, b } = hexToRgb(hex);
+      const lr = Math.min(255, Math.round(r + (255 - r) * amount));
+      const lg = Math.min(255, Math.round(g + (255 - g) * amount));
+      const lb = Math.min(255, Math.round(b + (255 - b) * amount));
+      return `rgb(${lr}, ${lg}, ${lb})`;
+    }
+
+    function resolveTheme(category, headline, explicitColor) {
+      if (explicitColor && /^#[0-9a-f]{3,6}$/i.test(String(explicitColor).trim())) {
+        return String(explicitColor).trim();
+      }
+      const text = `${category || ''} ${headline || ''}`;
+      if (/upi|यूपीआई|बैंक|पेमेंट|rbi|पैसा|लोन|टैक्स|tax|emi/i.test(text)) return '#0d9488';
+      if (/टेक|tech|whatsapp|व्हाट्सएप|instagram|इंस्टाग्राम|facebook|फेसबुक|मोबाइल|ऐप|\bai\b/i.test(text)) return '#2563eb';
+      if (/नीति|योजना|सरकार|नियम|policy|बजट|कानून|सरकारी/i.test(text)) return '#4f46e5';
+      if (/सोना|चांदी|gold|silver|पेट्रोल|डीजल|बाजार|महंगाई|रेट|भाव/i.test(text)) return '#d97706';
+      if (/क्राइम|crime|हत्या|गिरफ्तार|पुलिस|ठगी|धोखाधड़ी|अलर्ट/i.test(text)) return '#dc2626';
+      return '#1d4ed8';
+    }
+
+    function applyTheme(hex) {
+      const { r, g, b } = hexToRgb(hex);
+      const root = document.documentElement;
+      root.style.setProperty('--theme', hex);
+      root.style.setProperty('--theme-light', lightenHex(hex, 0.4));
+      root.style.setProperty('--theme-glow', `rgba(${r}, ${g}, ${b}, 0.42)`);
+    }
+
+    function renderHeadline(text) {
+      const el = document.getElementById('headline');
+      const raw = String(text || '').trim();
+      const commaIdx = raw.indexOf(',');
+      if (commaIdx > 0 && commaIdx < raw.length - 1) {
+        const first = raw.slice(0, commaIdx + 1);
+        const rest = raw.slice(commaIdx + 1);
+        el.innerHTML = `<span class="hl-gold"></span><span class="hl-white"></span>`;
+        el.children[0].textContent = first;
+        el.children[1].textContent = rest;
+      } else {
+        el.innerHTML = `<span class="hl-gold"></span>`;
+        el.children[0].textContent = raw;
+      }
+    }
+
+    window.revealPoint = function (index) {
+      const items = document.querySelectorAll('#pointsList .point-item');
+      const idx = Number(index);
+      items.forEach((item, i) => {
+        item.classList.remove('current');
+        if (i <= idx) item.classList.add('active');
+        if (i === idx) item.classList.add('current');
+      });
+    };
+
+    window.setStoryData = function (payload = {}) {
+      const themeHex = resolveTheme(payload.category, payload.headline, payload.slotThemeColor);
+      applyTheme(themeHex);
+
+      if (payload.slotLabel) document.getElementById('slotLabel').textContent = payload.slotLabel;
+      if (payload.category) document.getElementById('categoryTag').textContent = payload.category;
+      if (payload.bottomText) document.getElementById('bottomText').textContent = payload.bottomText;
+      if (payload.image) document.getElementById('sceneImage').src = payload.image;
+      if (payload.headline) renderHeadline(payload.headline);
+
+      const canvas = document.getElementById('canvas');
+      const pointsList = document.getElementById('pointsList');
+      const summaryEl = document.getElementById('singleSummary');
+      const pts = Array.isArray(payload.points) ? payload.points.filter(Boolean).slice(0, 5) : [];
+
+      if (pts.length >= 2) {
+        canvas.classList.remove('no-points');
+        pointsList.innerHTML = '';
+        pts.forEach((pt, idx) => {
+          const li = document.createElement('li');
+          li.className = 'point-item';
+          const num = document.createElement('span');
+          num.className = 'point-num';
+          num.textContent = `${idx + 1}.`;
+          const txt = document.createElement('span');
+          txt.textContent = String(pt);
+          li.appendChild(num);
+          li.appendChild(txt);
+          pointsList.appendChild(li);
+        });
+        const activeIdx = payload.activePointIndex !== undefined ? Number(payload.activePointIndex) : pts.length - 1;
+        window.revealPoint(activeIdx);
+      } else {
+        canvas.classList.add('no-points');
+        pointsList.innerHTML = '';
+        summaryEl.textContent = String(payload.summary || pts[0] || payload.headline || '').trim();
+      }
+
+      if (payload.progress !== undefined) {
+        const pct = Math.max(0, Math.min(100, Number(payload.progress) || 0));
+        document.getElementById('progressFill').style.width = `${pct}%`;
+        document.getElementById('progressDot').style.left = `${pct}%`;
+      }
+    };
+  </script>
+</body>
+</html>

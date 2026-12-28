@@ -91,17 +91,20 @@ async function downloadStoryImages(images, imgsDir, prefix, workDir) {
 }
 
 async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, clipName) {
+  const isShorts = clipConfig.templateMode === 'shorts';
+  const vpWidth = isShorts ? 1080 : 1920;
+  const vpHeight = isShorts ? 1920 : 1080;
   const context = await browser.newContext({
-    viewport: { width: 1920, height: 1080 },
+    viewport: { width: vpWidth, height: vpHeight },
     recordVideo: {
       dir: tempDir,
-      size: { width: 1920, height: 1080 }
+      size: { width: vpWidth, height: vpHeight }
     }
   });
   const recStartMs = Date.now();
 
   const page = await context.newPage();
-  if (clipConfig.templateMode !== 'upload') {
+  if (clipConfig.templateMode !== 'upload' && !isShorts) {
     await page.addInitScript((data) => {
       window.__BULLETIN_DATA__ = data;
       window.sessionTitle = data.title;
@@ -141,17 +144,31 @@ async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, 
   }
 
   const clipStartTime = Date.now();
-  if (clipConfig.templateMode === 'upload' && Array.isArray(clipConfig.scenePayloads) && clipConfig.scenePayloads.length > 0) {
+  if ((clipConfig.templateMode === 'upload' || isShorts) && Array.isArray(clipConfig.scenePayloads) && clipConfig.scenePayloads.length > 0) {
     const scenes = clipConfig.scenePayloads;
     const perSceneMs = Math.max(1500, Math.floor((clipConfig.clipDurationSec * 1000) / scenes.length));
     await page.evaluate((payload) => {
       if (typeof window.setStoryData === 'function') window.setStoryData(payload);
     }, scenes[0]);
-    for (let k = 1; k < scenes.length; k++) {
-      await page.waitForTimeout(perSceneMs);
-      await page.evaluate((payload) => {
-        if (typeof window.setStoryData === 'function') window.setStoryData(payload);
-      }, scenes[k]);
+    const ptsCount = isShorts && Array.isArray(scenes[0].points) ? scenes[0].points.length : 0;
+    if (isShorts && ptsCount >= 2) {
+      const stepMs = Math.max(900, Math.floor((clipConfig.clipDurationSec * 1000) / ptsCount));
+      for (let p = 0; p < ptsCount; p++) {
+        if (p > 0) await page.waitForTimeout(stepMs);
+        const pct = Math.round(((p + 1) / ptsCount) * 100);
+        const sceneIdx = Math.min(scenes.length - 1, Math.floor((p / ptsCount) * scenes.length));
+        await page.evaluate(({ pIdx, pctVal, img }) => {
+          if (typeof window.revealPoint === 'function') window.revealPoint(pIdx);
+          if (typeof window.setStoryData === 'function') window.setStoryData({ progress: pctVal, image: img, activePointIndex: pIdx });
+        }, { pIdx: p, pctVal: pct, img: scenes[sceneIdx].image });
+      }
+    } else {
+      for (let k = 1; k < scenes.length; k++) {
+        await page.waitForTimeout(perSceneMs);
+        await page.evaluate((payload) => {
+          if (typeof window.setStoryData === 'function') window.setStoryData(payload);
+        }, scenes[k]);
+      }
     }
     const elapsedMs = Date.now() - clipStartTime;
     const remainMs = Math.max(300, Math.ceil((clipConfig.clipDurationSec + 0.5) * 1000) - elapsedMs);
@@ -199,13 +216,18 @@ async function main() {
   const runStoriesPath = path.join(ctx.runDir, 'stories.json');
   const rootStoriesPath = path.join(workDir, 'stories.json');
   const storiesPath = fs.existsSync(runStoriesPath) ? runStoriesPath : rootStoriesPath;
-  const htmlPath = path.join(workDir, templateMode === 'upload' ? 'index-upload.html' : 'index.html');
+  const htmlFile = templateMode === 'upload'
+    ? 'index-upload.html'
+    : (templateMode === 'shorts' ? 'index-shorts.html' : 'index.html');
+  const htmlPath = path.join(workDir, htmlFile);
   const introMusicPath = path.join(workDir, 'intro-music.mp3');
   const whooshPath = path.join(workDir, 'whoosh.mp3');
   const bumperPath = path.join(workDir, 'bumper.mp4');
   const hasBumper = fs.existsSync(bumperPath);
   const outArg = process.argv.find((a) => a.startsWith('--out='));
-  const defaultOut = templateMode === 'upload' ? ctx.uploadMp4 : ctx.liveMp4;
+  const defaultOut = templateMode === 'upload'
+    ? ctx.uploadMp4
+    : (templateMode === 'shorts' ? path.join(ctx.runDir, `shorts_${ctx.istDate}_${sessionKey}.mp4`) : ctx.liveMp4);
   const outputMp4 = outArg ? path.resolve(workDir, outArg.split('=')[1]) : defaultOut;
   fs.mkdirSync(ctx.clipsDir, { recursive: true });
   fs.mkdirSync(path.dirname(outputMp4), { recursive: true });
@@ -252,7 +274,7 @@ async function main() {
   const clipMp4s = [];
 
   let bumperClipMp4 = '';
-  if (hasBumper) {
+  if (hasBumper && templateMode !== 'shorts') {
     bumperClipMp4 = path.join(tempDir, 'clip-bumper.mp4');
     console.log('Normalizing bumper.mp4 (1920x1080, 30fps, yuv420p, 44.1kHz AAC, trimmed 2.90s)...');
     execFileSync(
@@ -274,7 +296,7 @@ async function main() {
 
   try {
     // 1) INTRO क्लिप (0 से introDurationSec — live template में)
-    if (templateMode !== 'upload') {
+    if (templateMode !== 'upload' && templateMode !== 'shorts') {
       console.log(`Rendering INTRO clip (${introDurationSec}s)...`);
       const { outWebm: introWebm, trimStartSec: introTrim } = await renderClip(
         browser,
@@ -365,6 +387,9 @@ async function main() {
         headline: s.headline,
         image: imgUrl,
         bullets: s.bullets || [],
+        points: Array.isArray(s.points) ? s.points : (Array.isArray(s.bullets) ? s.bullets.slice(0, 5) : []),
+        summary: s.summary || s.anchorScript || s.impactValue || '',
+        bottomText: s.bottomText || '',
         contextText: s.impactValue || s.location || 'ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण',
         marquee: stories.map((x) => x.headline).filter(Boolean).join('   ★   ')
       }));
