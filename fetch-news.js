@@ -117,7 +117,16 @@ async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   return null;
 }
 
+let consecutiveGemini503Calls = 0;
+let geminiCooldownUntil = 0;
+const GEMINI_503_COOLDOWN_MS = 10 * 60 * 1000;
+
 async function callGemini(bodyObj, timeoutMs = 15000) {
+  const hasGroqKey = Boolean((process.env.GROQ_API_KEY || '').trim());
+  if (hasGroqKey && Date.now() < geminiCooldownUntil) {
+    const groqRes = await callGroqFallback(bodyObj, timeoutMs);
+    if (groqRes) return groqRes;
+  }
   if (!GEMINI_KEYS.length) {
     const groqRes = await callGroqFallback(bodyObj, timeoutMs);
     if (groqRes) return groqRes;
@@ -156,6 +165,7 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
         signal: AbortSignal.timeout(timeoutMs)
       });
       if (res.ok) {
+        consecutiveGemini503Calls = 0;
         const data = await res.json();
         return { ok: true, status: 200, data };
       }
@@ -184,6 +194,15 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
+      if (lastStatus === 503) {
+        consecutiveGemini503Calls++;
+        if (hasGroqKey && consecutiveGemini503Calls >= 2) {
+          geminiCooldownUntil = Date.now() + GEMINI_503_COOLDOWN_MS;
+          console.warn('[Gemini Cooldown] 2 consecutive HTTP 503 calls; routing directly to Groq for 10 minutes.');
+        }
+      } else {
+        consecutiveGemini503Calls = 0;
+      }
       const groqRes = await callGroqFallback(bodyObj, timeoutMs);
       if (groqRes) return groqRes;
       return { ok: false, status: lastStatus, errMsg: lastErr };
@@ -198,6 +217,15 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
       if (groqRes) return groqRes;
       return { ok: false, status: lastStatus || 0, errMsg: lastErr };
     }
+  }
+  if (lastStatus === 503) {
+    consecutiveGemini503Calls++;
+    if (hasGroqKey && consecutiveGemini503Calls >= 2) {
+      geminiCooldownUntil = Date.now() + GEMINI_503_COOLDOWN_MS;
+      console.warn('[Gemini Cooldown] 2 consecutive HTTP 503 calls; routing directly to Groq for 10 minutes.');
+    }
+  } else {
+    consecutiveGemini503Calls = 0;
   }
   const groqRes = await callGroqFallback(bodyObj, timeoutMs);
   if (groqRes) return groqRes;
