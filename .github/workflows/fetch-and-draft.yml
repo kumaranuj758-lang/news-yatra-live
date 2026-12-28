@@ -78,12 +78,29 @@ jobs:
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
           IS_RETRY_CRON="false"
           SHOULD_RUN="true"
-          if ([ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "*/30 * * * *" ]) || [ "${{ inputs.retry }}" = "true" ]; then
+          CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
+          if [ "${{ inputs.retry }}" = "true" ]; then
             IS_RETRY_CRON="true"
-            CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
-            echo "Retry check for $SESSION: Firestore status=$CUR_STATUS"
+            echo "Relay retry check for $SESSION: Firestore status=$CUR_STATUS"
             if [ "$CUR_STATUS" != "audio_pending" ]; then
+              echo "Today's batch already complete (status=$CUR_STATUS) — skipping."
               SHOULD_RUN="false"
+            fi
+          elif [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "*/30 * * * *" ]; then
+            echo "30m retry cron check for $SESSION: Firestore status=$CUR_STATUS"
+            if [ "$CUR_STATUS" = "audio_pending" ]; then
+              IS_RETRY_CRON="true"
+            else
+              echo "Today's batch already complete or not pending (status=$CUR_STATUS) — skipping."
+              SHOULD_RUN="false"
+            fi
+          elif [ "${{ github.event_name }}" = "schedule" ]; then
+            echo "Daily schedule check for $SESSION: Firestore status=$CUR_STATUS"
+            if [ "$CUR_STATUS" = "ready_for_review" ] || [ "$CUR_STATUS" = "approved" ] || [ "$CUR_STATUS" = "rendered" ]; then
+              echo "Today's batch already complete (status=$CUR_STATUS) — skipping."
+              SHOULD_RUN="false"
+            elif [ "$CUR_STATUS" = "audio_pending" ]; then
+              IS_RETRY_CRON="true"
             fi
           fi
           echo "is_retry=$IS_RETRY_CRON" >> "$GITHUB_OUTPUT"
@@ -91,6 +108,7 @@ jobs:
           echo "Active IST draft cycle: $SESSION (is_retry=$IS_RETRY_CRON, should_run=$SHOULD_RUN)"
 
       - name: Download existing draft for audio_pending retry
+        id: dl_draft
         if: steps.cycle.outputs.should_run == 'true' && steps.cycle.outputs.is_retry == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
@@ -99,9 +117,14 @@ jobs:
           if [ -n "$RUN_ID" ]; then
             gh run download "$RUN_ID" -n "news-yatra-drafts-${{ steps.cycle.outputs.session }}" -D . || true
           fi
+          if [ -f stories.json ]; then
+            echo "has_stories=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_stories=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Fetch up to 50 news stories & run AI image selection
-        if: steps.cycle.outputs.should_run == 'true' && (steps.cycle.outputs.is_retry != 'true' || hashFiles('stories.json') == '')
+        if: steps.cycle.outputs.should_run == 'true' && steps.dl_draft.outputs.has_stories != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}

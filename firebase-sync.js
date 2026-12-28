@@ -81,8 +81,19 @@ async function pushDraft(fb, session, statusOverride = '') {
 async function checkStatus(fb, session) {
   const { db } = fb;
   const doc = await db.collection('news_yatra_bulletins').doc(session).get();
-  const status = doc.exists ? ((doc.data() || {}).status || 'unknown') : 'none';
-  console.log(status);
+  if (!doc.exists) {
+    console.log('none');
+    return;
+  }
+  const data = doc.data() || {};
+  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const updatedMs = data.updatedAt && typeof data.updatedAt.toMillis === 'function' ? data.updatedAt.toMillis() : 0;
+  const updatedIst = updatedMs ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(updatedMs)) : '';
+  if (updatedIst && updatedIst !== todayIst) {
+    console.log('stale');
+    return;
+  }
+  console.log(data.status || 'unknown');
 }
 
 async function pullApproved(fb, session) {
