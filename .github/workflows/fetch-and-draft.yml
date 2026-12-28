@@ -1,5 +1,5 @@
 name: Fetch and Draft News Yatra
-# Workflow for 3-cycle scheduled and manual News Yatra draft generation
+# Stage 1: Fetch news, draft scripts & select images, then push pending stories.json to Hugging Face & trigger audio workflow
 
 permissions:
   actions: write
@@ -7,8 +7,7 @@ permissions:
 
 on:
   schedule:
-    - cron: "0 23 * * *"   # 04:30 AM IST (Single daily batch fetch + Kaggle IndicF5 audio)
-    - cron: "*/30 * * * *" # Automatic retry every 30m when daily batch is audio_pending
+    - cron: "0 23 * * *"   # 04:30 AM IST (Single daily batch fetch + script drafting)
   workflow_dispatch:
     inputs:
       session:
@@ -21,18 +20,8 @@ on:
           - morning
           - afternoon
           - evening
-      retry:
-        description: "Resume existing audio_pending batch without re-fetching"
-        required: false
-        default: false
-        type: boolean
-      relay_count:
-        description: "Internal auto-relay counter (max 3)"
-        required: false
-        default: "0"
-        type: string
       tts_mode:
-        description: "TTS backend (auto = Kaggle 90m then Colab fallback, kaggle = Kaggle only, colab = Skip Kaggle & send Colab link)"
+        description: "TTS backend for downstream audio job (auto | kaggle | colab)"
         required: false
         default: "auto"
         type: choice
@@ -42,13 +31,13 @@ on:
           - colab
 
 concurrency:
-  group: fetch-and-draft-kaggle
+  group: fetch-and-draft-scripts
   cancel-in-progress: false
 
 jobs:
   fetch-and-draft:
     runs-on: ubuntu-latest
-    timeout-minutes: 105
+    timeout-minutes: 45
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -63,80 +52,32 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install Node dependencies
-        run: npm install
-
-      - name: Install Python & Kaggle CLI dependencies
+      - name: Install Node & Python dependencies
         run: |
+          npm install
           pip install -r requirements.txt
-          pip install -q kaggle
-          if ! command -v ffprobe >/dev/null 2>&1; then
-            sudo apt-get update && sudo apt-get install -y ffmpeg
-          fi
+          pip install --upgrade huggingface_hub
 
-      - name: Detect active IST broadcast cycle & check retry mode
+      - name: Detect active IST broadcast cycle & guard duplicate daily runs
         id: cycle
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          REQ="${{ inputs.session }}"
-          if [ -n "$REQ" ]; then
-            SESSION="$REQ"
-          else
-            SESSION="daily"
-          fi
+          SESSION="${{ inputs.session || 'daily' }}"
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
-          IS_RETRY_CRON="false"
-          SHOULD_RUN="true"
-          CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
-          if [ "${{ inputs.retry }}" = "true" ]; then
-            IS_RETRY_CRON="true"
-            echo "Relay retry check for $SESSION: Firestore status=$CUR_STATUS"
-            if [ "$CUR_STATUS" != "audio_pending" ]; then
-              echo "Today's batch already complete (status=$CUR_STATUS) — skipping."
-              SHOULD_RUN="false"
-            fi
-          elif [ "${{ github.event_name }}" = "schedule" ] && [ "${{ github.event.schedule }}" = "*/30 * * * *" ]; then
-            echo "30m retry cron check for $SESSION: Firestore status=$CUR_STATUS"
-            if [ "$CUR_STATUS" = "audio_pending" ]; then
-              IS_RETRY_CRON="true"
-            else
-              echo "Today's batch already complete or not pending (status=$CUR_STATUS) — skipping."
-              SHOULD_RUN="false"
-            fi
-          elif [ "${{ github.event_name }}" = "schedule" ]; then
-            echo "Daily schedule check for $SESSION: Firestore status=$CUR_STATUS"
-            if [ "$CUR_STATUS" = "ready_for_review" ] || [ "$CUR_STATUS" = "approved" ] || [ "$CUR_STATUS" = "rendered" ]; then
-              echo "Today's batch already complete (status=$CUR_STATUS) — skipping."
-              SHOULD_RUN="false"
-            elif [ "$CUR_STATUS" = "audio_pending" ]; then
-              IS_RETRY_CRON="true"
-            fi
-          fi
-          echo "is_retry=$IS_RETRY_CRON" >> "$GITHUB_OUTPUT"
-          echo "should_run=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
           echo "tts_mode=${{ inputs.tts_mode || 'auto' }}" >> "$GITHUB_OUTPUT"
-          echo "Active IST draft cycle: $SESSION (is_retry=$IS_RETRY_CRON, should_run=$SHOULD_RUN, tts_mode=${{ inputs.tts_mode || 'auto' }})"
-
-      - name: Download existing draft for audio_pending retry
-        id: dl_draft
-        if: steps.cycle.outputs.should_run == 'true' && steps.cycle.outputs.is_retry == 'true'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SESSION="${{ steps.cycle.outputs.session }}"
-          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
-          if [ -n "$RUN_ID" ]; then
-            gh run download "$RUN_ID" -n "news-yatra-drafts-${SESSION}" -D . || true
+          SHOULD_RUN="true"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
+            if [ "$CUR_STATUS" = "audio_pending" ] || [ "$CUR_STATUS" = "ready_for_review" ] || [ "$CUR_STATUS" = "approved" ] || [ "$CUR_STATUS" = "rendered" ]; then
+              echo "Today's scripts already drafted (status=$CUR_STATUS) — skipping fetch-news.js to preserve API quota."
+              SHOULD_RUN="false"
+            fi
           fi
-          if [ -f stories.json ]; then
-            echo "has_stories=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_stories=false" >> "$GITHUB_OUTPUT"
-          fi
+          echo "should_run=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
 
-      - name: Fetch up to 150 news stories & run AI image selection
-        if: steps.cycle.outputs.should_run == 'true' && steps.dl_draft.outputs.has_stories != 'true'
+      - name: Fetch up to 150 news stories, 12 Pan-India Shorts & select images
+        if: steps.cycle.outputs.should_run == 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
@@ -153,103 +94,21 @@ jobs:
           node fetch-news.js --session=${{ steps.cycle.outputs.session }} --skip-images
           python3 image_selector.py --review-all
 
-      - name: Check Hugging Face for completed Colab audio (if any)
-        id: hf_pull
+      - name: Upload pending stories.json to Hugging Face & mark audio_pending
         if: steps.cycle.outputs.should_run == 'true'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
-        run: |
-          IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
-          AUDIO_DIR="output/${IST_DATE}_${{ steps.cycle.outputs.session }}/audio"
-          if [ -n "$HF_TOKEN" ] && python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR"; then
-            node generate-audio.js --session=${{ steps.cycle.outputs.session }} --date="$IST_DATE" --durations-only
-            echo "hf_ready=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "hf_ready=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Generate F5-TTS audio via Kaggle GPU (if configured)
-        if: steps.cycle.outputs.should_run == 'true' && steps.hf_pull.outputs.hf_ready != 'true' && steps.cycle.outputs.tts_mode != 'colab'
-        continue-on-error: true
-        env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
-            RETRY_FLAG=""
-            if [ "${{ steps.cycle.outputs.is_retry }}" = "true" ]; then
-              RETRY_FLAG="--retry"
-            fi
-            node generate-audio.js --session=${{ steps.cycle.outputs.session }} --poll-minutes=90 --poll-interval=120 --allow-fallback $RETRY_FLAG
-          else
-            echo "Skipping Kaggle IndicF5: KAGGLE_USERNAME / KAGGLE_KEY not set."
-          fi
-
-      - name: Verify story_*.mp3 audio gate
-        if: steps.cycle.outputs.should_run == 'true'
-        id: audio_check
-        run: |
-          MP3_COUNT=$(find output -path '*/audio/story_*.mp3' -size +5k 2>/dev/null | wc -l)
-          echo "Found $MP3_COUNT non-empty story_*.mp3 files."
-          if [ "$MP3_COUNT" -gt 0 ]; then
-            echo "has_audio=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_audio=false" >> "$GITHUB_OUTPUT"
-          fi
-
-      - name: Upload stories.json to Hugging Face & send Google Colab fallback link (when audio pending)
-        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.cycle.outputs.tts_mode == 'colab' || steps.cycle.outputs.tts_mode == 'auto')
-        env:
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
+          pip install --upgrade huggingface_hub
           if [ -n "$HF_TOKEN" ] && [ -f stories.json ]; then
             python3 hf_audio_sync.py push-pending --stories stories.json --session=${{ steps.cycle.outputs.session }}
-          fi
-          COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/main/colab_f5_tts.ipynb"
-          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "🚀 News Yatra [%s]: scripts & images ready, waiting for IndicF5 audio (tts_mode=%s).\n\nOpen Google Colab T4 GPU to generate audio now:\n%s" "${{ steps.cycle.outputs.session }}" "${{ steps.cycle.outputs.tts_mode }}" "$COLAB_URL")
-            node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(async r=>{if(!r.ok){console.error('Telegram alert error:',r.status,await r.text());}})" "$MSG"
-          fi
-
-      - name: Mark Firestore session as audio_pending & auto-relay next poll (when Kaggle still running/queued)
-        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true'
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GH_TOKEN: ${{ github.token }}
-          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
-          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-        run: |
-          CUR_RELAY="${{ inputs.relay_count || '0' }}"
-          echo "Audio not ready yet; marking ${{ steps.cycle.outputs.session }} as audio_pending (relay_count=${CUR_RELAY})..."
-          node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.cycle.outputs.session }}
-          if [ "$CUR_RELAY" -lt 3 ]; then
-            NEXT_RELAY=$((CUR_RELAY + 1))
-            echo "Triggering auto-relay #${NEXT_RELAY}/3 for ${{ steps.cycle.outputs.session }}..."
-            gh workflow run fetch-and-draft.yml -f session=${{ steps.cycle.outputs.session }} -f retry=true -f relay_count=${NEXT_RELAY}
           else
-            echo "Max auto-relays (3) reached for ${{ steps.cycle.outputs.session }}; stopping relay loop."
-            if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-              MSG=$(printf "⚠️ News Yatra: Kaggle IndicF5 exceeded 3 auto-relays (~13.5h) for %s and is still pending. Please check Kaggle GPU queue." "${{ steps.cycle.outputs.session }}")
-              node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(async r=>{if(!r.ok){console.error('Telegram alert error:',r.status,await r.text());}})" "$MSG"
-            fi
+            echo "WARNING: HF_TOKEN or stories.json missing; skipping HF upload."
           fi
+          node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.cycle.outputs.session }}
 
-      - name: Push Firestore draft metadata (ready_for_review)
-        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
-        env:
-          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node firebase-sync.js --push-draft --status=ready_for_review --session=${{ steps.cycle.outputs.session }}
-
-      - name: Upload draft bulletin, candidate images & audio
+      - name: Upload draft scripts & candidate images artifact
         if: steps.cycle.outputs.should_run == 'true'
         uses: actions/upload-artifact@v4
         with:
@@ -258,98 +117,26 @@ jobs:
             stories.json
             review_data.json
             images/review_candidates/
-            output/*/audio/story_*.mp3
-            output/*/audio/short_*.mp3
             output/*/stories.json
             output/*/shorts.json
           retention-days: 7
 
-      - name: Prepare public-review bundle for GitHub Pages
-        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
-        run: |
-          rm -rf public-review
-          mkdir -p public-review/images
-          cp review.html public-review/review.html
-          cp review.html public-review/index.html
-          cp stories.json public-review/stories.json
-          node -e "
-            const fs = require('fs');
-            const d = JSON.parse(fs.readFileSync('review_data.json', 'utf8'));
-            d.session = '${{ steps.cycle.outputs.session }}';
-            d.firebaseProjectId = 'news-yatra-live';
-            fs.writeFileSync('public-review/review_data.json', JSON.stringify(d, null, 2));
-          "
-          if [ -d images/review_candidates ]; then
-            cp -r images/review_candidates public-review/images/
-          fi
-          if [ -d output ]; then
-            mkdir -p public-review/output
-            cp -r output/* public-review/output/ 2>/dev/null || true
-          fi
-          touch public-review/.nojekyll
-
-      - name: Deploy Co-Review Panel to GitHub Pages
-        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
-        uses: peaceiris/actions-gh-pages@v4
-        with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./public-review
-          publish_branch: gh-pages
-          force_orphan: true
-
-      - name: Send Telegram approval notification
-        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+      - name: Send Telegram confirmation & trigger Generate Audio Only workflow
+        if: steps.cycle.outputs.should_run == 'true'
         env:
+          GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          REVIEW_BASE_URL: ${{ secrets.REVIEW_BASE_URL || vars.REVIEW_BASE_URL || secrets.REVIEW_URL || vars.REVIEW_URL }}
-          REVIEW_PIN: ${{ secrets.REVIEW_PIN || vars.REVIEW_PIN }}
         run: |
           set +x
-          if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then
-            echo "ERROR: TELEGRAM_BOT_TOKEN / TELEGRAM_CHAT_ID not set."
-            exit 1
+          COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length + ' stories + ' + (d.shorts||[]).length + ' shorts');}catch{console.log('0');}")
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            MSG=$(printf "📝 News Yatra [%s]: %s drafted & uploaded to Hugging Face (pending/stories.json). Starting audio generation (tts_mode=%s)..." "${{ steps.cycle.outputs.session }}" "$COUNT" "${{ steps.cycle.outputs.tts_mode }}")
+            node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
           fi
-          COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
-          PIN_VAL="${REVIEW_PIN:-2468}"
-          BASE_CLEAN="${REVIEW_BASE_URL%/}"
-          if [ -z "$BASE_CLEAN" ]; then
-            TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=${PIN_VAL}"
-          elif [[ "$BASE_CLEAN" == *".html"* ]]; then
-            TARGET_URL="${BASE_CLEAN}?pin=${PIN_VAL}"
-          else
-            TARGET_URL="${BASE_CLEAN}/review.html?pin=${PIN_VAL}"
-          fi
-          MSG=$(printf "⏰ News Yatra (%s): %s stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link (24/7): %s\n\n💡 किसी भी मोबाइल/Wi-Fi से सीधे खोलें (PC बंद होने पर भी काम करेगा)।" "${{ steps.cycle.outputs.session }}" "$COUNT" "$TARGET_URL")
-          node -e "
-            (async () => {
-              const waits = [1500, 3000, 5000];
-              for (let i = 0; i < 3; i++) {
-                try {
-                  const res = await fetch('https://api.telegram.org/bot' + process.env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: process.argv[1], disable_web_page_preview: false })
-                  });
-                  const txt = await res.text();
-                  let j = {};
-                  try { j = JSON.parse(txt); } catch {}
-                  if (res.ok && j.ok === true) {
-                    console.log('Telegram notification sent (ok=true).');
-                    return;
-                  }
-                  console.error('Telegram API error (attempt ' + (i + 1) + '): HTTP ' + res.status + ' -> ' + txt);
-                  if (res.status !== 429 && res.status < 500) process.exit(1);
-                } catch (e) {
-                  console.error('Telegram network error (attempt ' + (i + 1) + '):', e.message);
-                }
-                await new Promise(r => setTimeout(r, waits[i]));
-              }
-              process.exit(1);
-            })();
-          " "$MSG"
+          gh workflow run generate-audio-only.yml -f session=${{ steps.cycle.outputs.session }} -f tts_mode=${{ steps.cycle.outputs.tts_mode }} || true
 
-      - name: Send Telegram Kaggle/Draft failure alert
+      - name: Send Telegram failure alert
         if: failure()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -358,15 +145,5 @@ jobs:
           set +x
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then exit 0; fi
           RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
-          MSG=$(printf "❌ News Yatra Draft/Kaggle FAILED (%s)\n🔗 Run: %s" "${{ steps.cycle.outputs.session }}" "$RUN_URL")
-          node -e "
-            (async () => {
-              const res = await fetch('https://api.telegram.org/bot' + process.env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
-                method: 'POST',
-                headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: process.argv[1] })
-              });
-              const txt = await res.text();
-              if (!res.ok) { console.error('Telegram alert error:', res.status, txt); process.exit(1); }
-            })();
-          " "$MSG"
+          MSG=$(printf "❌ News Yatra Script Draft FAILED (%s)\n🔗 Run: %s" "${{ steps.cycle.outputs.session }}" "$RUN_URL")
+          node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"

@@ -39,6 +39,16 @@ def push_pending(stories_path: str, session: str):
     print(f"Uploaded pending/stories.json ({meta['storyCount']} stories, {meta['shortCount']} shorts) to HF dataset {repo_id}")
 
 
+def pull_pending(stories_path: str, session: str):
+    api, repo_id, token = get_api_and_repo()
+    sp = Path(stories_path)
+    sp.parent.mkdir(parents=True, exist_ok=True)
+    dl = hf_hub_download(repo_id=repo_id, filename="pending/stories.json", repo_type="dataset", token=token)
+    sp.write_bytes(Path(dl).read_bytes())
+    data = json.loads(sp.read_text(encoding="utf-8"))
+    print(f"Pulled pending/stories.json from {repo_id} ({len(data.get('stories') or [])} stories, {len(data.get('shorts') or [])} shorts, session={session})")
+
+
 def pull_completed(stories_path: str, audio_dir: str):
     api, repo_id, token = get_api_and_repo()
     sp = Path(stories_path)
@@ -83,13 +93,15 @@ def pull_completed(stories_path: str, audio_dir: str):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["push-pending", "pull-completed"])
+    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed"])
     parser.add_argument("--stories", default="stories.json")
     parser.add_argument("--session", default="daily")
     parser.add_argument("--audio-dir", default="audio")
     args = parser.parse_args()
     if args.action == "push-pending":
         push_pending(args.stories, args.session)
+    elif args.action == "pull-pending":
+        pull_pending(args.stories, args.session)
     else:
         raise SystemExit(pull_completed(args.stories, args.audio_dir))
 

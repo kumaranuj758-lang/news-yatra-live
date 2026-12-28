@@ -1,0 +1,250 @@
+name: Generate Audio Only (News Yatra)
+# Stage 2: Audio-only workflow (zero Gemini/Groq API quota used). Pulls HF/Kaggle audio, deploys gh-pages, and triggers render-and-schedule.
+
+permissions:
+  actions: write
+  contents: write
+
+on:
+  schedule:
+    - cron: "*/30 * * * *" # Auto-check HF/Kaggle every 30m when audio_pending (never re-runs fetch-news.js)
+  workflow_dispatch:
+    inputs:
+      tts_mode:
+        description: "TTS backend (auto = HF check -> Kaggle 90m -> Colab link, kaggle = Kaggle only, colab = Send Colab link immediately)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - kaggle
+          - colab
+      session:
+        description: "Broadcast cycle (default: daily)"
+        required: false
+        default: "daily"
+        type: choice
+        options:
+          - daily
+          - morning
+          - afternoon
+          - evening
+      retry:
+        description: "Resume existing Kaggle kernel without re-pushing"
+        required: false
+        default: false
+        type: boolean
+
+concurrency:
+  group: generate-audio-only-kaggle
+  cancel-in-progress: false
+
+jobs:
+  generate-audio-only:
+    runs-on: ubuntu-latest
+    timeout-minutes: 105
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Node, Python & Kaggle CLI dependencies
+        run: |
+          npm install
+          pip install --upgrade huggingface_hub kaggle
+          if ! command -v ffprobe >/dev/null 2>&1; then
+            sudo apt-get update && sudo apt-get install -y ffmpeg
+          fi
+
+      - name: Check Firestore audio_pending status
+        id: gate
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          SESSION="${{ inputs.session || 'daily' }}"
+          TTS_MODE="${{ inputs.tts_mode || 'auto' }}"
+          IS_RETRY="${{ inputs.retry || 'false' }}"
+          SHOULD_RUN="true"
+          CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            if [ "$CUR_STATUS" != "audio_pending" ]; then
+              echo "Firestore status=$CUR_STATUS (not audio_pending) — skipping audio job."
+              SHOULD_RUN="false"
+            else
+              IS_RETRY="true"
+            fi
+          fi
+          echo "session=$SESSION" >> "$GITHUB_OUTPUT"
+          echo "tts_mode=$TTS_MODE" >> "$GITHUB_OUTPUT"
+          echo "is_retry=$IS_RETRY" >> "$GITHUB_OUTPUT"
+          echo "should_run=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
+
+      - name: Download draft artifact or pull pending stories.json from Hugging Face
+        if: steps.gate.outputs.should_run == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          pip install --upgrade huggingface_hub
+          SESSION="${{ steps.gate.outputs.session }}"
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
+          if [ -n "$RUN_ID" ]; then
+            gh run download "$RUN_ID" -n "news-yatra-drafts-${SESSION}" -D . || true
+          fi
+          if [ ! -f stories.json ] && [ -n "$HF_TOKEN" ]; then
+            python3 hf_audio_sync.py pull-pending --stories stories.json --session "$SESSION"
+          fi
+          if [ ! -f stories.json ]; then
+            echo "ERROR: stories.json not found in artifacts or Hugging Face."
+            exit 1
+          fi
+
+      - name: Check Hugging Face for completed Colab audio
+        id: hf_pull
+        if: steps.gate.outputs.should_run == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          pip install --upgrade huggingface_hub
+          IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          AUDIO_DIR="output/${IST_DATE}_${{ steps.gate.outputs.session }}/audio"
+          if [ -n "$HF_TOKEN" ] && python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR"; then
+            node generate-audio.js --session=${{ steps.gate.outputs.session }} --date="$IST_DATE" --durations-only
+            echo "hf_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hf_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate F5-TTS audio via Kaggle GPU (auto or kaggle mode)
+        if: steps.gate.outputs.should_run == 'true' && steps.hf_pull.outputs.hf_ready != 'true' && steps.gate.outputs.tts_mode != 'colab'
+        continue-on-error: true
+        env:
+          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
+          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
+            RETRY_FLAG=""
+            if [ "${{ steps.gate.outputs.is_retry }}" = "true" ]; then
+              RETRY_FLAG="--retry"
+            fi
+            FALLBACK_FLAG=""
+            if [ "${{ steps.gate.outputs.tts_mode }}" = "auto" ]; then
+              FALLBACK_FLAG="--allow-fallback"
+            fi
+            node generate-audio.js --session=${{ steps.gate.outputs.session }} --poll-minutes=90 --poll-interval=120 $FALLBACK_FLAG $RETRY_FLAG
+          else
+            echo "Skipping Kaggle IndicF5: KAGGLE_USERNAME / KAGGLE_KEY not set."
+          fi
+
+      - name: Verify story_*.mp3 audio gate
+        if: steps.gate.outputs.should_run == 'true'
+        id: audio_check
+        run: |
+          MP3_COUNT=$(find output -path '*/audio/story_*.mp3' -size +5k 2>/dev/null | wc -l)
+          echo "Found $MP3_COUNT non-empty story_*.mp3 files."
+          if [ "$MP3_COUNT" -gt 0 ]; then
+            echo "has_audio=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_audio=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Send Google Colab link to Telegram (when colab mode or Kaggle timed out/failed)
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.gate.outputs.tts_mode == 'colab' || steps.gate.outputs.tts_mode == 'auto')
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.gate.outputs.session }}
+          COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/main/colab_f5_tts.ipynb"
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            MSG=$(printf "🚀 News Yatra [%s]: Audio needed (tts_mode=%s).\n\nOpen Google Colab T4 GPU to generate IndicF5 audio now:\n%s" "${{ steps.gate.outputs.session }}" "${{ steps.gate.outputs.tts_mode }}" "$COLAB_URL")
+            node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
+          fi
+
+      - name: Push Firestore ready_for_review & upload complete draft+audio artifact
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: node firebase-sync.js --push-draft --status=ready_for_review --session=${{ steps.gate.outputs.session }}
+
+      - name: Upload draft bulletin, candidate images & audio
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: news-yatra-drafts-${{ steps.gate.outputs.session }}
+          path: |
+            stories.json
+            review_data.json
+            images/review_candidates/
+            output/*/audio/story_*.mp3
+            output/*/audio/short_*.mp3
+            output/*/stories.json
+            output/*/shorts.json
+          retention-days: 7
+
+      - name: Prepare public-review bundle for GitHub Pages
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        run: |
+          rm -rf public-review
+          mkdir -p public-review/images
+          cp review.html public-review/review.html
+          cp review.html public-review/index.html
+          cp stories.json public-review/stories.json
+          if [ -f review_data.json ]; then
+            node -e "
+              const fs = require('fs');
+              const d = JSON.parse(fs.readFileSync('review_data.json', 'utf8'));
+              d.session = '${{ steps.gate.outputs.session }}';
+              d.firebaseProjectId = 'news-yatra-live';
+              fs.writeFileSync('public-review/review_data.json', JSON.stringify(d, null, 2));
+            "
+          fi
+          if [ -d images/review_candidates ]; then
+            cp -r images/review_candidates public-review/images/
+          fi
+          if [ -d output ]; then
+            mkdir -p public-review/output
+            cp -r output/* public-review/output/ 2>/dev/null || true
+          fi
+          touch public-review/.nojekyll
+
+      - name: Deploy Co-Review Panel to GitHub Pages
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public-review
+          publish_branch: gh-pages
+          force_orphan: true
+
+      - name: Send Telegram approval link & trigger render-and-schedule
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          REVIEW_PIN: ${{ secrets.REVIEW_PIN || vars.REVIEW_PIN }}
+        run: |
+          set +x
+          PIN_VAL="${REVIEW_PIN:-2468}"
+          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=${PIN_VAL}"
+          COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            MSG=$(printf "⏰ News Yatra (%s): %s stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link (24/7): %s" "${{ steps.gate.outputs.session }}" "$COUNT" "$TARGET_URL")
+            node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
+          fi
+          gh workflow run render-and-schedule.yml -f session=${{ steps.gate.outputs.session }} || true

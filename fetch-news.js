@@ -45,7 +45,7 @@ async function getGroqChatModels(groqKey) {
       const raw = (json?.data || [])
         .filter((m) => m && m.id && m.active !== false)
         .map((m) => String(m.id))
-        .filter((id) => !/whisper|tts|playai|guard|safeguard|embed|orpheus/i.test(id));
+        .filter((id) => !/whisper|tts|playai|guard|safeguard|embed|orpheus|allam/i.test(id));
       const score = (id) => {
         const l = id.toLowerCase();
         if (l === GROQ_MODEL) return 100;

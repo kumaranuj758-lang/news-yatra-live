@@ -2,10 +2,6 @@ name: Render and Schedule News Yatra
 # Workflow for dual-frame 1080p video rendering (Live + Upload) published to GitHub Release live-latest
 
 on:
-  workflow_run:
-    workflows: ["Fetch and Draft News Yatra"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       session:
@@ -39,7 +35,6 @@ concurrency:
 
 jobs:
   render-and-schedule:
-    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository

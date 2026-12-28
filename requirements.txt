@@ -4,3 +4,4 @@ pillow
 requests
 imagehash
 python-dotenv
+huggingface_hub
