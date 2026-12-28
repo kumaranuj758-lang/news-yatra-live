@@ -102,6 +102,7 @@ const GOOGLE_API_KEY = process.env.GOOGLE_API_KEY || '';
 const GOOGLE_CSE_CX = process.env.GOOGLE_CSE_CX || '';
 
 const SESSIONS = {
+  daily: 'ताज़ा बड़ी खबरें',
   morning: 'सुबह की फटाफट खबरें',
   afternoon: '12:00 बजे की फटाफट खबरें',
   evening: '6:00 बजे की फटाफट खबरें'
@@ -475,6 +476,9 @@ function stripMetaPhrases(str = '') {
     .replace(/\bemotion\s+(normal|aggressive|emotional)\s*,?\s*script\b\s*[:,-]?/gi, ' ')
     // Strip stray English duplicate number helpers like "thirty-one यानी"
     .replace(/\b[a-z-]+(?:\s+[a-z-]+)?\s+यानी\s+/gi, '')
+    // Strip time-specific spoken intros/hours so audio stays 100% time-agnostic
+    .replace(/(सुबह|दोपहर|शाम|रात)\s*(\d{1,2}\s*बजे(\s*तक)?\s*)?(की\s*)?(बड़ी|ताज़ा|फटाफट)\s*खबरें[,।:\s-]*/gi, ' ')
+    .replace(/\b\d{1,2}\s*बजे(\s*तक)?\s*की\s*(बड़ी|ताज़ा|फटाफट)\s*खबरें[,।:\s-]*/gi, ' ')
     .replace(/[*_`#"]/g, ' ')
     .replace(/।+/g, '।')
     .replace(/,\s*,+/g, ',')
@@ -577,7 +581,7 @@ Script rules:
 3. Match the tone to the news and emotion.
 4. Smart pauses for AI voice: Place commas (,) and dashes (—) where a real human would naturally pause or emphasize a point.
 5. Natural factual endings (NO sign-offs): STRICTLY FORBIDDEN to end with any sign-off, outro, or channel promotion such as "ऐसे ही ताज़ा और भरोसेमंद अपडेट्स के लिए जुड़े रहिए News Yatra के साथ", "जुड़े रहिए", "देखते रहिए", or "सब्सक्राइब करें". End naturally on the final factual sentence or update so back-to-back stories flow smoothly like a real TV news broadcast. Do NOT force a question at the end.
-6. Cleanliness: No links, no source citations, no channel promotions, no markdown, no bullets, no emojis, no quotes. NEVER mention "Google News", "गूगल न्यूज़", "वैश्विक समाचार स्रोतों", "RSS", or any publisher names (inextlive, Dainik Jagran, Prabhat Khabar, Amar Ujala, ETV Bharat, etc.).
+6. Cleanliness & Time-Agnostic: NEVER mention specific clock times or time-of-day greetings like "सुबह 9 बजे", "दोपहर 12 बजे", or "शाम 6 बजे". No links, no source citations, no channel promotions, no markdown, no bullets, no emojis, no quotes. NEVER mention "Google News", "गूगल न्यूज़", "वैश्विक समाचार स्रोतों", "RSS", or any publisher names (inextlive, Dainik Jagran, Prabhat Khabar, Amar Ujala, ETV Bharat, etc.).
 7. Fix stuttering/duplicate city prefixes (never write "जमशेदपुर में जमशेदपुर में...").
 
 Location: ${loc}

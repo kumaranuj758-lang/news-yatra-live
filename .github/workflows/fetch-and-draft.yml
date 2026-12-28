@@ -7,17 +7,17 @@ permissions:
 
 on:
   schedule:
-    - cron: "0 23 * * *"   # 04:30 AM IST (Morning draft ready before 05:00 AM IST -> 06:00 AM live)
-    - cron: "0 5 * * *"    # 10:30 AM IST (Afternoon draft ready by 11:00 AM IST -> 12:00 PM live)
-    - cron: "0 11 * * *"   # 04:30 PM IST (Evening draft ready by 05:00 PM IST -> 06:00 PM live)
-    - cron: "*/30 * * * *" # Automatic retry every 30m when a session is audio_pending (Kaggle busy)
+    - cron: "0 23 * * *"   # 04:30 AM IST (Single daily batch fetch + Kaggle IndicF5 audio)
+    - cron: "*/30 * * * *" # Automatic retry every 30m when daily batch is audio_pending
   workflow_dispatch:
     inputs:
       session:
-        description: "Broadcast cycle (IST)"
+        description: "Broadcast cycle (default: daily)"
         required: false
+        default: "daily"
         type: choice
         options:
+          - daily
           - morning
           - afternoon
           - evening
@@ -73,7 +73,7 @@ jobs:
           if [ -n "$REQ" ]; then
             SESSION="$REQ"
           else
-            SESSION=$(node -e "const h=Number(new Date().toLocaleString('en-US',{timeZone:'Asia/Kolkata',hour:'numeric',hour12:false})); console.log(h>=4&&h<10?'morning':(h>=10&&h<16?'afternoon':'evening'));")
+            SESSION="daily"
           fi
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
           IS_RETRY_CRON="false"

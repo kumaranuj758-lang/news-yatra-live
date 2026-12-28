@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const WORK_DIR = __dirname;
-const VALID_SESSIONS = new Set(['morning', 'afternoon', 'evening']);
+const VALID_SESSIONS = new Set(['daily', 'morning', 'afternoon', 'evening']);
 
 function getArgValue(prefix, fallback = '') {
   const hit = process.argv.find((a) => a.startsWith(prefix));
@@ -150,9 +150,69 @@ async function pushRendered(fb, session) {
   console.log(`Updated Firestore ${session} status=rendered (releaseTag=live-latest).`);
 }
 
+async function pushLiveQueue(fb, queueJsonPath) {
+  const { db, admin } = fb;
+  const slots = JSON.parse(fs.readFileSync(queueJsonPath, 'utf8'));
+  if (!Array.isArray(slots) || !slots.length) {
+    console.log('No slots to push to live_queue.');
+    return;
+  }
+  for (const slot of slots) {
+    await db.collection('live_queue').doc(slot.id).set(
+      {
+        ...slot,
+        status: 'ready',
+        createdAt: admin.firestore.FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
+    console.log(`Queued live_queue/${slot.id} (release=${slot.releaseTag}, asset=${slot.assetName})`);
+  }
+}
+
+async function claimNextSlot(fb) {
+  const { db, admin } = fb;
+  const snap = await db.collection('live_queue').where('status', '==', 'ready').get();
+  if (snap.empty) {
+    console.log(JSON.stringify({ empty: true }));
+    return;
+  }
+  const docs = snap.docs
+    .map((d) => ({ id: d.id, ...d.data() }))
+    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
+  const chosen = docs[0];
+  await db.collection('live_queue').doc(chosen.id).set(
+    {
+      status: 'live',
+      startedAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+  console.log(JSON.stringify({
+    empty: false,
+    id: chosen.id,
+    releaseTag: chosen.releaseTag,
+    assetName: chosen.assetName,
+    windowLabel: chosen.windowLabel || ''
+  }));
+}
+
+async function completeSlot(fb, slotId) {
+  const { db, admin } = fb;
+  if (!slotId) return;
+  await db.collection('live_queue').doc(slotId).set(
+    {
+      status: 'done',
+      finishedAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+  console.log(`Marked live_queue/${slotId} status=done.`);
+}
+
 async function main() {
   const sessionRaw = getArgValue('--session=', '').toLowerCase();
-  const session = VALID_SESSIONS.has(sessionRaw) ? sessionRaw : getSessionFromIST();
+  const session = VALID_SESSIONS.has(sessionRaw) ? sessionRaw : 'daily';
 
   const fb = initFirebase();
   if (!fb) return;
@@ -172,8 +232,16 @@ async function main() {
     await pullApproved(fb, session);
   } else if (process.argv.includes('--push-rendered')) {
     await pushRendered(fb, session);
+  } else if (process.argv.includes('--push-live-queue')) {
+    const qPath = getArgValue('--queue-json=', path.join(WORK_DIR, 'live_queue.json'));
+    await pushLiveQueue(fb, qPath);
+  } else if (process.argv.includes('--claim-next-slot')) {
+    await claimNextSlot(fb);
+  } else if (process.argv.includes('--complete-slot')) {
+    const slotId = getArgValue('--slot-id=', '');
+    await completeSlot(fb, slotId);
   } else {
-    throw new Error('Specify --push-draft, --push-approved, --pull-approved, or --push-rendered');
+    throw new Error('Specify --push-draft, --push-approved, --pull-approved, --push-rendered, --push-live-queue, --claim-next-slot, or --complete-slot');
   }
 }
 

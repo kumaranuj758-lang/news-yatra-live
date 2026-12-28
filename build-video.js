@@ -215,18 +215,31 @@ async function main() {
   fs.mkdirSync(tempDir, { recursive: true });
 
   const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
-  const stories = Array.isArray(data.stories) ? data.stories : [];
-  if (!stories.length) throw new Error('No stories found in stories.json');
+  const allStories = Array.isArray(data.stories) ? data.stories : [];
+  if (!allStories.length) throw new Error('No stories found in stories.json');
 
   const finalPath = path.join(workDir, 'selected_final.json');
   if (fs.existsSync(finalPath)) {
     const finalData = JSON.parse(fs.readFileSync(finalPath, 'utf8'));
     const byId = new Map((finalData.stories || []).map((s) => [s.id, s.images]));
-    for (const st of stories) {
+    for (const st of allStories) {
       const approvedImgs = byId.get(st.id);
       if (Array.isArray(approvedImgs) && approvedImgs.length) st.images = approvedImgs;
     }
     console.log('Loaded approved image selections from selected_final.json');
+  }
+
+  const startArg = process.argv.find((a) => a.startsWith('--start='));
+  const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+  const slotLabelArg = process.argv.find((a) => a.startsWith('--slot-label='));
+  const startIdx = Math.max(0, Number(startArg ? startArg.split('=')[1] : 0) || 0);
+  const limitCount = limitArg ? Math.max(1, Number(limitArg.split('=')[1]) || 0) : 0;
+  const stories = limitCount > 0
+    ? allStories.slice(startIdx, startIdx + limitCount)
+    : allStories.slice(startIdx);
+  if (!stories.length) throw new Error(`No stories in slice start=${startIdx} limit=${limitCount}`);
+  if (slotLabelArg) {
+    console.log(`Rendering slot slice [${slotLabelArg.split('=')[1]}]: stories ${startIdx + 1}..${startIdx + stories.length} (${stories.length} items)`);
   }
 
   const introDurationSec = Number(data.introDuration || 4);
@@ -296,11 +309,13 @@ async function main() {
     // 2) हर खबर का अलग-अलग क्लिप (ठीक उसके ऑडियो की लंबाई जितना)
     for (let i = 0; i < stories.length; i++) {
       const s = stories[i];
-      const numPad = String(i + 1).padStart(2, '0');
+      const storyNum = Number(s.id || (startIdx + i + 1));
+      const numPad = String(storyNum).padStart(2, '0');
+      const relAudioPath = s.audioFile ? path.resolve(workDir, s.audioFile) : '';
       const runAudioCandidate = path.join(ctx.audioDir, `story_${numPad}.mp3`);
-      const voPath = fs.existsSync(runAudioCandidate)
-        ? runAudioCandidate
-        : (s.audioFile ? path.resolve(workDir, s.audioFile) : '');
+      const voPath = (relAudioPath && fs.existsSync(relAudioPath))
+        ? relAudioPath
+        : (fs.existsSync(runAudioCandidate) ? runAudioCandidate : '');
       const exactVoSec = voPath && fs.existsSync(voPath) ? getAudioDurationSec(voPath) : 0;
       let voSec = exactVoSec > 0 ? exactVoSec : (Number(s.audioMs || 0) / 1000);
       let trimmedVoPath = voPath;

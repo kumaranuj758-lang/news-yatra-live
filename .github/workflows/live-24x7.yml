@@ -22,75 +22,58 @@ permissions:
 jobs:
   stream-live:
     runs-on: ubuntu-latest
-    timeout-minutes: 345
+    timeout-minutes: 210
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Install FFmpeg & fonts
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install Node dependencies (firebase-admin)
+        run: npm install --omit=dev
+
+      - name: Install FFmpeg & Hindi/Devanagari fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-dejavu-core
+          sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core
 
-      - name: Calculate active IST date, slot & seconds until next boundary (06:00 / 12:00 / 18:00 IST)
+      - name: Claim next ready 3-hour slot from Firestore live_queue
         id: slot
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
+          CLAIM_JSON=$(node firebase-sync.js --claim-next-slot | tail -n 1)
+          echo "Claimed: $CLAIM_JSON"
           node -e "
-            const override = '${{ inputs.session }}';
-            const now = new Date();
-            const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
-            const istMs = now.getTime() + 19800 * 1000;
-            const ist = new Date(istMs);
-            const h = ist.getUTCHours();
-            const m = ist.getUTCMinutes();
-            const s = ist.getUTCSeconds();
-            const secOfDay = h * 3600 + m * 60 + s;
-
-            let autoSlot = 'evening';
-            if (h >= 6 && h < 12) autoSlot = 'morning';
-            else if (h >= 12 && h < 18) autoSlot = 'afternoon';
-
-            const session = (override && override !== 'auto') ? override : autoSlot;
-
-            let nextBoundary = 21600;
-            if (secOfDay >= 21600 && secOfDay < 43200) nextBoundary = 43200;
-            else if (secOfDay >= 43200 && secOfDay < 64800) nextBoundary = 64800;
-            else if (secOfDay >= 64800) nextBoundary = 86400 + 21600;
-
-            const remaining = Math.max(60, Math.min(19800, nextBoundary - secOfDay));
             const fs = require('fs');
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'ist_date=' + istDate + '\n');
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'session=' + session + '\n');
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'duration=' + remaining + '\n');
-            console.log('Active IST:', istDate, session, '| Seconds until next boundary (capped 19800):', remaining);
-          "
+            const c = JSON.parse(process.argv[1]);
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'empty=' + Boolean(c.empty) + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'slot_id=' + (c.id || '') + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'release_tag=' + (c.releaseTag || '') + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'asset_name=' + (c.assetName || '') + '\n');
+          " "$CLAIM_JSON"
 
-      - name: Download live MP4 from GitHub Release (live-latest)
-        id: dl
+      - name: Download exact slot MP4 from dated GitHub Release
+        if: steps.slot.outputs.empty != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          DATED_ASSET="live_${{ steps.slot.outputs.ist_date }}_${{ steps.slot.outputs.session }}.mp4"
-          FALLBACK_ASSET="live_${{ steps.slot.outputs.session }}.mp4"
-          if gh release download live-latest -p "$DATED_ASSET" --clobber; then
-            echo "live_asset=$DATED_ASSET" >> "$GITHUB_OUTPUT"
-          elif gh release download live-latest -p "$FALLBACK_ASSET" --clobber; then
-            echo "live_asset=$FALLBACK_ASSET" >> "$GITHUB_OUTPUT"
-          else
-            echo "ERROR: Neither $DATED_ASSET nor $FALLBACK_ASSET found in release live-latest."
-            exit 1
-          fi
-          ls -lh live_*.mp4
+          gh release download "${{ steps.slot.outputs.release_tag }}" -p "${{ steps.slot.outputs.asset_name }}" --clobber
+          ls -lh "${{ steps.slot.outputs.asset_name }}"
 
-      - name: Stream to YouTube (and Facebook Live if configured) with IST drawtext clock until next boundary
+      - name: Stream 3-hour rotation slot with dynamic hourly IST banner
+        if: steps.slot.outputs.empty != 'true'
         env:
           TZ: "IST-5:30"
           YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
           FACEBOOK_STREAM_KEY: ${{ secrets.FACEBOOK_STREAM_KEY }}
         run: |
           set +x
-          INPUT_MP4="${{ steps.dl.outputs.live_asset }}"
-          DUR="${{ steps.slot.outputs.duration }}"
+          INPUT_MP4="${{ steps.slot.outputs.asset_name }}"
+          DUR=10800
           if [ ! -f "$INPUT_MP4" ]; then
             echo "ERROR: $INPUT_MP4 not found."
             exit 1
@@ -99,35 +82,37 @@ jobs:
             echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
             exit 1
           fi
+          HINDI_FONT="/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf"
+          if [ ! -f "$HINDI_FONT" ]; then
+            HINDI_FONT="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          fi
+          VF="drawtext=fontfile=${HINDI_FONT}:expansion=strftime:text='%-I बजे तक की बड़ी खबरें':x=(w-text_w)/2:y=22:fontsize=34:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8"
           if [ -n "$FACEBOOK_STREAM_KEY" ]; then
-            echo "Simulcasting $INPUT_MP4 to YouTube + Facebook Live for ${DUR}s..."
+            echo "Simulcasting $INPUT_MP4 (${{ steps.slot.outputs.slot_id }}) for ${DUR}s (3h)..."
             timeout "$DUR" ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i "$INPUT_MP4" \
-              -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8" \
+              -vf "$VF" \
               -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -g 60 \
               -c:a aac -b:a 192k -ar 44100 -flags +global_header \
               -f tee -map 0:v -map 0:a "[f=flv:onfail=ignore]rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}|[f=flv:onfail=ignore]rtmps://live-api-s.facebook.com:443/rtmp/${FACEBOOK_STREAM_KEY}" || [ $? -eq 124 ]
           else
-            echo "Streaming $INPUT_MP4 to YouTube Live for ${DUR}s..."
+            echo "Streaming $INPUT_MP4 (${{ steps.slot.outputs.slot_id }}) to YouTube Live for ${DUR}s (3h)..."
             timeout "$DUR" ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i "$INPUT_MP4" \
-              -vf "drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8" \
+              -vf "$VF" \
               -c:v libx264 -preset veryfast -b:v 4500k -maxrate 4500k -bufsize 9000k -pix_fmt yuv420p -g 60 \
               -c:a aac -b:a 192k -ar 44100 \
               -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}" || [ $? -eq 124 ]
           fi
 
-      - name: Auto-delete streamed live asset from GitHub Release (keep upload_*.mp4)
-        if: always()
+      - name: Mark slot done in Firestore & clean local MP4
+        if: always() && steps.slot.outputs.empty != 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          LIVE_ASSET="${{ steps.dl.outputs.live_asset }}"
-          if [ -n "$LIVE_ASSET" ] && [[ "$LIVE_ASSET" == live_*.mp4 ]]; then
-            gh release delete-asset live-latest "$LIVE_ASSET" -y || true
-            echo "Cleaned up streamed asset: $LIVE_ASSET (upload_*.mp4 preserved)."
-          fi
+          node firebase-sync.js --complete-slot --slot-id="${{ steps.slot.outputs.slot_id }}"
+          rm -f "${{ steps.slot.outputs.asset_name }}"
 
-      - name: Auto-retrigger next 24x7 stream segment
-        if: always()
+      - name: Trigger next 3-hour slot rotation
+        if: always() && steps.slot.outputs.empty != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run live-24x7.yml -f session=auto
+        run: gh workflow run live-24x7.yml

@@ -70,8 +70,11 @@ function checkPendingSwitch() {
 }
 
 function buildLiveOverlayFilter() {
-  // Real-time IST clock & date overlay rendered live at stream time (TZ=IST-5:30 for Windows FFmpeg)
-  return "drawtext=fontfile='C\\:/Windows/Fonts/arialbd.ttf':expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\\:%M\\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8";
+  // Real-time IST hourly banner + live clock overlay rendered at stream time (TZ=IST-5:30)
+  return [
+    "drawtext=fontfile='C\\:/Windows/Fonts/NirmalaB.ttf':expansion=strftime:text='%-I बजे तक की बड़ी खबरें':x=(w-text_w)/2:y=22:fontsize=34:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10",
+    "drawtext=fontfile='C\\:/Windows/Fonts/arialbd.ttf':expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\\:%M\\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8"
+  ].join(',');
 }
 
 function runTestOverlay() {
