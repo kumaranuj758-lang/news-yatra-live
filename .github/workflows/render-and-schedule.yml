@@ -19,6 +19,10 @@ permissions:
   actions: read
   contents: write
 
+concurrency:
+  group: render-and-schedule-${{ github.ref }}
+  cancel-in-progress: false
+
 jobs:
   render-and-schedule:
     runs-on: ubuntu-latest
@@ -69,13 +73,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RUN_ID=$(gh run list --workflow=fetch-and-draft.yml --status=success --limit=1 --json databaseId -q '.[0].databaseId')
+          SESSION="${{ inputs.session }}"
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
           if [ -z "$RUN_ID" ]; then
-            echo "ERROR: No successful fetch-and-draft.yml workflow run found."
+            echo "ERROR: No non-expired news-yatra-drafts-${SESSION} artifact found."
             exit 1
           fi
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Found latest fetch-and-draft run_id=$RUN_ID"
+          echo "Found latest news-yatra-drafts-${SESSION} run_id=$RUN_ID"
 
       - name: Download latest draft artifacts
         uses: actions/download-artifact@v4
