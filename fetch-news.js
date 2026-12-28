@@ -30,12 +30,58 @@ let lastGeminiCallAt = 0;
 const GEMINI_PACING_MS = 4500;
 const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
 const activeGeminiModels = [...GEMINI_MODELS];
+const GROQ_MODEL = 'llama-3.3-70b-versatile';
+
+async function callGroqFallback(bodyObj, timeoutMs = 20000) {
+  const groqKey = (process.env.GROQ_API_KEY || '').trim();
+  if (!groqKey) return null;
+  const prompt = bodyObj?.contents?.[0]?.parts?.[0]?.text || '';
+  if (!prompt) return null;
+  const wantsJson = bodyObj?.generationConfig?.responseMimeType === 'application/json';
+  const payload = {
+    model: GROQ_MODEL,
+    messages: [{ role: 'user', content: prompt }],
+    temperature: 0.4
+  };
+  if (wantsJson) payload.response_format = { type: 'json_object' };
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${groqKey}`
+      },
+      body: JSON.stringify(payload),
+      signal: AbortSignal.timeout(timeoutMs)
+    });
+    if (!res.ok) {
+      console.warn(`[Groq Fallback] HTTP ${res.status}: ${(await res.text()).slice(0, 140)}`);
+      return null;
+    }
+    const json = await res.json();
+    const text = json?.choices?.[0]?.message?.content || '';
+    if (!text) return null;
+    console.log(`[Groq Fallback] Succeeded using ${GROQ_MODEL}`);
+    return {
+      ok: true,
+      status: 200,
+      data: { candidates: [{ content: { parts: [{ text }] } }] }
+    };
+  } catch (e) {
+    console.warn('[Groq Fallback] Error:', e.message || e);
+    return null;
+  }
+}
 
 async function callGemini(bodyObj, timeoutMs = 15000) {
   if (!GEMINI_KEYS.length) {
+    const groqRes = await callGroqFallback(bodyObj, timeoutMs);
+    if (groqRes) return groqRes;
     return { ok: false, status: 0, errMsg: 'GEMINI_API_KEY(S) missing' };
   }
   if (geminiExhausted) {
+    const groqRes = await callGroqFallback(bodyObj, timeoutMs);
+    if (groqRes) return groqRes;
     return { ok: false, status: 429, errMsg: 'All Gemini keys exhausted (circuit breaker)' };
   }
 
@@ -94,6 +140,8 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
         await new Promise((r) => setTimeout(r, waitMs));
         continue;
       }
+      const groqRes = await callGroqFallback(bodyObj, timeoutMs);
+      if (groqRes) return groqRes;
       return { ok: false, status: lastStatus, errMsg: lastErr };
     } catch (e) {
       lastErr = e.message || String(e);
@@ -102,9 +150,13 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
         await new Promise((r) => setTimeout(r, backoffMs[Math.min(attempt, backoffMs.length - 1)]));
         continue;
       }
+      const groqRes = await callGroqFallback(bodyObj, timeoutMs);
+      if (groqRes) return groqRes;
       return { ok: false, status: lastStatus || 0, errMsg: lastErr };
     }
   }
+  const groqRes = await callGroqFallback(bodyObj, timeoutMs);
+  if (groqRes) return groqRes;
   return { ok: false, status: lastStatus || 429, errMsg: lastErr || 'All Gemini keys exhausted' };
 }
 
