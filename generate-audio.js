@@ -122,13 +122,16 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     });
 
     const pollMinArg = process.argv.find((a) => a.startsWith('--poll-minutes='));
-    const pollMinutes = Math.max(1, Number(pollMinArg ? pollMinArg.split('=')[1] : 10) || 10);
+    const pollMinutes = Math.max(1, Number(pollMinArg ? pollMinArg.split('=')[1] : 90) || 90);
+    const pollIntArg = process.argv.find((a) => a.startsWith('--poll-interval='));
+    const pollIntervalMs = Math.max(10, Number(pollIntArg ? pollIntArg.split('=')[1] : 120) || 120) * 1000;
+    const allowFallback = process.argv.includes('--allow-fallback');
     const pollStartMs = Date.now();
     let lastHeartbeatAt = pollStartMs;
     const deadline = pollStartMs + pollMinutes * 60 * 1000;
-    console.log(`Polling Kaggle kernel (${kernelSlug}) for up to ${pollMinutes} minutes...`);
+    console.log(`Polling Kaggle kernel (${kernelSlug}) for up to ${pollMinutes} minutes (every ${Math.round(pollIntervalMs / 1000)}s)...`);
     while (Date.now() < deadline) {
-      await new Promise((r) => setTimeout(r, 25000));
+      await new Promise((r) => setTimeout(r, pollIntervalMs));
       const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' }).trim();
       if (/complete/i.test(statusOut)) {
         console.log('Kaggle status: COMPLETE');
@@ -138,6 +141,11 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       if (/error|cancel|failed/i.test(statusOut)) {
         await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut });
         await notifyTelegram(`❌ News Yatra [${session}] Kaggle IndicF5 FAILED: ${statusOut}`);
+        if (allowFallback) {
+          console.warn(`⚠️ Kaggle IndicF5 failed (${statusOut}); falling back to Colab/Hugging Face.`);
+          fs.rmSync(tmpKaggle, { recursive: true, force: true });
+          return 'timed_out';
+        }
         throw new Error(`Kaggle IndicF5 kernel failed: ${statusOut}`);
       }
       console.log(`Kaggle status: Running/Queued (${statusOut})`);
@@ -286,13 +294,20 @@ async function main() {
   const forceRegen = process.argv.includes('--force');
 
   const isRetry = process.argv.includes('--retry');
-  // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU F5-TTS batch
-  const kaggleResult = await runKaggleXtts(workDir, storiesPath, ctx.audioDir, ctx.session, isRetry);
-  if (kaggleResult === 'timed_out') {
-    console.warn('⚠️ Skipping audio metadata update because Kaggle F5-TTS timed out while QUEUED.');
-    return;
+  const durationsOnly = process.argv.includes('--durations-only');
+  let usedKaggle = false;
+  if (!durationsOnly) {
+    // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU F5-TTS batch
+    const kaggleResult = await runKaggleXtts(workDir, storiesPath, ctx.audioDir, ctx.session, isRetry);
+    if (kaggleResult === 'timed_out') {
+      console.warn('⚠️ Skipping audio metadata update because Kaggle F5-TTS timed out while QUEUED.');
+      return;
+    }
+    usedKaggle = kaggleResult === true;
+  } else {
+    console.log('Running in --durations-only mode (using pre-downloaded Colab/HF audio)...');
+    usedKaggle = true;
   }
-  const usedKaggle = kaggleResult === true;
 
   for (let i = 0; i < stories.length; i++) {
     if (onlyStoryIdx >= 0 && i !== onlyStoryIdx) continue;

@@ -31,6 +31,15 @@ on:
         required: false
         default: "0"
         type: string
+      tts_mode:
+        description: "TTS backend (auto = Kaggle 90m then Colab fallback, kaggle = Kaggle only, colab = Skip Kaggle & send Colab link)"
+        required: false
+        default: "auto"
+        type: choice
+        options:
+          - auto
+          - kaggle
+          - colab
 
 concurrency:
   group: fetch-and-draft-kaggle
@@ -39,6 +48,7 @@ concurrency:
 jobs:
   fetch-and-draft:
     runs-on: ubuntu-latest
+    timeout-minutes: 105
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -105,7 +115,8 @@ jobs:
           fi
           echo "is_retry=$IS_RETRY_CRON" >> "$GITHUB_OUTPUT"
           echo "should_run=$SHOULD_RUN" >> "$GITHUB_OUTPUT"
-          echo "Active IST draft cycle: $SESSION (is_retry=$IS_RETRY_CRON, should_run=$SHOULD_RUN)"
+          echo "tts_mode=${{ inputs.tts_mode || 'auto' }}" >> "$GITHUB_OUTPUT"
+          echo "Active IST draft cycle: $SESSION (is_retry=$IS_RETRY_CRON, should_run=$SHOULD_RUN, tts_mode=${{ inputs.tts_mode || 'auto' }})"
 
       - name: Download existing draft for audio_pending retry
         id: dl_draft
@@ -142,8 +153,24 @@ jobs:
           node fetch-news.js --session=${{ steps.cycle.outputs.session }} --skip-images
           python3 image_selector.py --review-all
 
-      - name: Generate F5-TTS audio via Kaggle GPU (if configured)
+      - name: Check Hugging Face for completed Colab audio (if any)
+        id: hf_pull
         if: steps.cycle.outputs.should_run == 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          AUDIO_DIR="output/${IST_DATE}_${{ steps.cycle.outputs.session }}/audio"
+          if [ -n "$HF_TOKEN" ] && python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR"; then
+            node generate-audio.js --session=${{ steps.cycle.outputs.session }} --date="$IST_DATE" --durations-only
+            echo "hf_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "hf_ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Generate F5-TTS audio via Kaggle GPU (if configured)
+        if: steps.cycle.outputs.should_run == 'true' && steps.hf_pull.outputs.hf_ready != 'true' && steps.cycle.outputs.tts_mode != 'colab'
+        continue-on-error: true
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
           KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
@@ -160,7 +187,7 @@ jobs:
             if [ "${{ steps.cycle.outputs.is_retry }}" = "true" ]; then
               RETRY_FLAG="--retry"
             fi
-            node generate-audio.js --session=${{ steps.cycle.outputs.session }} --poll-minutes=270 $RETRY_FLAG
+            node generate-audio.js --session=${{ steps.cycle.outputs.session }} --poll-minutes=90 --poll-interval=120 --allow-fallback $RETRY_FLAG
           else
             echo "Skipping Kaggle IndicF5: KAGGLE_USERNAME / KAGGLE_KEY not set."
           fi
@@ -175,6 +202,22 @@ jobs:
             echo "has_audio=true" >> "$GITHUB_OUTPUT"
           else
             echo "has_audio=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Upload stories.json to Hugging Face & send Google Colab fallback link (when audio pending)
+        if: steps.cycle.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.cycle.outputs.tts_mode == 'colab' || steps.cycle.outputs.tts_mode == 'auto')
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          if [ -n "$HF_TOKEN" ] && [ -f stories.json ]; then
+            python3 hf_audio_sync.py push-pending --stories stories.json --session=${{ steps.cycle.outputs.session }}
+          fi
+          COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/main/colab_f5_tts.ipynb"
+          if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+            MSG=$(printf "🚀 News Yatra [%s]: scripts & images ready, waiting for IndicF5 audio (tts_mode=%s).\n\nOpen Google Colab T4 GPU to generate audio now:\n%s" "${{ steps.cycle.outputs.session }}" "${{ steps.cycle.outputs.tts_mode }}" "$COLAB_URL")
+            node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).then(async r=>{if(!r.ok){console.error('Telegram alert error:',r.status,await r.text());}})" "$MSG"
           fi
 
       - name: Mark Firestore session as audio_pending & auto-relay next poll (when Kaggle still running/queued)
