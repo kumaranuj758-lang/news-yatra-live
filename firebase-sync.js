@@ -172,6 +172,11 @@ async function pushLiveQueue(fb, queueJsonPath) {
 
 async function claimNextSlot(fb) {
   const { db, admin } = fb;
+  const liveSnap = await db.collection('live_queue').where('status', '==', 'live').limit(1).get();
+  if (!liveSnap.empty) {
+    console.log(JSON.stringify({ empty: true, reason: 'already_live', activeId: liveSnap.docs[0].id }));
+    return;
+  }
   const snap = await db.collection('live_queue').where('status', '==', 'ready').get();
   if (snap.empty) {
     console.log(JSON.stringify({ empty: true }));
@@ -197,17 +202,18 @@ async function claimNextSlot(fb) {
   }));
 }
 
-async function completeSlot(fb, slotId) {
+async function completeSlot(fb, slotId, assetDeleted = false) {
   const { db, admin } = fb;
   if (!slotId) return;
   await db.collection('live_queue').doc(slotId).set(
     {
       status: 'done',
+      assetDeleted: Boolean(assetDeleted),
       finishedAt: admin.firestore.FieldValue.serverTimestamp()
     },
     { merge: true }
   );
-  console.log(`Marked live_queue/${slotId} status=done.`);
+  console.log(`Marked live_queue/${slotId} status=done (assetDeleted=${Boolean(assetDeleted)}).`);
 }
 
 async function main() {
@@ -239,7 +245,8 @@ async function main() {
     await claimNextSlot(fb);
   } else if (process.argv.includes('--complete-slot')) {
     const slotId = getArgValue('--slot-id=', '');
-    await completeSlot(fb, slotId);
+    const assetDeleted = process.argv.includes('--asset-deleted');
+    await completeSlot(fb, slotId, assetDeleted);
   } else {
     throw new Error('Specify --push-draft, --push-approved, --pull-approved, --push-rendered, --push-live-queue, --claim-next-slot, or --complete-slot');
   }

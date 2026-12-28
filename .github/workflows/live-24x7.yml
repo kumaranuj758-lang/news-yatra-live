@@ -19,6 +19,10 @@ permissions:
   actions: write
   contents: write
 
+concurrency:
+  group: news-yatra-live-stream
+  cancel-in-progress: false
+
 jobs:
   stream-live:
     runs-on: ubuntu-latest
@@ -103,12 +107,20 @@ jobs:
               -f flv "rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}" || [ $? -eq 124 ]
           fi
 
-      - name: Mark slot done in Firestore & clean local MP4
+      - name: Mark slot done, delete release live MP4 & clean local file
         if: always() && steps.slot.outputs.empty != 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          GH_TOKEN: ${{ github.token }}
         run: |
-          node firebase-sync.js --complete-slot --slot-id="${{ steps.slot.outputs.slot_id }}"
+          DEL_FLAG=""
+          if gh release delete-asset "${{ steps.slot.outputs.release_tag }}" "${{ steps.slot.outputs.asset_name }}" -y; then
+            DEL_FLAG="--asset-deleted"
+            echo "Deleted ${{ steps.slot.outputs.asset_name }} from release ${{ steps.slot.outputs.release_tag }}."
+          else
+            echo "Warning: could not delete ${{ steps.slot.outputs.asset_name }} from release ${{ steps.slot.outputs.release_tag }}."
+          fi
+          node firebase-sync.js --complete-slot --slot-id="${{ steps.slot.outputs.slot_id }}" $DEL_FLAG
           rm -f "${{ steps.slot.outputs.asset_name }}"
 
       - name: Trigger next 3-hour slot rotation
