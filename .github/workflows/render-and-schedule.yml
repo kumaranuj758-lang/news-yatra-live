@@ -173,22 +173,64 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'slot_count=' + queueItems.length + '\n');
           "
 
-      - name: Publish all slot MP4s to dated GitHub Release (batch-YYYY-MM-DD) & clean local live MP4s
+      - name: Build single downloadable Upload ZIP bundle & SEO text file
+        id: bundle
+        run: |
+          IST_DATE="${{ steps.meta.outputs.ist_date }}"
+          RUN_DIR="${{ steps.meta.outputs.run_dir }}"
+          ZIP_NAME="NewsYatra_Uploads_${IST_DATE}.zip"
+          rm -rf upload_bundle "$ZIP_NAME"
+          mkdir -p upload_bundle
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const items = JSON.parse(fs.readFileSync('live_queue.json', 'utf8'));
+            const runDir = process.argv[1];
+            const istDate = process.argv[2];
+            const fmtHr = (h24) => {
+              const h = ((h24 % 24) + 24) % 24;
+              const ampm = h >= 12 ? 'PM' : 'AM';
+              const h12 = h % 12 === 0 ? 12 : h % 12;
+              return String(h12).padStart(2, '0') + '-00' + ampm;
+            };
+            const seoLines = [];
+            items.forEach((it, idx) => {
+              const startHr = 6 + idx * 3;
+              const endHr = startHr + 3;
+              const pad = (n) => String(n).padStart(2, '0');
+              const friendlyName = istDate + '_' + fmtHr(startHr) + '_to_' + fmtHr(endHr) + '_slot' + pad(idx + 1) + '.mp4';
+              const src = path.join(runDir, it.uploadAssetName);
+              if (fs.existsSync(src)) {
+                fs.copyFileSync(src, path.join('upload_bundle', friendlyName));
+              }
+              seoLines.push('=== ' + friendlyName + ' (' + it.id + ') ===');
+              seoLines.push('TITLE:\n' + (it.ytTitle || ''));
+              seoLines.push('\nDESCRIPTION:\n' + (it.ytDescription || ''));
+              seoLines.push('\nTAGS:\n' + (it.ytTags || '') + '\n\n');
+            });
+            fs.writeFileSync(path.join('upload_bundle', 'YouTube_SEO_Metadata.txt'), seoLines.join('\n'), 'utf8');
+          " "$RUN_DIR" "$IST_DATE"
+          (cd upload_bundle && zip -r -0 "../${ZIP_NAME}" .)
+          rm -rf upload_bundle
+          echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+          echo "zip_url=https://github.com/${{ github.repository }}/releases/download/${{ steps.slots.outputs.release_tag }}/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
+
+      - name: Publish all slot MP4s & Upload ZIP to dated GitHub Release (batch-YYYY-MM-DD) & clean local live MP4s
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           TAG="${{ steps.slots.outputs.release_tag }}"
           gh release view "$TAG" || gh release create "$TAG" --title "News Yatra Batch ${{ steps.meta.outputs.ist_date }}" --notes "Unique-ID 3-hour rotation slot videos"
-          gh release upload "$TAG" "${{ steps.meta.outputs.run_dir }}"/live_*.mp4 "${{ steps.meta.outputs.run_dir }}"/upload_*.mp4 --clobber
+          gh release upload "$TAG" "${{ steps.meta.outputs.run_dir }}"/live_*.mp4 "${{ steps.meta.outputs.run_dir }}"/upload_*.mp4 "${{ steps.bundle.outputs.zip_name }}" --clobber
           rm -f "${{ steps.meta.outputs.run_dir }}"/live_*.mp4
-          echo "Published all slot MP4s to release $TAG and removed local live_*.mp4 copies."
+          echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG and removed local live_*.mp4 copies."
 
       - name: Push slot metadata to Firestore live_queue & mark rendered
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           node firebase-sync.js --push-live-queue --queue-json=live_queue.json
-          node firebase-sync.js --push-rendered --session=${{ inputs.session }}
+          node firebase-sync.js --push-rendered --session=${{ inputs.session }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
 
       - name: Upload rendered Upload MP4 artifacts
         uses: actions/upload-artifact@v4
@@ -251,43 +293,49 @@ jobs:
           fi
           IST_DATE="${{ steps.meta.outputs.ist_date }}"
           TAG="${{ steps.slots.outputs.release_tag }}"
-          SLOT_COUNT="${{ steps.slots.outputs.slot_count }}"
-          MSG=$(node -e "
+          ZIP_URL="${{ steps.bundle.outputs.zip_url }}"
+          node -e "
             const fs = require('fs');
             const items = fs.existsSync('live_queue.json') ? JSON.parse(fs.readFileSync('live_queue.json', 'utf8')) : [];
             const links = items.map(it => '• ' + it.id + ': https://github.com/${{ github.repository }}/releases/download/${{ steps.slots.outputs.release_tag }}/' + it.uploadAssetName).join('\n');
+            const msg1 = ('✅ Video Final — News Yatra Batch Render Complete!\n📅 ' + '${{ steps.meta.outputs.ist_date }}' + ' | Slots: ' + items.length + ' | Release: ' + '${{ steps.slots.outputs.release_tag }}' + '\n\n📦 Download All Uploads (.ZIP):\n' + '${{ steps.bundle.outputs.zip_url }}' + '\n\n⬇️ Individual Slots:\n' + links).slice(0, 3800);
             const first = items[0] || {};
             const t = first.ytTitle || '';
-            const desc = (first.ytDescription || '').slice(0, 1500);
-            const tags = (first.ytTags || '').slice(0, 500);
-            let msg = '✅ News Yatra Batch Render Complete!\n📅 ' + '${{ steps.meta.outputs.ist_date }}' + ' | Slots: ' + items.length + ' | Release: ' + '${{ steps.slots.outputs.release_tag }}' + '\n\n⬇️ Upload Videos:\n' + links;
-            if (t || desc || tags) {
-              msg += '\n\n🎬 TITLE:\n' + t + '\n\n📝 DESCRIPTION:\n' + desc + '\n\n🏷️ TAGS:\n' + tags;
-            }
-            console.log(msg);
-          ")
-          node -e "
-            (async () => {
+            const desc = (first.ytDescription || '');
+            const tags = (first.ytTags || '');
+            const seoRaw = (t || desc || tags) ? ('🎬 TITLE:\n' + t + '\n\n📝 DESCRIPTION:\n' + desc + '\n\n🏷️ TAGS:\n' + tags) : '';
+
+            async function sendChunk(text) {
               const waits = [1500, 3000, 5000];
               for (let i = 0; i < 3; i++) {
                 try {
                   const res = await fetch('https://api.telegram.org/bot' + process.env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: process.argv[1] })
+                    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text })
                   });
                   const txt = await res.text();
                   let j = {};
                   try { j = JSON.parse(txt); } catch {}
-                  if (res.ok && j.ok === true) { console.log('Telegram success notification sent.'); return; }
+                  if (res.ok && j.ok === true) return;
                   console.error('Telegram API error (attempt ' + (i + 1) + '): HTTP ' + res.status + ' -> ' + txt);
                   if (res.status !== 429 && res.status < 500) process.exit(1);
                 } catch (e) { console.error('Telegram network error:', e.message); }
                 await new Promise(r => setTimeout(r, waits[i]));
               }
               process.exit(1);
+            }
+
+            (async () => {
+              await sendChunk(msg1);
+              if (seoRaw) {
+                for (let pos = 0; pos < seoRaw.length; pos += 3800) {
+                  await sendChunk(seoRaw.slice(pos, pos + 3800));
+                }
+              }
+              console.log('Telegram notifications sent (chunks).');
             })();
-          " "$MSG"
+          "
 
       - name: Send Telegram failure alert
         if: failure()

@@ -135,19 +135,18 @@ async function pushFlagged(fb, session, flaggedPayload) {
   console.log(`Pushed ${stories.length} flagged stories for ${session} to Firestore (status=needs_fix_rerun).`);
 }
 
-async function pushRendered(fb, session) {
+async function pushRendered(fb, session, uploadZipUrl = '') {
   const { db, admin } = fb;
-  await db.collection('news_yatra_bulletins').doc(session).set(
-    {
-      status: 'rendered',
-      liveAsset: `live_${session}.mp4`,
-      uploadAsset: `upload_${session}.mp4`,
-      releaseTag: 'live-latest',
-      renderedAt: admin.firestore.FieldValue.serverTimestamp()
-    },
-    { merge: true }
-  );
-  console.log(`Updated Firestore ${session} status=rendered (releaseTag=live-latest).`);
+  const payload = {
+    status: 'rendered',
+    liveAsset: `live_${session}.mp4`,
+    uploadAsset: `upload_${session}.mp4`,
+    releaseTag: 'live-latest',
+    renderedAt: admin.firestore.FieldValue.serverTimestamp()
+  };
+  if (uploadZipUrl) payload.uploadZipUrl = uploadZipUrl;
+  await db.collection('news_yatra_bulletins').doc(session).set(payload, { merge: true });
+  console.log(`Updated Firestore ${session} status=rendered${uploadZipUrl ? ` (uploadZipUrl=${uploadZipUrl})` : ''}.`);
 }
 
 async function pushLiveQueue(fb, queueJsonPath) {
@@ -172,9 +171,28 @@ async function pushLiveQueue(fb, queueJsonPath) {
 
 async function claimNextSlot(fb) {
   const { db, admin } = fb;
-  const liveSnap = await db.collection('live_queue').where('status', '==', 'live').limit(1).get();
-  if (!liveSnap.empty) {
-    console.log(JSON.stringify({ empty: true, reason: 'already_live', activeId: liveSnap.docs[0].id }));
+  const STALE_MS = 3.5 * 3600 * 1000;
+  const liveSnap = await db.collection('live_queue').where('status', '==', 'live').get();
+  const activeLive = [];
+  for (const d of liveSnap.docs) {
+    const data = d.data() || {};
+    const startedMs = data.startedAt && typeof data.startedAt.toMillis === 'function' ? data.startedAt.toMillis() : 0;
+    if (startedMs > 0 && Date.now() - startedMs > STALE_MS) {
+      await db.collection('live_queue').doc(d.id).set(
+        {
+          status: 'done',
+          expiredReason: 'stale_lock',
+          finishedAt: admin.firestore.FieldValue.serverTimestamp()
+        },
+        { merge: true }
+      );
+      console.error(`Auto-expired stale live_queue/${d.id} (>3.5h).`);
+    } else {
+      activeLive.push(d.id);
+    }
+  }
+  if (activeLive.length > 0) {
+    console.log(JSON.stringify({ empty: true, reason: 'already_live', activeId: activeLive[0] }));
     return;
   }
   const snap = await db.collection('live_queue').where('status', '==', 'ready').get();
@@ -237,7 +255,8 @@ async function main() {
   } else if (process.argv.includes('--pull-approved')) {
     await pullApproved(fb, session);
   } else if (process.argv.includes('--push-rendered')) {
-    await pushRendered(fb, session);
+    const uploadZipUrl = getArgValue('--upload-zip-url=', '');
+    await pushRendered(fb, session, uploadZipUrl);
   } else if (process.argv.includes('--push-live-queue')) {
     const qPath = getArgValue('--queue-json=', path.join(WORK_DIR, 'live_queue.json'));
     await pushLiveQueue(fb, qPath);

@@ -303,6 +303,13 @@
     </div>
   </div>
 
+  <div id="zip-download-banner" class="story-card" style="display:none;border-color:#22c55e;background:#052e16;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <strong style="color:#4ade80;">📦 Video Final — Download All Uploads (.ZIP)</strong>
+      <a id="zip-download-link" href="#" target="_blank" rel="noopener" style="background:#16a34a;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;">⬇ Download ZIP</a>
+    </div>
+  </div>
+
   <div id="seo-panel" class="story-card" style="display:none;border-color:#facc15;">
     <div class="story-head" style="margin-bottom:8px;">
       <div class="story-title" style="color:#facc15;">🎬 YouTube Viral SEO Metadata</div>
@@ -665,8 +672,29 @@ window.__REVIEW_DATA__ = null;
       }
       document.getElementById('meta-summary').textContent =
         `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Generated: ${reviewData.generated_at || ''}`;
+      checkUploadZipBanner();
       populateYtSeoPanel();
       render();
+    }
+
+    async function checkUploadZipBanner() {
+      if (IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
+      try {
+        const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+        const session = getActiveSession();
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}`);
+        if (!res.ok) return;
+        const doc = await res.json();
+        const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';
+        if (zipUrl) {
+          const banner = document.getElementById('zip-download-banner');
+          const link = document.getElementById('zip-download-link');
+          if (banner && link) {
+            link.href = zipUrl;
+            banner.style.display = 'block';
+          }
+        }
+      } catch {}
     }
 
     function render() {

@@ -42,7 +42,8 @@ jobs:
       - name: Install FFmpeg & Hindi/Devanagari fonts
         run: |
           sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core fonts-dejavu-core
+          sudo apt-get install -y ffmpeg fontconfig fonts-noto-core fonts-dejavu-core
+          fc-cache -f
 
       - name: Claim next ready 3-hour slot from Firestore live_queue
         id: slot
@@ -86,10 +87,18 @@ jobs:
             echo "ERROR: YOUTUBE_STREAM_KEY secret is not set."
             exit 1
           fi
-          HINDI_FONT="/usr/share/fonts/truetype/noto/NotoSansDevanagari-Bold.ttf"
-          if [ ! -f "$HINDI_FONT" ]; then
-            HINDI_FONT="/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
+          HINDI_FONT=$(fc-match "Noto Sans Devanagari:bold" -f "%{file}" 2>/dev/null || true)
+          if [ -z "$HINDI_FONT" ] || [ ! -f "$HINDI_FONT" ]; then
+            HINDI_FONT="/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf"
           fi
+          if [ ! -f "$HINDI_FONT" ]; then
+            HINDI_FONT=$(fc-match "Noto Sans Devanagari" -f "%{file}" 2>/dev/null || true)
+          fi
+          if [ -z "$HINDI_FONT" ] || [ ! -f "$HINDI_FONT" ]; then
+            echo "ERROR: Devanagari font not found on runner."
+            exit 1
+          fi
+          echo "Using Devanagari font: $HINDI_FONT"
           VF="drawtext=fontfile=${HINDI_FONT}:expansion=strftime:text='%-I बजे तक की बड़ी खबरें':x=(w-text_w)/2:y=22:fontsize=34:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10,drawtext=fontfile=/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf:expansion=strftime:text='LIVE  |  %d %b %Y  |  %I\:%M\:%S %p IST':x=42:y=122:fontsize=22:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=8"
           if [ -n "$FACEBOOK_STREAM_KEY" ]; then
             echo "Simulcasting $INPUT_MP4 (${{ steps.slot.outputs.slot_id }}) for ${DUR}s (3h)..."
