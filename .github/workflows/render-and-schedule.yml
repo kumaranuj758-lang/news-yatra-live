@@ -2,6 +2,10 @@ name: Render and Schedule News Yatra
 # Workflow for dual-frame 1080p video rendering (Live + Upload) published to GitHub Release live-latest
 
 on:
+  workflow_run:
+    workflows: ["Fetch and Draft News Yatra"]
+    types: [completed]
+    branches: [main]
   workflow_dispatch:
     inputs:
       session:
@@ -35,6 +39,7 @@ concurrency:
 
 jobs:
   render-and-schedule:
+    if: ${{ github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success' }}
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -54,7 +59,7 @@ jobs:
         id: meta
         run: |
           IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
-          SESSION="${{ inputs.session }}"
+          SESSION="${{ inputs.session || 'daily' }}"
           SESSION_CAP="$(tr '[:lower:]' '[:upper:]' <<< ${SESSION:0:1})${SESSION:1}"
           RUN_DIR="output/${IST_DATE}_${SESSION}"
           LIVE_FILE="${RUN_DIR}/live_${IST_DATE}_${SESSION}.mp4"
@@ -83,7 +88,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          SESSION="${{ inputs.session }}"
+          SESSION="${{ inputs.session || 'daily' }}"
           RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
           if [ -z "$RUN_ID" ]; then
             echo "ERROR: No non-expired news-yatra-drafts-${SESSION} artifact found."
@@ -95,14 +100,14 @@ jobs:
       - name: Download latest draft artifacts
         uses: actions/download-artifact@v4
         with:
-          name: news-yatra-drafts-${{ inputs.session }}
+          name: news-yatra-drafts-${{ inputs.session || 'daily' }}
           run-id: ${{ steps.draft_run.outputs.run_id }}
           github-token: ${{ github.token }}
 
       - name: Pull approved selections from Firestore
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node firebase-sync.js --pull-approved --session=${{ inputs.session }}
+        run: node firebase-sync.js --pull-approved --session=${{ inputs.session || 'daily' }}
 
       - name: Generate F5-TTS audio via Kaggle GPU (only if missing from draft artifact)
         env:
@@ -122,7 +127,7 @@ jobs:
             echo "Pre-generated story_*.mp3 already present from draft artifact; skipping Kaggle F5-TTS."
           elif [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
             pip install -q kaggle
-            node generate-audio.js --session=${{ inputs.session }} --date=${{ steps.meta.outputs.ist_date }}
+            node generate-audio.js --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }}
           else
             echo "Skipping Kaggle F5-TTS: missing secrets and no pre-generated audio."
           fi
@@ -146,7 +151,7 @@ jobs:
             const path = require('path');
             const { execFileSync } = require('child_process');
             const istDate = '${{ steps.meta.outputs.ist_date }}';
-            const session = '${{ inputs.session }}';
+            const session = '${{ inputs.session || 'daily' }}';
             const reqSlot = '${{ inputs.slot_key || 'all_approved' }}';
             const runDir = '${{ steps.meta.outputs.run_dir }}';
             const releaseTag = 'batch-' + istDate;
@@ -318,14 +323,14 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           node firebase-sync.js --push-live-queue --queue-json=live_queue.json
-          node firebase-sync.js --push-rendered --session=${{ inputs.session }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
+          node firebase-sync.js --push-rendered --session=${{ inputs.session || 'daily' }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
           node -e "
             const fs = require('fs');
             const { execFileSync } = require('child_process');
             const items = JSON.parse(fs.readFileSync('live_queue.json', 'utf8'));
             for (const it of items) {
               if (it.slotKey) {
-                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=${{ inputs.session }}', '--slot-key=' + it.slotKey, '--slot-status=ready'], { stdio: 'inherit' });
+                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=${{ inputs.session || 'daily' }}', '--slot-key=' + it.slotKey, '--slot-status=ready'], { stdio: 'inherit' });
               }
             }
           "
@@ -338,6 +343,24 @@ jobs:
           echo "Triggering live-24x7.yml (concurrency cancel-in-progress=false protects active stream)..."
           gh workflow run live-24x7.yml || true
 
+      - name: Verify Shorts audio files exist (short_*.mp3)
+        if: inputs.render_shorts != false
+        run: |
+          RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
+          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
+            ALT_AUDIO=$(find output -type d -name "audio" 2>/dev/null | head -n 1)
+            if [ -n "$ALT_AUDIO" ] && ls "$ALT_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
+              mkdir -p "$RUN_AUDIO"
+              cp -f "$ALT_AUDIO"/short_*.mp3 "$RUN_AUDIO"/
+              echo "Copied pre-generated Shorts audio from $ALT_AUDIO -> $RUN_AUDIO"
+            fi
+          fi
+          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
+            echo "ERROR: short_*.mp3 audio files not found in $RUN_AUDIO. Run fetch-and-draft.yml with IndicF5 audio enabled first."
+            exit 1
+          fi
+          ls -lh "$RUN_AUDIO"/short_*.mp3
+
       - name: Render & schedule 12 Pan-India Shorts (1080x1920)
         if: inputs.render_shorts != false
         env:
@@ -349,7 +372,7 @@ jobs:
           IG_USER_ID: ${{ secrets.IG_USER_ID }}
         run: |
           IST_DATE="${{ steps.meta.outputs.ist_date }}"
-          SESSION="${{ inputs.session }}"
+          SESSION="${{ inputs.session || 'daily' }}"
           RUN_DIR="${{ steps.meta.outputs.run_dir }}"
           TAG="batch-${IST_DATE}"
           SHORTS_DIR="${RUN_DIR}/shorts"
@@ -384,7 +407,7 @@ jobs:
         if: steps.slots.outputs.slot_count != '0'
         uses: actions/upload-artifact@v4
         with:
-          name: news-yatra-rendered-${{ steps.meta.outputs.ist_date }}-${{ inputs.session }}
+          name: news-yatra-rendered-${{ steps.meta.outputs.ist_date }}-${{ inputs.session || 'daily' }}
           path: ${{ steps.meta.outputs.run_dir }}/upload_*.mp4
           retention-days: 7
 
