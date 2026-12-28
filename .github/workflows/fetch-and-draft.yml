@@ -124,7 +124,7 @@ jobs:
             echo "has_stories=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Fetch up to 50 news stories & run AI image selection
+      - name: Fetch up to 150 news stories & run AI image selection
         if: steps.cycle.outputs.should_run == 'true' && steps.dl_draft.outputs.has_stories != 'true'
         env:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}

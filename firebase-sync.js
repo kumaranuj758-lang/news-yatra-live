@@ -212,6 +212,15 @@ async function pushLiveQueue(fb, queueJsonPath) {
 
 async function claimNextSlot(fb) {
   const { db, admin } = fb;
+  const istHour = Number(new Intl.DateTimeFormat('en-IN', {
+    timeZone: 'Asia/Kolkata',
+    hour: '2-digit',
+    hour12: false
+  }).format(new Date())) % 24;
+  if (istHour >= 0 && istHour < 5) {
+    console.log(JSON.stringify({ empty: true, reason: 'overnight_recap', istHour }));
+    return;
+  }
   const STALE_MS = 3.5 * 3600 * 1000;
   const liveSnap = await db.collection('live_queue').where('status', '==', 'live').get();
   const activeLive = [];
@@ -252,12 +261,19 @@ async function claimNextSlot(fb) {
     },
     { merge: true }
   );
+  const sHr = Number(chosen.startHr ?? 6);
+  const eHr = Number(chosen.endHr ?? (chosen.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
+  const spanHrs = eHr > sHr ? (eHr - sHr) : ((eHr + 24) - sHr);
+  const durationSec = chosen.slotKey === 'slot00_morning_special' ? 3600 : Math.max(3600, spanHrs * 3600);
   console.log(JSON.stringify({
     empty: false,
     id: chosen.id,
     releaseTag: chosen.releaseTag,
     assetName: chosen.assetName,
-    windowLabel: chosen.windowLabel || ''
+    windowLabel: chosen.windowLabel || '',
+    startHr: sHr,
+    endHr: eHr,
+    durationSec
   }));
 }
 

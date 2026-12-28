@@ -213,30 +213,67 @@ jobs:
       - name: Build single downloadable Upload ZIP bundle & SEO text file
         id: bundle
         if: steps.slots.outputs.slot_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           IST_DATE="${{ steps.meta.outputs.ist_date }}"
           RUN_DIR="${{ steps.meta.outputs.run_dir }}"
+          TAG="${{ steps.slots.outputs.release_tag }}"
           ZIP_NAME="NewsYatra_Uploads_${IST_DATE}.zip"
-          rm -rf upload_bundle "$ZIP_NAME"
-          mkdir -p upload_bundle
+          rm -rf upload_bundle existing_uploads "$ZIP_NAME"
+          mkdir -p upload_bundle existing_uploads
+          gh release download "$TAG" -p "upload_*.mp4" -D existing_uploads --clobber 2>/dev/null || true
           node -e "
             const fs = require('fs');
             const path = require('path');
             const items = JSON.parse(fs.readFileSync('live_queue.json', 'utf8'));
             const runDir = process.argv[1];
             const istDate = process.argv[2];
+            const sPath = fs.existsSync(path.join(runDir, 'stories.json')) ? path.join(runDir, 'stories.json') : 'stories.json';
+            const sData = fs.existsSync(sPath) ? JSON.parse(fs.readFileSync(sPath, 'utf8')) : {};
+            const fData = fs.existsSync('selected_final.json') ? JSON.parse(fs.readFileSync('selected_final.json', 'utf8')) : {};
+            const manifest = Array.isArray(sData.slotsManifest) ? sData.slotsManifest : [];
+            const slotApprovals = fData.slotApprovals || {};
+            const pad = (n) => String(n).padStart(2, '0');
             const fmtHr = (h24) => {
               const h = ((h24 % 24) + 24) % 24;
               const ampm = h >= 12 ? 'PM' : 'AM';
               const h12 = h % 12 === 0 ? 12 : h % 12;
               return String(h12).padStart(2, '0') + '-00' + ampm;
             };
+            const byId = new Map(items.map((it) => [it.id, it]));
+            manifest.forEach((m, idx) => {
+              const sHr = Number(m.startHr ?? (6 + idx * 3));
+              const eHr = Number(m.endHr ?? (sHr + 3));
+              const slotId = istDate + '_' + m.slotKey + '_' + pad(sHr % 24) + '-' + pad(eHr % 24);
+              if (!byId.has(slotId)) {
+                const uploadName = 'upload_' + slotId + '.mp4';
+                const existingSrc = path.join('existing_uploads', uploadName);
+                const localSrc = path.join(runDir, uploadName);
+                if (fs.existsSync(existingSrc) || fs.existsSync(localSrc)) {
+                  const sa = slotApprovals[m.slotKey] || {};
+                  byId.set(slotId, {
+                    id: slotId,
+                    slotKey: m.slotKey,
+                    startHr: sHr,
+                    endHr: eHr,
+                    uploadAssetName: uploadName,
+                    ytTitle: sa.ytTitle || m.ytTitle || sData.ytTitle || '',
+                    ytDescription: sa.ytDescription || m.ytDescription || sData.ytDescription || '',
+                    ytTags: sa.ytTags || m.ytTags || sData.ytTags || ''
+                  });
+                }
+              }
+            });
+            const allItems = Array.from(byId.values()).sort((a, b) => String(a.id).localeCompare(String(b.id)));
             const seoLines = [];
-            items.forEach((it, idx) => {
+            allItems.forEach((it, idx) => {
               const startHr = Number(it.startHr ?? (6 + idx * 3));
               const endHr = Number(it.endHr ?? (startHr + 3));
               const friendlyName = istDate + '_' + fmtHr(startHr) + '_to_' + fmtHr(endHr) + '_' + (it.slotKey || ('slot' + (idx + 1))) + '.mp4';
-              const src = path.join(runDir, it.uploadAssetName);
+              const localSrc = path.join(runDir, it.uploadAssetName);
+              const existingSrc = path.join('existing_uploads', it.uploadAssetName);
+              const src = fs.existsSync(localSrc) ? localSrc : existingSrc;
               if (fs.existsSync(src)) {
                 fs.copyFileSync(src, path.join('upload_bundle', friendlyName));
               }
@@ -248,7 +285,7 @@ jobs:
             fs.writeFileSync(path.join('upload_bundle', 'YouTube_SEO_Metadata.txt'), seoLines.join('\n'), 'utf8');
           " "$RUN_DIR" "$IST_DATE"
           (cd upload_bundle && zip -r -0 "../${ZIP_NAME}" .)
-          rm -rf upload_bundle
+          rm -rf upload_bundle existing_uploads
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "zip_url=https://github.com/${{ github.repository }}/releases/download/${{ steps.slots.outputs.release_tag }}/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
 

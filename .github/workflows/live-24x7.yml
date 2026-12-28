@@ -56,10 +56,17 @@ jobs:
             const fs = require('fs');
             const c = JSON.parse(process.argv[1]);
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'empty=' + Boolean(c.empty) + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'reason=' + (c.reason || '') + '\n');
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'slot_id=' + (c.id || '') + '\n');
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'release_tag=' + (c.releaseTag || '') + '\n');
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'asset_name=' + (c.assetName || '') + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'duration_sec=' + (c.durationSec || 10800) + '\n');
           " "$CLAIM_JSON"
+
+      - name: Overnight quiet recap mode (12:00 AM - 05:00 AM IST)
+        if: steps.slot.outputs.empty == 'true' && steps.slot.outputs.reason == 'overnight_recap'
+        run: |
+          echo "Overnight IST window (00:00-04:59): quiet recap live-only mode active. Daytime ready slots preserved untouched."
 
       - name: Download exact slot MP4 from dated GitHub Release
         if: steps.slot.outputs.empty != 'true'
@@ -78,7 +85,7 @@ jobs:
         run: |
           set +x
           INPUT_MP4="${{ steps.slot.outputs.asset_name }}"
-          DUR=10800
+          DUR="${{ steps.slot.outputs.duration_sec || '10800' }}"
           if [ ! -f "$INPUT_MP4" ]; then
             echo "ERROR: $INPUT_MP4 not found."
             exit 1

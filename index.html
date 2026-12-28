@@ -692,6 +692,17 @@
       const title = getAutoSessionTitle();
       document.getElementById('bulletin-title').textContent = title;
       document.getElementById('intro-sub').textContent = title;
+      if (window.slotThemeColor) {
+        const fatafatBox = document.querySelector('.fatafat-box');
+        const brandBox = document.querySelector('.brand-box');
+        if (fatafatBox) {
+          fatafatBox.style.borderColor = window.slotThemeColor;
+          fatafatBox.style.backgroundColor = window.slotThemeColor + '26';
+        }
+        if (brandBox) {
+          brandBox.style.borderLeftColor = window.slotThemeColor;
+        }
+      }
     }
 
     function updateClock() {
@@ -917,14 +928,16 @@
     async function loadBulletinData() {
       if (window.__BULLETIN_DATA__) {
         const d = window.__BULLETIN_DATA__;
-        if (d.title) window.sessionTitle = d.title;
+        if (d.slotLabel || d.title) window.sessionTitle = d.slotLabel || d.title;
+        if (d.slotThemeColor) window.slotThemeColor = d.slotThemeColor;
         if (Array.isArray(d.stories) && d.stories.length) stories = d.stories;
       } else {
         try {
           const res = await fetch('stories.json');
           if (res.ok) {
             const d = await res.json();
-            if (d.title) window.sessionTitle = d.title;
+            if (d.slotLabel || d.title) window.sessionTitle = d.slotLabel || d.title;
+            if (d.slotThemeColor) window.slotThemeColor = d.slotThemeColor;
             if (Array.isArray(d.stories) && d.stories.length) stories = d.stories;
           }
         } catch (_) {}

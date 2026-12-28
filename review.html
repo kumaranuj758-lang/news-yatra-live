@@ -731,9 +731,9 @@ window.__REVIEW_DATA__ = null;
         status: 'approved',
         approved_at: new Date().toISOString(),
         slotKey,
-        ytTitle: reviewData?.ytTitle || manifestEntry.ytTitle || '',
-        ytDescription: reviewData?.ytDescription || manifestEntry.ytDescription || '',
-        ytTags: reviewData?.ytTags || manifestEntry.ytTags || '',
+        ytTitle: manifestEntry.ytTitle || reviewData?.ytTitle || '',
+        ytDescription: manifestEntry.ytDescription || reviewData?.ytDescription || '',
+        ytTags: manifestEntry.ytTags || reviewData?.ytTags || '',
         stories: slotStories.map((s) => ({
           id: s.id,
           slotKey,
