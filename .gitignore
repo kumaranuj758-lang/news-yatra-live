@@ -6,7 +6,10 @@
 *service-account*.json
 *serviceAccount*.json
 client_secret*.json
+credentials.json
+token.json
 youtube_token.json
+demo_previews/
 
 # Dependencies & Caches
 node_modules/
