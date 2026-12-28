@@ -134,7 +134,7 @@ async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   if (!groqKey) return null;
   const rawPrompt = bodyObj?.contents?.[0]?.parts?.[0]?.text || '';
   if (!rawPrompt) return null;
-  const prompt = rawPrompt.length > 3600 ? rawPrompt.slice(0, 3600) : rawPrompt;
+  const prompt = rawPrompt.length > 6000 ? rawPrompt.slice(0, 6000) : rawPrompt;
   const wantsJson = bodyObj?.generationConfig?.responseMimeType === 'application/json';
   const models = await getGroqChatModels(groqKey);
   const now = Date.now();
@@ -816,6 +816,75 @@ Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
   }
 }
 
+async function buildAnchorNarrationBatch(batchItems) {
+  const results = new Map();
+  if (!Array.isArray(batchItems) || !batchItems.length) return results;
+
+  const compactInput = batchItems.map((it) => ({
+    idx: it.idx,
+    loc: it.loc,
+    headline: it.headline,
+    facts: stripPublisher(it.bodyText || it.cleanDesc || '').slice(0, 550)
+  }));
+
+  const prompt = `You are an experienced Hindi TV news anchor for "News Yatra".
+Rewrite EACH of the ${compactInput.length} news stories below in simple, spoken, human-like Hindi (~105 to 140 words per story) strictly using ONLY the provided facts.
+
+Return ONLY valid JSON:
+{"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
+
+Rules:
+- emotion: "aggressive" (crime/arrests/protests/scams/heated debate), "emotional" (tragedy/deaths/accidents/relief), or "normal" (govt/weather/schemes/civic).
+- Ban clichés ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं"), sign-offs ("जुड़े रहिए", "सब्सक्राइब करें"), clock times, markdown, quotes, and publisher/Google News/RSS names.
+- Jump straight into the impact/fact naming the city/district, use natural commas/dashes for voice pauses, and end on a factual sentence.
+
+Stories:
+${JSON.stringify(compactInput)}`;
+
+  let parsedMap = null;
+  try {
+    const res = await callGemini(
+      {
+        contents: [{ parts: [{ text: prompt }] }],
+        generationConfig: { responseMimeType: 'application/json' }
+      },
+      25000
+    );
+    if (res.ok) {
+      const raw = (res.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '');
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+      if (arr.length) {
+        parsedMap = new Map();
+        for (const row of arr) {
+          if (row && Number.isInteger(Number(row.idx))) {
+            parsedMap.set(Number(row.idx), row);
+          }
+        }
+      }
+    }
+  } catch (e) {
+    console.warn(`[Batch Script Parse Fallback] ${e.message}; retrying individual items in this batch.`);
+  }
+
+  for (const it of batchItems) {
+    const row = parsedMap ? parsedMap.get(it.idx) : null;
+    const rawScript = row?.script ? String(row.script) : '';
+    const aiText = stripMetaPhrases(rawScript.replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim());
+    if (aiText.length > 25) {
+      const em = String(row?.emotion || '').toLowerCase().trim();
+      const emotion = ['normal', 'aggressive', 'emotional'].includes(em) ? em : 'normal';
+      results.set(it.idx, { script: aiText, emotion, aiStatus: 'Gemini OK' });
+    } else {
+      const single = await buildAnchorNarration(it.headline, it.cleanDesc, it.bodyText, [], it.loc);
+      results.set(it.idx, single);
+    }
+  }
+  return results;
+}
+
 async function fetchRss(source, categoryKey) {
   try {
     const res = await fetch(source.url, {
@@ -1032,14 +1101,37 @@ async function main() {
   if (typeof progressTimer.unref === 'function') progressTimer.unref();
 
   try {
+    const preparedMeta = [];
+    const pendingAi = [];
     for (let idx = 0; idx < unique.length; idx++) {
-    const item = unique[idx];
-    const rawCleanHeadline = stripLeadingEnglishPrefix(
-      stripPublisher(item.headline).split(/\s+[-–—]\s+(?=[A-Za-z])/)[0].trim()
-    );
-    const cleanHeadline = stripLeadingJharkhand(rawCleanHeadline) || rawCleanHeadline;
-    const cleanDesc = stripLeadingEnglishPrefix(stripPublisher(item.description));
-    const fullText = `${cleanHeadline} ${cleanDesc}`;
+      const item = unique[idx];
+      const rawCleanHeadline = stripLeadingEnglishPrefix(
+        stripPublisher(item.headline).split(/\s+[-–—]\s+(?=[A-Za-z])/)[0].trim()
+      );
+      const cleanHeadline = stripLeadingJharkhand(rawCleanHeadline) || rawCleanHeadline;
+      const cleanDesc = stripLeadingEnglishPrefix(stripPublisher(item.description));
+      const fullText = `${cleanHeadline} ${cleanDesc}`;
+      const details = await fetchArticleDetails(item.sourceUrl);
+      const loc = detectLocation(fullText);
+      const cachedHit = (item.sourceUrl && cachedScriptsByKey.get(String(item.sourceUrl).trim()))
+        || cachedScriptsByKey.get(cleanHeadline.trim().toLowerCase().slice(0, 50));
+      preparedMeta.push({ item, cleanHeadline, cleanDesc, fullText, details, loc, cachedHit });
+      if (!cachedHit && aiRewritesCount < MAX_AI_REWRITES) {
+        aiRewritesCount++;
+        pendingAi.push({ idx, headline: cleanHeadline, cleanDesc, bodyText: details.bodyText, loc });
+      }
+    }
+
+    const narrationByIdx = new Map();
+    for (let b = 0; b < pendingAi.length; b += 5) {
+      const chunk = pendingAi.slice(b, b + 5);
+      console.log(`[Batch AI Rewrite] Processing stories ${b + 1}-${b + chunk.length} of ${pendingAi.length}...`);
+      const batchRes = await buildAnchorNarrationBatch(chunk);
+      for (const [k, v] of batchRes.entries()) narrationByIdx.set(k, v);
+    }
+
+    for (let idx = 0; idx < unique.length; idx++) {
+    const { item, cleanHeadline, cleanDesc, fullText, details, loc, cachedHit } = preparedMeta[idx];
     const orderKey = classifyStory(fullText, item.categoryKey);
     const orderObj = BROADCAST_ORDER.find((o) => o.key === orderKey) || BROADCAST_ORDER[0];
 
@@ -1050,18 +1142,13 @@ async function main() {
       fullText.includes(kw)
     );
 
-    const details = await fetchArticleDetails(item.sourceUrl);
-    const loc = detectLocation(fullText);
-    const cachedHit = (item.sourceUrl && cachedScriptsByKey.get(String(item.sourceUrl).trim()))
-      || cachedScriptsByKey.get(cleanHeadline.trim().toLowerCase().slice(0, 50));
     let anchorScript, emotion, aiStatus;
     if (cachedHit) {
       anchorScript = cachedHit.anchorScript;
       emotion = cachedHit.emotion || 'normal';
       aiStatus = cachedHit.aiStatus || 'Gemini AI';
-    } else if (aiRewritesCount < MAX_AI_REWRITES) {
-      aiRewritesCount++;
-      ({ script: anchorScript, emotion, aiStatus } = await buildAnchorNarration(cleanHeadline, cleanDesc, details.bodyText, [], loc));
+    } else if (narrationByIdx.has(idx)) {
+      ({ script: anchorScript, emotion, aiStatus } = narrationByIdx.get(idx));
     } else {
       anchorScript = cleanDesc ? `${cleanHeadline}। ${cleanDesc.slice(0, 220)}` : cleanHeadline;
       emotion = 'normal';
