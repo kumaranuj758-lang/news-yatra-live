@@ -70,6 +70,9 @@ async function getGroqChatModels(groqKey) {
 let lastGroqCallAt = 0;
 const GROQ_PACING_MS = 1500;
 const groqModelCooldownUntil = new Map();
+let totalLlmCalls = 0;
+let geminiLlmCalls = 0;
+let groqLlmCalls = 0;
 
 async function callGroqSingle(groqKey, modelId, prompt, wantsJson, timeoutMs) {
   const elapsed = Date.now() - lastGroqCallAt;
@@ -83,6 +86,8 @@ async function callGroqSingle(groqKey, modelId, prompt, wantsJson, timeoutMs) {
   };
   if (wantsJson) payload.response_format = { type: 'json_object' };
   lastGroqCallAt = Date.now();
+  totalLlmCalls++;
+  groqLlmCalls++;
   try {
     const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
       method: 'POST',
@@ -194,6 +199,8 @@ async function callGemini(bodyObj, timeoutMs = 15000) {
     const modelName = pool[modelIdx % pool.length];
     const url = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${key}`;
     lastGeminiCallAt = Date.now();
+    totalLlmCalls++;
+    geminiLlmCalls++;
     try {
       const res = await fetch(url, {
         method: 'POST',
@@ -928,6 +935,21 @@ async function main() {
 
   const earlyCtx = resolveRunContext(workDir, process.argv, 'fetch');
   await notifyTelegram(`News Yatra [${earlyCtx.session}] started: Fetching fresh stories & scripts...`);
+
+  const cachedScriptsByKey = new Map();
+  for (const candPath of [path.join(earlyCtx.runDir, 'stories.json'), path.join(workDir, 'stories.json')]) {
+    if (!fs.existsSync(candPath)) continue;
+    try {
+      const prev = JSON.parse(fs.readFileSync(candPath, 'utf8'));
+      if (prev.istDate === earlyCtx.istDate && Array.isArray(prev.stories)) {
+        for (const ps of prev.stories) {
+          if (!ps.anchorScript || (ps.aiStatus && ps.aiStatus !== 'Gemini AI' && ps.aiStatus !== 'Groq AI')) continue;
+          if (ps.sourceUrl) cachedScriptsByKey.set(String(ps.sourceUrl).trim(), ps);
+          if (ps.headline) cachedScriptsByKey.set(String(ps.headline).trim().toLowerCase().slice(0, 50), ps);
+        }
+      }
+    } catch {}
+  }
   const prevUrls = new Set();
   const prevNorms = new Set();
   const prevHeadlines = [];
@@ -1024,13 +1046,11 @@ async function main() {
 
     const details = await fetchArticleDetails(item.sourceUrl);
     const loc = detectLocation(fullText);
-    const { script: anchorScript, emotion, aiStatus } = await buildAnchorNarration(
-      cleanHeadline,
-      cleanDesc,
-      details.bodyText,
-      [],
-      loc
-    );
+    const cachedHit = (item.sourceUrl && cachedScriptsByKey.get(String(item.sourceUrl).trim()))
+      || cachedScriptsByKey.get(cleanHeadline.trim().toLowerCase().slice(0, 50));
+    const { script: anchorScript, emotion, aiStatus } = cachedHit
+      ? { script: cachedHit.anchorScript, emotion: cachedHit.emotion || 'normal', aiStatus: cachedHit.aiStatus || 'Gemini AI' }
+      : await buildAnchorNarration(cleanHeadline, cleanDesc, details.bodyText, [], loc);
     const wordCount = anchorScript.split(/\s+/).filter(Boolean).length;
 
     const ogCandidate = details.ogImage || (isCleanImageUrl(item.image) ? item.image : '');
@@ -1512,11 +1532,13 @@ ${JSON.stringify(picked.map((p, i) => ({ idx: i, headline: p.headline, details: 
   const specialStories = await buildMorningSpecialStories(ctx.istDate, morningRssCtx);
   const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories);
 
+  const masterSeo = await generateYouTubeSeo(finalStories, sessionKey, ctx.sessionTitle, ctx.istDate);
   const slotsManifest = [];
   for (const meta of SLOTS_META) {
     const slotStories = slotMap[meta.slotKey] || [];
     if (!slotStories.length) continue;
-    const slotSeo = await generateYouTubeSeo(slotStories, meta.slotKey, meta.title, ctx.istDate);
+    const slotTop = slotStories[0]?.headline || meta.title;
+    const slotBullets = slotStories.slice(0, 6).map((s) => `• ${s.headline}`).join('\n');
     slotsManifest.push({
       slotKey: meta.slotKey,
       title: meta.title,
@@ -1527,13 +1549,13 @@ ${JSON.stringify(picked.map((p, i) => ({ idx: i, headline: p.headline, details: 
       storyIds: slotStories.map((s) => s.id),
       storyCount: slotStories.length,
       status: 'pending',
-      ytTitle: slotSeo.ytTitle,
-      ytDescription: slotSeo.ytDescription,
-      ytTags: slotSeo.ytTags
+      ytTitle: `${slotTop} | ${meta.title}`.slice(0, 92),
+      ytDescription: `${meta.title} (${meta.windowLabel} • ${ctx.istDate})\n\n${slotBullets}\n\n${masterSeo.ytDescription.split('\n').slice(-2).join('\n')}`,
+      ytTags: masterSeo.ytTags
     });
   }
 
-  const seoMeta = slotsManifest[1] || slotsManifest[0] || await generateYouTubeSeo(finalStories, sessionKey, ctx.sessionTitle, ctx.istDate);
+  const seoMeta = masterSeo;
   const shorts = await buildPanIndiaShorts(orderedResults, finalStories, ctx.istDate);
   const out = {
     istDate: ctx.istDate,
@@ -1554,6 +1576,7 @@ ${JSON.stringify(picked.map((p, i) => ({ idx: i, headline: p.headline, details: 
   fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'shorts.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, shorts }, null, 2) + '\n', 'utf8');
   console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots + ${shorts.length} Pan-India shorts -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
+  console.log(`[LLM Summary] Stories processed: ${finalStories.length} (+ ${shorts.length} shorts) | Total LLM calls: ${totalLlmCalls} (Gemini: ${geminiLlmCalls}, Groq: ${groqLlmCalls})`);
   await notifyTelegram(
     `Scripts DONE [${sessionKey}]: ${finalStories.length} scripts ready across ${slotsManifest.length} slots. Starting Kaggle IndicF5 audio generation...`
   );
