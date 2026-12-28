@@ -31,6 +31,41 @@ const GEMINI_PACING_MS = 4500;
 const GEMINI_MODELS = ['gemini-3.5-flash-lite', 'gemini-3.5-flash', 'gemini-flash-latest'];
 const activeGeminiModels = [...GEMINI_MODELS];
 const GROQ_MODEL = 'llama-3.3-70b-versatile';
+let groqModelsCache = null;
+
+async function getGroqChatModels(groqKey) {
+  if (Array.isArray(groqModelsCache) && groqModelsCache.length) return groqModelsCache;
+  try {
+    const res = await fetch('https://api.groq.com/openai/v1/models', {
+      headers: { Authorization: `Bearer ${groqKey}` },
+      signal: AbortSignal.timeout(10000)
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const raw = (json?.data || [])
+        .filter((m) => m && m.id && m.active !== false)
+        .map((m) => String(m.id))
+        .filter((id) => !/whisper|tts|playai|guard|safeguard|embed|orpheus/i.test(id));
+      const score = (id) => {
+        const l = id.toLowerCase();
+        if (l === GROQ_MODEL) return 100;
+        if (/llama-3\.3|70b|120b|qwen|deepseek|llama-4|gpt-oss/.test(l)) return 80;
+        if (/mixtral|gemma|llama/.test(l)) return 60;
+        return 40;
+      };
+      raw.sort((a, b) => score(b) - score(a));
+      if (raw.length) {
+        groqModelsCache = raw;
+        console.log(`[Groq Models] Cached ${raw.length} chat model(s): ${raw.slice(0, 5).join(', ')}`);
+        return groqModelsCache;
+      }
+    }
+  } catch (e) {
+    console.warn('[Groq Models] Discovery error:', e.message || e);
+  }
+  groqModelsCache = ['llama-3.1-8b-instant', GROQ_MODEL];
+  return groqModelsCache;
+}
 
 async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   const groqKey = (process.env.GROQ_API_KEY || '').trim();
@@ -38,39 +73,48 @@ async function callGroqFallback(bodyObj, timeoutMs = 20000) {
   const prompt = bodyObj?.contents?.[0]?.parts?.[0]?.text || '';
   if (!prompt) return null;
   const wantsJson = bodyObj?.generationConfig?.responseMimeType === 'application/json';
-  const payload = {
-    model: GROQ_MODEL,
-    messages: [{ role: 'user', content: prompt }],
-    temperature: 0.4
-  };
-  if (wantsJson) payload.response_format = { type: 'json_object' };
-  try {
-    const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${groqKey}`
-      },
-      body: JSON.stringify(payload),
-      signal: AbortSignal.timeout(timeoutMs)
-    });
-    if (!res.ok) {
-      console.warn(`[Groq Fallback] HTTP ${res.status}: ${(await res.text()).slice(0, 140)}`);
-      return null;
-    }
-    const json = await res.json();
-    const text = json?.choices?.[0]?.message?.content || '';
-    if (!text) return null;
-    console.log(`[Groq Fallback] Succeeded using ${GROQ_MODEL}`);
-    return {
-      ok: true,
-      status: 200,
-      data: { candidates: [{ content: { parts: [{ text }] } }] }
+  const models = await getGroqChatModels(groqKey);
+
+  for (let i = 0; i < Math.min(3, models.length); i++) {
+    const modelId = models[i];
+    const payload = {
+      model: modelId,
+      messages: [{ role: 'user', content: prompt }],
+      temperature: 0.4
     };
-  } catch (e) {
-    console.warn('[Groq Fallback] Error:', e.message || e);
-    return null;
+    if (wantsJson) payload.response_format = { type: 'json_object' };
+    try {
+      const res = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${groqKey}`
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(timeoutMs)
+      });
+      if (!res.ok) {
+        const errTxt = (await res.text()).slice(0, 140);
+        console.warn(`[Groq Fallback] HTTP ${res.status} (${modelId}): ${errTxt}`);
+        if (res.status === 404 && Array.isArray(groqModelsCache)) {
+          groqModelsCache = groqModelsCache.filter((m) => m !== modelId);
+        }
+        continue;
+      }
+      const json = await res.json();
+      const text = json?.choices?.[0]?.message?.content || '';
+      if (!text) continue;
+      console.log(`[Groq Fallback] Succeeded using ${modelId}`);
+      return {
+        ok: true,
+        status: 200,
+        data: { candidates: [{ content: { parts: [{ text }] } }] }
+      };
+    } catch (e) {
+      console.warn(`[Groq Fallback] Error (${modelId}):`, e.message || e);
+    }
   }
+  return null;
 }
 
 async function callGemini(bodyObj, timeoutMs = 15000) {
