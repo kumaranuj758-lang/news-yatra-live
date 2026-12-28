@@ -21,7 +21,7 @@ on:
         type: string
 
 permissions:
-  actions: read
+  actions: write
   contents: write
 
 concurrency:
@@ -182,8 +182,15 @@ jobs:
               if (Array.isArray(sData.slotsManifest) && sData.slotsManifest.length) {
                 slotArgs.push('--slot-key=' + m.slotKey);
               }
-              execFileSync('node', [...slotArgs, '--template=live', '--out=' + liveFile], { stdio: 'inherit' });
-              execFileSync('node', [...slotArgs, '--template=upload', '--out=' + uploadFile], { stdio: 'inherit' });
+              try {
+                execFileSync('node', [...slotArgs, '--template=live', '--out=' + liveFile], { stdio: 'inherit' });
+                execFileSync('node', [...slotArgs, '--template=upload', '--out=' + uploadFile], { stdio: 'inherit' });
+              } catch (renderErr) {
+                try {
+                  execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=' + session, '--slot-key=' + m.slotKey, '--slot-status=approved'], { stdio: 'inherit' });
+                } catch {}
+                throw renderErr;
+              }
 
               const sa = slotApprovals[m.slotKey] || {};
               queueItems.push({
@@ -317,6 +324,14 @@ jobs:
               }
             }
           "
+
+      - name: Auto-wake live-24x7 stream when new slots are ready
+        if: steps.slots.outputs.slot_count != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "Triggering live-24x7.yml (concurrency cancel-in-progress=false protects active stream)..."
+          gh workflow run live-24x7.yml || true
 
       - name: Upload rendered Upload MP4 artifacts
         if: steps.slots.outputs.slot_count != '0'

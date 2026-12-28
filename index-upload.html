@@ -676,10 +676,21 @@
       if (data.slotThemeColor) {
         const topBar = document.querySelector('.top-bar');
         const slotEl = document.getElementById('slotLabel');
-        if (topBar) topBar.style.borderBottomColor = data.slotThemeColor;
+        const catEl = document.getElementById('categoryTag');
+        const sumLabel = document.querySelector('.summary-label');
+        if (topBar) topBar.style.borderBottom = `4px solid ${data.slotThemeColor}`;
         if (slotEl) {
           slotEl.style.borderColor = data.slotThemeColor;
-          slotEl.style.backgroundColor = data.slotThemeColor + '26';
+          slotEl.style.backgroundColor = data.slotThemeColor;
+          slotEl.style.color = '#ffffff';
+        }
+        if (catEl) {
+          catEl.style.backgroundColor = data.slotThemeColor;
+          catEl.style.color = '#ffffff';
+        }
+        if (sumLabel) {
+          sumLabel.style.backgroundColor = data.slotThemeColor;
+          sumLabel.style.color = '#ffffff';
         }
       }
       if (data.category) document.getElementById('categoryTag').textContent = data.category;

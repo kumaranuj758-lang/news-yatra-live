@@ -61,21 +61,31 @@ async function pushDraft(fb, session, statusOverride = '') {
     what: s.what || ''
   }));
 
-  await db.collection('news_yatra_bulletins').doc(session).set(
-    {
-      session,
-      status: docStatus,
-      reviewUrl: 'https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=2468',
-      ytTitle: reviewData.ytTitle || '',
-      ytDescription: reviewData.ytDescription || '',
-      ytTags: reviewData.ytTags || '',
-      storyCount: stories.length,
-      stories: compactStories,
-      updatedAt: admin.firestore.FieldValue.serverTimestamp()
-    },
-    { merge: true }
-  );
-  console.log(`Pushed ${session} draft metadata to Firestore (${stories.length} stories, status=${docStatus}).`);
+  const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const docRef = db.collection('news_yatra_bulletins').doc(session);
+  const existingSnap = await docRef.get();
+  const existing = existingSnap.exists ? (existingSnap.data() || {}) : {};
+  const resetSlotState = docStatus !== 'audio_pending' || existing.istDate !== istDate;
+
+  const payload = {
+    session,
+    istDate,
+    status: docStatus,
+    reviewUrl: 'https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=2468',
+    ytTitle: reviewData.ytTitle || '',
+    ytDescription: reviewData.ytDescription || '',
+    ytTags: reviewData.ytTags || '',
+    storyCount: stories.length,
+    stories: compactStories,
+    updatedAt: admin.firestore.FieldValue.serverTimestamp()
+  };
+  if (resetSlotState) {
+    payload.slotApprovals = {};
+    payload.uploadZipUrl = '';
+  }
+
+  await docRef.set(payload, { merge: true });
+  console.log(`Pushed ${session} draft metadata to Firestore (${stories.length} stories, istDate=${istDate}, status=${docStatus}, resetSlots=${resetSlotState}).`);
 }
 
 async function checkStatus(fb, session) {

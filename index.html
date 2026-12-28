@@ -695,12 +695,17 @@
       if (window.slotThemeColor) {
         const fatafatBox = document.querySelector('.fatafat-box');
         const brandBox = document.querySelector('.brand-box');
+        const titleEl = document.getElementById('bulletin-title');
         if (fatafatBox) {
           fatafatBox.style.borderColor = window.slotThemeColor;
-          fatafatBox.style.backgroundColor = window.slotThemeColor + '26';
+          fatafatBox.style.backgroundColor = window.slotThemeColor;
+        }
+        if (titleEl) {
+          titleEl.style.color = '#ffffff';
         }
         if (brandBox) {
-          brandBox.style.borderLeftColor = window.slotThemeColor;
+          brandBox.style.borderLeft = `6px solid ${window.slotThemeColor}`;
+          brandBox.style.borderBottom = `3px solid ${window.slotThemeColor}`;
         }
       }
     }
