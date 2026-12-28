@@ -214,7 +214,9 @@ jobs:
             review_data.json
             images/review_candidates/
             output/*/audio/story_*.mp3
+            output/*/audio/short_*.mp3
             output/*/stories.json
+            output/*/shorts.json
           retention-days: 7
 
       - name: Prepare public-review bundle for GitHub Pages

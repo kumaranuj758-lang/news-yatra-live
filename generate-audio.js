@@ -84,6 +84,13 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
         headline: s.headline || '',
         anchorScript: s.anchorScript || '',
         emotion: s.emotion || 'normal'
+      })),
+      shorts: (rawStories.shorts || []).map((sh) => ({
+        id: sh.id,
+        headline: sh.headline || '',
+        anchorScript: sh.script || sh.anchorScript || '',
+        emotion: sh.emotion || 'normal',
+        outName: `${sh.id}.mp3`
       }))
     };
     const storiesB64 = Buffer.from(JSON.stringify(compactPayload), 'utf8').toString('base64');
@@ -157,7 +164,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   const nestedAudio = path.join(audioDir, 'audio');
   if (fs.existsSync(nestedAudio)) {
     for (const f of fs.readdirSync(nestedAudio)) {
-      if (/^story_\d+\.mp3$/i.test(f) || f === '_batch_meta.json') {
+      if (/^(story|short)_\d+\.mp3$/i.test(f) || f === '_batch_meta.json') {
         fs.renameSync(path.join(nestedAudio, f), path.join(audioDir, f));
       }
     }
@@ -175,8 +182,8 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     await notifyTelegram(mismatchMsg);
     throw new Error(mismatchMsg);
   }
-  const dlCount = fs.readdirSync(audioDir).filter((f) => /^story_\d+\.mp3$/i.test(f)).length;
-  console.log(`Audio downloaded successfully (${dlCount} story_*.mp3 files, batch_id=${actualBatchId}).`);
+  const dlCount = fs.readdirSync(audioDir).filter((f) => /^(story|short)_\d+\.mp3$/i.test(f)).length;
+  console.log(`Audio downloaded successfully (${dlCount} story/short_*.mp3 files, batch_id=${actualBatchId}).`);
   await notifyTelegram(`Audio DONE [${session}]: ${dlCount} audio files downloaded & normalized (IndicF5). Ready for review.`);
   await saveKaggleState(session, { kernel_ref: kernelSlug, batch_id: expectedBatchId, completed_at: new Date().toISOString(), pending: false });
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
@@ -342,6 +349,25 @@ async function main() {
     story.audioMs = exactMs;
     story.duration = Number((exactMs / 1000).toFixed(3));
     console.log(`Story ${numPad} [${usedLabel}]: ${relAudio} (${exactMs}ms -> slot ${story.duration}s)`);
+  }
+
+  const shortsList = Array.isArray(data.shorts) ? data.shorts : [];
+  for (let i = 0; i < shortsList.length; i++) {
+    const sh = shortsList[i];
+    const shortName = `${sh.id || `short_${String(i + 1).padStart(2, '0')}`}.mp3`;
+    const shortFile = path.join(ctx.audioDir, shortName);
+    if (!fs.existsSync(shortFile) || fs.statSync(shortFile).size <= 5120) continue;
+    const relAudio = path.relative(workDir, shortFile).replace(/\\/g, '/');
+    const durStr = execFileSync(
+      'ffprobe',
+      ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', shortFile],
+      { encoding: 'utf8' }
+    ).trim();
+    const exactMs = Math.round(parseFloat(durStr) * 1000);
+    sh.audioFile = relAudio;
+    sh.audioMs = exactMs;
+    sh.duration = Number((exactMs / 1000).toFixed(3));
+    console.log(`Short ${sh.id}: ${relAudio} (${exactMs}ms -> ${sh.duration}s)`);
   }
 
   fs.writeFileSync(storiesPath, JSON.stringify(data, null, 2) + '\n', 'utf8');

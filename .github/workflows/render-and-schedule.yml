@@ -19,6 +19,11 @@ on:
         required: false
         default: "all_approved"
         type: string
+      render_shorts:
+        description: "Render & schedule 12 Pan-India Shorts (1080x1920)"
+        required: false
+        default: true
+        type: boolean
 
 permissions:
   actions: write
@@ -332,6 +337,47 @@ jobs:
         run: |
           echo "Triggering live-24x7.yml (concurrency cancel-in-progress=false protects active stream)..."
           gh workflow run live-24x7.yml || true
+
+      - name: Render & schedule 12 Pan-India Shorts (1080x1920)
+        if: inputs.render_shorts != false
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_ACCESS_TOKEN: ${{ secrets.FB_PAGE_ACCESS_TOKEN }}
+        run: |
+          IST_DATE="${{ steps.meta.outputs.ist_date }}"
+          SESSION="${{ inputs.session }}"
+          RUN_DIR="${{ steps.meta.outputs.run_dir }}"
+          TAG="batch-${IST_DATE}"
+          SHORTS_DIR="${RUN_DIR}/shorts"
+          mkdir -p "$SHORTS_DIR"
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const { execFileSync } = require('child_process');
+            const sPath = fs.existsSync(path.join(process.argv[1], 'stories.json')) ? path.join(process.argv[1], 'stories.json') : 'stories.json';
+            const data = JSON.parse(fs.readFileSync(sPath, 'utf8'));
+            const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter(s => s.approved !== false);
+            for (const sh of shorts) {
+              const outMp4 = path.join(process.argv[2], sh.id + '.mp4');
+              console.log('=== Rendering Short ' + sh.id + ' (' + (sh.category || '') + ') ===');
+              execFileSync('node', ['build-video.js', '--session=' + process.argv[3], '--date=' + process.argv[4], '--template=shorts', '--short-id=' + sh.id, '--out=' + outMp4], { stdio: 'inherit' });
+            }
+          " "$RUN_DIR" "$SHORTS_DIR" "$SESSION" "$IST_DATE"
+          if ls "$SHORTS_DIR"/short_*.mp4 1> /dev/null 2>&1; then
+            gh release view "$TAG" || gh release create "$TAG" --title "News Yatra Batch ${IST_DATE}" --notes "3-hour slots & Pan-India Shorts"
+            gh release upload "$TAG" "$SHORTS_DIR"/short_*.mp4 --clobber
+            if [ -n "$YOUTUBE_TOKEN_JSON" ] || [ -n "$FB_PAGE_ACCESS_TOKEN" ]; then
+              node publish-shorts.js --date="$IST_DATE" --shorts-dir="$SHORTS_DIR"
+            else
+              echo "YOUTUBE_TOKEN_JSON / FB_PAGE_ACCESS_TOKEN not set; running publish-shorts.js --dry-run..."
+              node publish-shorts.js --date="$IST_DATE" --shorts-dir="$SHORTS_DIR" --dry-run
+            fi
+          else
+            echo "No short_*.mp4 files rendered; skipping Shorts publish."
+          fi
 
       - name: Upload rendered Upload MP4 artifacts
         if: steps.slots.outputs.slot_count != '0'

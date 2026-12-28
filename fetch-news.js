@@ -1184,6 +1184,147 @@ function assignStoriesToSlots(specialStories, generalStories) {
   return { orderedAll, slotMap };
 }
 
+function isPanIndiaShortCandidate(item) {
+  const cat = String(item.categoryKey || '');
+  if (cat === 'jharkhand' || cat === 'dhanbad_local') return false;
+  const text = `${item.headline || ''} ${item.description || ''}`;
+  if (detectJharkhandDistrict(text)) return false;
+  const panIndiaKw = /upi|यूपीआई|whatsapp|व्हाट्सएप|instagram|इंस्टाग्राम|tech|टेक|ai|मोबाइल|बैंक|rbi|टैक्स|सरकार|मोदी|पीएम|योजना|कैबिनेट|संसद|सुप्रीम कोर्ट|सोना|चांदी|पेट्रोल|डीजल|महंगाई|रेलवे|क्राइम|साइबर|ठगी|गिरफ्तार|फिल्म|बॉलीवुड|भारत|देश/i;
+  return cat === 'national_central' || cat === 'jobs_schemes' || cat === 'markets_weather' || panIndiaKw.test(text);
+}
+
+function classifyShortMeta(text = '') {
+  if (/upi|यूपीआई|बैंक|पेमेंट|rbi|लोन|टैक्स|emi/i.test(text)) {
+    return { category: 'UPI अलर्ट', slotLabel: 'UPI व बैंकिंग ★', bottomText: 'UPI, बैंकिंग नियम, डिजिटल पेमेंट और देश की बड़ी ख़बरें' };
+  }
+  if (/टेक|tech|whatsapp|व्हाट्सएप|instagram|इंस्टाग्राम|facebook|मोबाइल|ऐप|\bai\b/i.test(text)) {
+    return { category: 'टेक न्यूज़', slotLabel: 'टेक अपडेट ★', bottomText: 'टेक, WhatsApp, मोबाइल ऐप्स और डिजिटल दुनिया की बड़ी ख़बरें' };
+  }
+  if (/नीति|योजना|सरकार|नियम|बजट|कानून|पीएम|मोदी|कैबिनेट|रेलवे/i.test(text)) {
+    return { category: 'सरकारी योजना', slotLabel: 'सरकारी नीति ★', bottomText: 'सरकारी योजनाएं, नए नियम और देश की प्रमुख नीतिगत ख़बरें' };
+  }
+  if (/सोना|चांदी|gold|silver|पेट्रोल|डीजल|बाजार|महंगाई|रेट|भाव/i.test(text)) {
+    return { category: 'बाज़ार भाव', slotLabel: 'सोना-चांदी व भाव ★', bottomText: 'सोना-चांदी, पेट्रोल-डीजल और आम आदमी के बजट की बड़ी ख़बरें' };
+  }
+  if (/क्राइम|crime|हत्या|गिरफ्तार|पुलिस|ठगी|साइबर|धोखाधड़ी/i.test(text)) {
+    return { category: 'क्राइम अलर्ट', slotLabel: 'क्राइम अलर्ट ★', bottomText: 'देशभर की बड़ी क्राइम और साइबर सुरक्षा अलर्ट ख़बरें' };
+  }
+  return { category: 'देश की ख़बर', slotLabel: 'देश की बड़ी ख़बर ★', bottomText: 'टेक, UPI, सरकारी नीति, सोना-चांदी और देश की तमाम बड़ी ख़बरें' };
+}
+
+function computeStaggeredIstIso(istDate, idx) {
+  const slots = ['07:00', '08:30', '10:00', '11:30', '13:00', '14:30', '16:00', '17:30', '19:00', '20:30', '21:30', '22:30'];
+  const hhmm = slots[idx % slots.length];
+  let iso = `${istDate}T${hhmm}:00+05:30`;
+  if (Date.parse(iso) <= Date.now() + 10 * 60 * 1000) {
+    const nextDay = new Date(Date.parse(`${istDate}T00:00:00+05:30`) + 86400 * 1000);
+    const nextIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(nextDay);
+    iso = `${nextIst}T${hhmm}:00+05:30`;
+  }
+  return iso;
+}
+
+async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
+  const picked = [];
+  const seenNorm = new Set();
+  for (const item of orderedResults || []) {
+    if (!isPanIndiaShortCandidate(item)) continue;
+    const rawH = stripLeadingEnglishPrefix(stripPublisher(item.headline || '').split(/\s+[-–—]\s+(?=[A-Za-z])/)[0].trim());
+    const norm = rawH.toLowerCase().slice(0, 50);
+    if (!norm || seenNorm.has(norm)) continue;
+    if (picked.some((p) => isSimilarTopic(p.headline, rawH))) continue;
+    seenNorm.add(norm);
+    const matchStory = (finalStories || []).find((s) => isSimilarTopic(s.headline, rawH));
+    picked.push({
+      headline: rawH,
+      description: stripMetaPhrases(item.description || ''),
+      ogImage: item.ogImage || '',
+      images: (matchStory && Array.isArray(matchStory.images) && matchStory.images.length) ? matchStory.images : (item.ogImage ? [item.ogImage] : [])
+    });
+    if (picked.length >= 12) break;
+  }
+
+  const fallbackShorts = picked.map((p, idx) => {
+    const id = `short_${String(idx + 1).padStart(2, '0')}`;
+    const meta = classifyShortMeta(`${p.headline} ${p.description}`);
+    const baseScript = stripMetaPhrases(`${p.headline}। ${p.description || 'इस महत्वपूर्ण राष्ट्रीय अपडेट का सीधा असर देशभर के नागरिकों पर पड़ सकता है।'}`).slice(0, 520);
+    const hShort = p.headline.slice(0, 75);
+    return {
+      id,
+      category: meta.category,
+      slotLabel: meta.slotLabel,
+      headline: p.headline.slice(0, 110),
+      points: [],
+      summary: (p.description || p.headline).slice(0, 220),
+      script: baseScript,
+      anchorScript: baseScript,
+      emotion: /क्राइम|ठगी|हत्या|अलर्ट/i.test(p.headline) ? 'aggressive' : 'normal',
+      bottomText: meta.bottomText,
+      images: p.images,
+      ytTitle: `${hShort} #Shorts #NewsYatra`.slice(0, 95),
+      ytDescription: `${p.headline}\n\n${p.description || ''}\n\n#Shorts #NewsYatra #HindiNews #BreakingNews #IndiaNews`,
+      ytTags: 'Shorts, News Yatra, Hindi News, Breaking News, India News, Viral News',
+      publishToYouTube: idx < 5,
+      scheduledAt: computeStaggeredIstIso(istDate, idx),
+      approved: true
+    };
+  });
+
+  if (!GEMINI_KEYS.length || geminiExhausted || !picked.length) {
+    return fallbackShorts;
+  }
+
+  try {
+    const prompt = `You are a viral Hindi YouTube Shorts & Facebook Reels producer for "News Yatra" (Pan-India audience).
+Convert these ${picked.length} nationwide stories into high-retention 45-60 second Hindi vertical Shorts.
+
+Return ONLY valid JSON: {"shorts": [ ... ]} with exactly ${picked.length} items matching index 0..${picked.length - 1}.
+Each item must have:
+- "headline": crisp Hindi headline (use 1 comma ',' to split yellow hook + white punchline, max 95 chars)
+- "points": array of 3 to 5 short Hindi bullet points (<= 65 chars each) IF it is an explainer/rules/rates/list topic, OR empty array [] if it is a direct breaking news story
+- "summary": 2-line Hindi summary (used when points is [])
+- "script": natural 45-60 second spoken Hindi voiceover (85-115 words, NO channel outro like जुड़े रहिए)
+- "emotion": "normal" | "aggressive" | "emotional"
+- "ytTitle": high-CTR Hindi+Hinglish title with #Shorts (max 95 chars)
+- "ytDescription": 2-line summary + 6 hashtags (#Shorts #NewsYatra #HindiNews ...)
+- "ytTags": 10 comma-separated Hindi+English tags
+
+Stories:
+${JSON.stringify(picked.map((p, i) => ({ idx: i, headline: p.headline, details: p.description.slice(0, 260) })))}`;
+
+    const res = await callGemini({
+      contents: [{ parts: [{ text: prompt }] }],
+      generationConfig: { responseMimeType: 'application/json' }
+    }, 25000);
+    if (res.ok) {
+      const parsed = JSON.parse(res.data?.candidates?.[0]?.content?.parts?.[0]?.text || '{}');
+      const aiList = Array.isArray(parsed.shorts) ? parsed.shorts : [];
+      return fallbackShorts.map((fb, idx) => {
+        const ai = aiList[idx];
+        if (!ai) return fb;
+        const pts = Array.isArray(ai.points) ? ai.points.map((x) => stripMetaPhrases(String(x))).filter(Boolean).slice(0, 5) : [];
+        const script = stripMetaPhrases(String(ai.script || fb.script));
+        const emo = ['normal', 'aggressive', 'emotional'].includes(String(ai.emotion || '').toLowerCase()) ? String(ai.emotion).toLowerCase() : fb.emotion;
+        return {
+          ...fb,
+          headline: stripMetaPhrases(String(ai.headline || fb.headline)).slice(0, 110),
+          points: pts.length >= 2 ? pts : [],
+          summary: stripMetaPhrases(String(ai.summary || fb.summary)).slice(0, 240),
+          script,
+          anchorScript: script,
+          emotion: emo,
+          ytTitle: String(ai.ytTitle || fb.ytTitle).slice(0, 95),
+          ytDescription: String(ai.ytDescription || fb.ytDescription),
+          ytTags: Array.isArray(ai.ytTags) ? ai.ytTags.join(', ') : String(ai.ytTags || fb.ytTags)
+        };
+      });
+    }
+  } catch (e) {
+    console.warn('[Pan-India Shorts fallback]', e.message);
+  }
+  return fallbackShorts;
+}
+
   const ctx = resolveRunContext(workDir, process.argv, 'fetch');
   fs.mkdirSync(ctx.runDir, { recursive: true });
   const sessionKey = ctx.session;
@@ -1217,6 +1358,7 @@ function assignStoriesToSlots(specialStories, generalStories) {
   }
 
   const seoMeta = slotsManifest[1] || slotsManifest[0] || await generateYouTubeSeo(finalStories, sessionKey, ctx.sessionTitle, ctx.istDate);
+  const shorts = await buildPanIndiaShorts(orderedResults, finalStories, ctx.istDate);
   const out = {
     istDate: ctx.istDate,
     session: sessionKey,
@@ -1226,14 +1368,16 @@ function assignStoriesToSlots(specialStories, generalStories) {
     ytDescription: seoMeta.ytDescription,
     ytTags: seoMeta.ytTags,
     slotsManifest,
-    stories: finalStories
+    stories: finalStories,
+    shorts
   };
 
   const storiesPath = path.join(workDir, 'stories.json');
   fs.writeFileSync(storiesPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
-  console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
+  fs.writeFileSync(path.join(ctx.runDir, 'shorts.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, shorts }, null, 2) + '\n', 'utf8');
+  console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots + ${shorts.length} Pan-India shorts -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
   await notifyTelegram(
     `Scripts DONE [${sessionKey}]: ${finalStories.length} scripts ready across ${slotsManifest.length} slots. Starting Kaggle IndicF5 audio generation...`
   );

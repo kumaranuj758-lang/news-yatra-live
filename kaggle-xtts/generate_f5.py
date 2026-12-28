@@ -134,9 +134,17 @@ def main():
     stories_path = find_stories_json()
     data = json.loads(stories_path.read_text(encoding="utf-8"))
     stories = data.get("stories", [])[:165]
-    if not stories:
-        raise RuntimeError("No stories found in stories.json")
-    print(f"Loaded {len(stories)} stories for IndicF5 synthesis (from {stories_path}).")
+    shorts = data.get("shorts", [])[:12]
+    if not stories and not shorts:
+        raise RuntimeError("No stories or shorts found in stories.json")
+    print(f"Loaded {len(stories)} stories + {len(shorts)} shorts for IndicF5 synthesis (from {stories_path}).")
+
+    synth_queue = []
+    for idx, st in enumerate(stories, 1):
+        synth_queue.append((f"story_{idx:02d}.mp3", st))
+    for s_idx, sh in enumerate(shorts, 1):
+        out_name = str(sh.get("outName") or f"short_{s_idx:02d}.mp3")
+        synth_queue.append((out_name, sh))
 
     out_dir = Path("/kaggle/working/audio")
     shutil.rmtree(out_dir, ignore_errors=True)
@@ -160,7 +168,7 @@ def main():
     if device == "cuda" and hasattr(model, "to"):
         model = model.to("cuda")
 
-    for idx, story in enumerate(stories, 1):
+    for idx, (mp3_name, story) in enumerate(synth_queue, 1):
         try:
             emotion = str(story.get("emotion", "normal")).strip().lower()
             if emotion not in EMOTION_PROFILES:
@@ -197,7 +205,7 @@ def main():
             wavfile.write(str(joined_wav), target_sr, (concat_arr * 32767.0).astype(np.int16))
             del parts, concat_arr
 
-            mp3_out = out_dir / f"story_{idx:02d}.mp3"
+            mp3_out = out_dir / mp3_name
             af = (
                 f"atempo={prof['atempo']},highpass=f=80,"
                 "loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95,apad=pad_dur=0.25"
@@ -216,7 +224,7 @@ def main():
             dur_s = float(dur_res.stdout.strip() or 0)
             print(f"Generated {mp3_out.name} ({dur_s:.2f}s) [model=IndicF5, emotion={emotion}, speed={prof['atempo']}, ref={raw_ref.name}]")
         except Exception as exc:
-            print(f"ERROR on story_{idx:02d}: {exc} (continuing batch)")
+            print(f"ERROR on {mp3_name}: {exc} (continuing batch)")
         finally:
             gc.collect()
             if device == "cuda":

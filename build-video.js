@@ -237,8 +237,12 @@ async function main() {
   fs.mkdirSync(tempDir, { recursive: true });
 
   const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
-  const allStories = Array.isArray(data.stories) ? data.stories : [];
-  if (!allStories.length) throw new Error('No stories found in stories.json');
+  const shortIdArg = process.argv.find((a) => a.startsWith('--short-id='));
+  const shortIdFilter = shortIdArg ? shortIdArg.split('=')[1].trim() : '';
+  const allStories = templateMode === 'shorts'
+    ? (Array.isArray(data.shorts) ? data.shorts : [])
+    : (Array.isArray(data.stories) ? data.stories : []);
+  if (!allStories.length) throw new Error(`No ${templateMode === 'shorts' ? 'shorts' : 'stories'} found in stories.json`);
 
   const finalPath = path.join(workDir, 'selected_final.json');
   if (fs.existsSync(finalPath)) {
@@ -261,10 +265,12 @@ async function main() {
   const themeColor = themeColorArg ? themeColorArg.split('=')[1].trim() : '';
   const startIdx = Math.max(0, Number(startArg ? startArg.split('=')[1] : 0) || 0);
   const limitCount = limitArg ? Math.max(1, Number(limitArg.split('=')[1]) || 0) : 0;
-  const stories = slotKeyFilter
-    ? allStories.filter((s) => s.slotKey === slotKeyFilter)
-    : (limitCount > 0 ? allStories.slice(startIdx, startIdx + limitCount) : allStories.slice(startIdx));
-  if (!stories.length) throw new Error(`No stories in slice slotKey=${slotKeyFilter || 'none'} start=${startIdx} limit=${limitCount}`);
+  const stories = shortIdFilter
+    ? allStories.filter((s) => s.id === shortIdFilter)
+    : (slotKeyFilter
+      ? allStories.filter((s) => s.slotKey === slotKeyFilter)
+      : (limitCount > 0 ? allStories.slice(startIdx, startIdx + limitCount) : allStories.slice(startIdx)));
+  if (!stories.length) throw new Error(`No stories in slice shortId=${shortIdFilter || 'none'} slotKey=${slotKeyFilter || 'none'} start=${startIdx} limit=${limitCount}`);
   if (slotLabelArg || slotKeyFilter) {
     console.log(`Rendering slot [${slotKeyFilter || resolvedSlotLabel}]: ${stories.length} items (theme=${themeColor || 'default'})`);
   }
@@ -337,9 +343,12 @@ async function main() {
     for (let i = 0; i < stories.length; i++) {
       const s = stories[i];
       const storyNum = Number(s.id || (startIdx + i + 1));
-      const numPad = String(storyNum).padStart(2, '0');
+      const numPad = Number.isFinite(storyNum) ? String(storyNum).padStart(2, '0') : '';
       const relAudioPath = s.audioFile ? path.resolve(workDir, s.audioFile) : '';
-      const runAudioCandidate = path.join(ctx.audioDir, `story_${numPad}.mp3`);
+      const defaultAudioName = templateMode === 'shorts'
+        ? `${s.id || `short_${String(i + 1).padStart(2, '0')}`}.mp3`
+        : `story_${numPad}.mp3`;
+      const runAudioCandidate = path.join(ctx.audioDir, defaultAudioName);
       const voPath = (relAudioPath && fs.existsSync(relAudioPath))
         ? relAudioPath
         : (fs.existsSync(runAudioCandidate) ? runAudioCandidate : '');
