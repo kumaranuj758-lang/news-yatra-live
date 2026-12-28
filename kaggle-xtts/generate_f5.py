@@ -133,7 +133,7 @@ def main():
     hf_token = (os.getenv("HF_TOKEN", "") or EMBEDDED_HF_TOKEN).strip() or None
     stories_path = find_stories_json()
     data = json.loads(stories_path.read_text(encoding="utf-8"))
-    stories = data.get("stories", [])[:50]
+    stories = data.get("stories", [])[:165]
     if not stories:
         raise RuntimeError("No stories found in stories.json")
     print(f"Loaded {len(stories)} stories for IndicF5 synthesis (from {stories_path}).")

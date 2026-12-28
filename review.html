@@ -310,6 +310,14 @@
     </div>
   </div>
 
+  <div id="slots-control-bar" class="story-card" style="display:none;border-color:#38bdf8;">
+    <div class="story-head" style="margin-bottom:8px;">
+      <div class="story-title" style="color:#38bdf8;">📺 Daily Slots — Independent Verify &amp; Approve (7 Slots)</div>
+      <button class="filter-btn active" onclick="selectSlotFilter('all')">All Slots</button>
+    </div>
+    <div id="slots-buttons-grid" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+  </div>
+
   <div id="seo-panel" class="story-card" style="display:none;border-color:#facc15;">
     <div class="story-head" style="margin-bottom:8px;">
       <div class="story-title" style="color:#facc15;">🎬 YouTube Viral SEO Metadata</div>
@@ -355,6 +363,8 @@ window.__REVIEW_DATA__ = null;
   <script>
     let reviewData = null;
     let activeFilter = 'all';
+    let activeSlotFilter = 'all';
+    let slotApprovalsState = {};
     const IS_LOCAL_SERVER = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3456';
 
     function getFallbackSessionIST() {
@@ -673,8 +683,92 @@ window.__REVIEW_DATA__ = null;
       document.getElementById('meta-summary').textContent =
         `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Generated: ${reviewData.generated_at || ''}`;
       checkUploadZipBanner();
+      renderSlotsControlBar();
       populateYtSeoPanel();
       render();
+    }
+
+    function selectSlotFilter(sk) {
+      activeSlotFilter = sk;
+      renderSlotsControlBar();
+      render();
+    }
+
+    function renderSlotsControlBar() {
+      const bar = document.getElementById('slots-control-bar');
+      const grid = document.getElementById('slots-buttons-grid');
+      if (!bar || !grid) return;
+      const manifest = reviewData?.slotsManifest || [];
+      if (!manifest.length) { bar.style.display = 'none'; return; }
+      bar.style.display = 'block';
+      grid.innerHTML = manifest.map((m) => {
+        const st = slotApprovalsState[m.slotKey]?.status || m.status || 'pending';
+        const isSel = activeSlotFilter === m.slotKey;
+        const badgeIcon = st === 'ready' ? '✅ Ready' : st === 'rendering' ? '⏳ Rendering' : st === 'approved' ? '✓ Approved' : '🕒 Pending';
+        return `
+          <div style="background:#061838;border:2px solid ${isSel ? '#facc15' : (m.themeColor || '#1e3a8a')};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-width:190px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;" onclick="selectSlotFilter('${m.slotKey}')">
+              <strong style="font-size:12px;color:#fff;">${m.slotKey} (${m.storyCount})</strong>
+              <span class="badge" style="background:${m.themeColor || '#1e3a8a'};color:#fff;">${badgeIcon}</span>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;">${m.windowLabel || m.title}</div>
+            <button class="btn-approve ${st === 'approved' || st === 'ready' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${st === 'approved' ? '✓ Verified &amp; Approved' : '✓ Verify / Approve Slot'}</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function approveSingleSlot(slotKey) {
+      const slotStories = (reviewData?.stories || []).filter((s) => (s.slotKey || 'slot01') === slotKey);
+      if (!slotStories.length) return;
+      for (const s of slotStories) {
+        s.needs_fix = false;
+        s.approved = true;
+        (s.scenes || []).forEach((sc) => { sc.approved = true; });
+      }
+      const manifestEntry = (reviewData?.slotsManifest || []).find((m) => m.slotKey === slotKey) || {};
+      const slotPayload = {
+        status: 'approved',
+        approved_at: new Date().toISOString(),
+        slotKey,
+        ytTitle: reviewData?.ytTitle || manifestEntry.ytTitle || '',
+        ytDescription: reviewData?.ytDescription || manifestEntry.ytDescription || '',
+        ytTags: reviewData?.ytTags || manifestEntry.ytTags || '',
+        stories: slotStories.map((s) => ({
+          id: s.id,
+          slotKey,
+          headline: s.headline,
+          story_type: s.story_type,
+          images: (s.scenes || []).map((sc) => {
+            const opts = sc.options || [];
+            const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+            return opts[idx] ? opts[idx].file : null;
+          }).filter(Boolean)
+        }))
+      };
+      slotApprovalsState[slotKey] = slotPayload;
+      renderSlotsControlBar();
+      render();
+      const statusEl = document.getElementById('build-status');
+      if (IS_LOCAL_SERVER) {
+        await fetch('/api/approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(slotPayload)
+        }).catch(() => {});
+        statusEl.textContent = `✅ ${slotKey} स्थानीय सर्वर पर मंज़ूर हो गया!`;
+      } else if (location.protocol.startsWith('http')) {
+        try {
+          await patchFirestoreFields({
+            session: getActiveSession(),
+            slotApprovals: slotApprovalsState,
+            approvedAt: new Date().toISOString()
+          });
+          statusEl.textContent = `✅ ${slotKey} Firestore में Approved सेव हो गया! अब सिर्फ यही slot रेंडर होगा।`;
+        } catch (err) {
+          statusEl.textContent = 'Firestore Error: ' + err.message;
+        }
+      }
     }
 
     async function checkUploadZipBanner() {
@@ -686,6 +780,12 @@ window.__REVIEW_DATA__ = null;
         if (!res.ok) return;
         const doc = await res.json();
         const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';
+        const fsSlotApprovals = doc?.fields?.slotApprovals?.mapValue?.fields || {};
+        for (const [sk, sv] of Object.entries(fsSlotApprovals)) {
+          const stVal = sv?.mapValue?.fields?.status?.stringValue;
+          if (stVal) slotApprovalsState[sk] = { ...(slotApprovalsState[sk] || {}), status: stVal };
+        }
+        renderSlotsControlBar();
         if (zipUrl) {
           const banner = document.getElementById('zip-download-banner');
           const link = document.getElementById('zip-download-link');
@@ -702,6 +802,7 @@ window.__REVIEW_DATA__ = null;
       const root = document.getElementById('stories-container');
       root.innerHTML = '';
       (reviewData.stories || []).forEach((story, sIdx) => {
+        if (activeSlotFilter !== 'all' && (story.slotKey || 'slot01') !== activeSlotFilter) return;
         const stStatus = getStoryStatus(story);
         if (activeFilter !== 'all' && stStatus !== activeFilter) return;
         const card = document.createElement('div');

@@ -657,6 +657,9 @@ def process_story_for_review(story: dict, output_dir: str, hashes_file: str, log
     logger.info(f"Story {story_id} stats: {stats}")
     return {
         "id": story_id,
+        "slotKey": story.get("slotKey", "slot01"),
+        "slotLabel": story.get("slotLabel", ""),
+        "slotThemeColor": story.get("slotThemeColor", "#1d4ed8"),
         "headline": headline,
         "category": story.get("category", ""),
         "audioFile": story.get("audioFile", ""),
@@ -714,6 +717,7 @@ def build_review_bundle(stories_json_path: str, work_dir: str, rerun_flagged: bo
         "ytTitle": data.get("ytTitle", ""),
         "ytDescription": data.get("ytDescription", ""),
         "ytTags": data.get("ytTags", ""),
+        "slotsManifest": data.get("slotsManifest", []),
         "stories": review_stories,
     }
     with open(review_json_path, "w", encoding="utf-8") as f:

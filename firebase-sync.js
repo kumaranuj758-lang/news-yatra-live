@@ -105,10 +105,40 @@ async function pullApproved(fb, session) {
   }
   const data = doc.data() || {};
   console.log(`Firestore ${session} status:`, data.status || 'unknown');
-  if (data.selectedFinal && Array.isArray(data.selectedFinal.stories)) {
-    fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(data.selectedFinal, null, 2), 'utf8');
-    console.log('Wrote selected_final.json from Firestore.');
+  const merged = data.selectedFinal && Array.isArray(data.selectedFinal.stories) ? { ...data.selectedFinal } : { stories: [] };
+  if (data.slotApprovals && typeof data.slotApprovals === 'object') {
+    merged.slotApprovals = data.slotApprovals;
+    const byId = new Map((merged.stories || []).map((s) => [s.id, s]));
+    for (const [sk, sa] of Object.entries(data.slotApprovals)) {
+      if (sa && Array.isArray(sa.stories)) {
+        for (const st of sa.stories) {
+          byId.set(st.id, { ...st, slotKey: sk });
+        }
+      }
+    }
+    merged.stories = Array.from(byId.values());
   }
+  if ((merged.stories && merged.stories.length) || merged.slotApprovals) {
+    fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(merged, null, 2), 'utf8');
+    console.log(`Wrote selected_final.json from Firestore (${(merged.stories || []).length} stories, slotApprovals=${Object.keys(merged.slotApprovals || {}).length}).`);
+  }
+}
+
+async function setSlotStatus(fb, session, slotKey, slotStatus) {
+  const { db, admin } = fb;
+  if (!slotKey || !slotStatus) throw new Error('--slot-key and --slot-status required');
+  await db.collection('news_yatra_bulletins').doc(session).set(
+    {
+      slotApprovals: {
+        [slotKey]: {
+          status: slotStatus,
+          updatedAt: admin.firestore.FieldValue.serverTimestamp()
+        }
+      }
+    },
+    { merge: true }
+  );
+  console.log(`Updated Firestore ${session}.slotApprovals.${slotKey}.status=${slotStatus}`);
 }
 
 async function pushApproved(fb, session, finalDataArg) {
@@ -277,6 +307,10 @@ async function main() {
     const slotId = getArgValue('--slot-id=', '');
     const assetDeleted = process.argv.includes('--asset-deleted');
     await completeSlot(fb, slotId, assetDeleted);
+  } else if (process.argv.includes('--set-slot-status')) {
+    const slotKey = getArgValue('--slot-key=', '');
+    const slotStatus = getArgValue('--slot-status=', '');
+    await setSlotStatus(fb, session, slotKey, slotStatus);
   } else {
     throw new Error('Specify --push-draft, --push-approved, --pull-approved, --push-rendered, --push-live-queue, --claim-next-slot, or --complete-slot');
   }

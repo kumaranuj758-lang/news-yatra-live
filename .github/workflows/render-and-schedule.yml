@@ -14,6 +14,11 @@ on:
           - morning
           - afternoon
           - evening
+      slot_key:
+        description: "Specific slot to render (or all_approved)"
+        required: false
+        default: "all_approved"
+        type: string
 
 permissions:
   actions: read
@@ -126,8 +131,10 @@ jobs:
           fi
           ls -lh "$RUN_AUDIO"/story_*.mp3 2>/dev/null || ls -lh audio/story*.mp3
 
-      - name: Render 3-hour rotation slot videos (Live + Upload) with unique IDs
+      - name: Render newly approved slot videos (Live + Upload) selectively
         id: slots
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           node -e "
             const fs = require('fs');
@@ -135,43 +142,68 @@ jobs:
             const { execFileSync } = require('child_process');
             const istDate = '${{ steps.meta.outputs.ist_date }}';
             const session = '${{ inputs.session }}';
+            const reqSlot = '${{ inputs.slot_key || 'all_approved' }}';
             const runDir = '${{ steps.meta.outputs.run_dir }}';
             const releaseTag = 'batch-' + istDate;
 
             const sPath = fs.existsSync(path.join(runDir, 'stories.json')) ? path.join(runDir, 'stories.json') : 'stories.json';
             const sData = JSON.parse(fs.readFileSync(sPath, 'utf8'));
             const fData = fs.existsSync('selected_final.json') ? JSON.parse(fs.readFileSync('selected_final.json', 'utf8')) : {};
-            const total = (sData.stories || []).length;
-            const slotSize = 25;
-            const slotCount = Math.max(1, Math.ceil(total / slotSize));
+            const slotApprovals = fData.slotApprovals || {};
+            const manifest = Array.isArray(sData.slotsManifest) && sData.slotsManifest.length
+              ? sData.slotsManifest
+              : [{ slotKey: 'slot01', title: sData.title || 'News Yatra', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, storyCount: (sData.stories || []).length }];
+
+            const hasPerSlotApprovals = Object.keys(slotApprovals).length > 0;
             const queueItems = [];
 
-            for (let idx = 0; idx < slotCount; idx++) {
-              const start = idx * slotSize;
-              const startHr = 6 + idx * 3;
-              const endHr = startHr + 3;
+            for (let idx = 0; idx < manifest.length; idx++) {
+              const m = manifest[idx];
+              if (reqSlot !== 'all_approved' && m.slotKey !== reqSlot) continue;
+              const approvalStatus = slotApprovals[m.slotKey]?.status || (hasPerSlotApprovals ? 'pending' : 'approved');
+              if (approvalStatus !== 'approved') {
+                console.log('Skipping slot ' + m.slotKey + ' (status=' + approvalStatus + ').');
+                continue;
+              }
               const pad = (n) => String(n).padStart(2, '0');
-              const slotId = istDate + '_slot' + pad(idx + 1) + '_' + pad(startHr % 24) + '-' + pad(endHr % 24);
+              const sHr = Number(m.startHr ?? (6 + idx * 3));
+              const eHr = Number(m.endHr ?? (sHr + 3));
+              const slotId = istDate + '_' + m.slotKey + '_' + pad(sHr % 24) + '-' + pad(eHr % 24);
               const liveFile = path.join(runDir, 'live_' + slotId + '.mp4');
               const uploadFile = path.join(runDir, 'upload_' + slotId + '.mp4');
-              const label = 'SLOT ' + (idx + 1) + ' (' + pad(startHr % 24) + ':00-' + pad(endHr % 24) + ':00)';
+              const label = m.title + ' (' + (m.windowLabel || '') + ')';
 
-              console.log('=== Rendering ' + slotId + ' (start=' + start + ', limit=' + slotSize + ') ===');
-              execFileSync('node', ['build-video.js', '--session=' + session, '--date=' + istDate, '--template=live', '--start=' + start, '--limit=' + slotSize, '--slot-label=' + label, '--out=' + liveFile], { stdio: 'inherit' });
-              execFileSync('node', ['build-video.js', '--session=' + session, '--date=' + istDate, '--template=upload', '--start=' + start, '--limit=' + slotSize, '--slot-label=' + label, '--out=' + uploadFile], { stdio: 'inherit' });
+              try {
+                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=' + session, '--slot-key=' + m.slotKey, '--slot-status=rendering'], { stdio: 'inherit' });
+              } catch {}
 
+              console.log('=== Selective Render ' + slotId + ' (slotKey=' + m.slotKey + ', theme=' + (m.themeColor || '') + ') ===');
+              const slotArgs = ['build-video.js', '--session=' + session, '--date=' + istDate, '--slot-label=' + label, '--theme-color=' + (m.themeColor || '#1d4ed8')];
+              if (Array.isArray(sData.slotsManifest) && sData.slotsManifest.length) {
+                slotArgs.push('--slot-key=' + m.slotKey);
+              }
+              execFileSync('node', [...slotArgs, '--template=live', '--out=' + liveFile], { stdio: 'inherit' });
+              execFileSync('node', [...slotArgs, '--template=upload', '--out=' + uploadFile], { stdio: 'inherit' });
+
+              const sa = slotApprovals[m.slotKey] || {};
               queueItems.push({
                 id: slotId,
+                slotKey: m.slotKey,
                 slotNumber: idx + 1,
-                windowLabel: label,
-                storyCount: Math.min(slotSize, Math.max(0, total - start)),
+                startHr: sHr,
+                endHr: eHr,
+                windowLabel: m.windowLabel || label,
+                storyCount: m.storyCount || 0,
                 releaseTag,
                 assetName: 'live_' + slotId + '.mp4',
                 uploadAssetName: 'upload_' + slotId + '.mp4',
-                ytTitle: fData.ytTitle || sData.ytTitle || '',
-                ytDescription: fData.ytDescription || sData.ytDescription || '',
-                ytTags: fData.ytTags || sData.ytTags || ''
+                ytTitle: sa.ytTitle || fData.ytTitle || m.ytTitle || sData.ytTitle || '',
+                ytDescription: sa.ytDescription || fData.ytDescription || m.ytDescription || sData.ytDescription || '',
+                ytTags: sa.ytTags || fData.ytTags || m.ytTags || sData.ytTags || ''
               });
+            }
+            if (!queueItems.length) {
+              console.log('No newly approved slots to render.');
             }
             fs.writeFileSync('live_queue.json', JSON.stringify(queueItems, null, 2), 'utf8');
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'release_tag=' + releaseTag + '\n');
@@ -180,6 +212,7 @@ jobs:
 
       - name: Build single downloadable Upload ZIP bundle & SEO text file
         id: bundle
+        if: steps.slots.outputs.slot_count != '0'
         run: |
           IST_DATE="${{ steps.meta.outputs.ist_date }}"
           RUN_DIR="${{ steps.meta.outputs.run_dir }}"
@@ -200,10 +233,9 @@ jobs:
             };
             const seoLines = [];
             items.forEach((it, idx) => {
-              const startHr = 6 + idx * 3;
-              const endHr = startHr + 3;
-              const pad = (n) => String(n).padStart(2, '0');
-              const friendlyName = istDate + '_' + fmtHr(startHr) + '_to_' + fmtHr(endHr) + '_slot' + pad(idx + 1) + '.mp4';
+              const startHr = Number(it.startHr ?? (6 + idx * 3));
+              const endHr = Number(it.endHr ?? (startHr + 3));
+              const friendlyName = istDate + '_' + fmtHr(startHr) + '_to_' + fmtHr(endHr) + '_' + (it.slotKey || ('slot' + (idx + 1))) + '.mp4';
               const src = path.join(runDir, it.uploadAssetName);
               if (fs.existsSync(src)) {
                 fs.copyFileSync(src, path.join('upload_bundle', friendlyName));
@@ -221,6 +253,7 @@ jobs:
           echo "zip_url=https://github.com/${{ github.repository }}/releases/download/${{ steps.slots.outputs.release_tag }}/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Publish all slot MP4s & Upload ZIP to dated GitHub Release (batch-YYYY-MM-DD) & clean local live MP4s
+        if: steps.slots.outputs.slot_count != '0'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -230,14 +263,26 @@ jobs:
           rm -f "${{ steps.meta.outputs.run_dir }}"/live_*.mp4
           echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG and removed local live_*.mp4 copies."
 
-      - name: Push slot metadata to Firestore live_queue & mark rendered
+      - name: Push slot metadata to Firestore live_queue & mark slots ready
+        if: steps.slots.outputs.slot_count != '0'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           node firebase-sync.js --push-live-queue --queue-json=live_queue.json
           node firebase-sync.js --push-rendered --session=${{ inputs.session }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
+          node -e "
+            const fs = require('fs');
+            const { execFileSync } = require('child_process');
+            const items = JSON.parse(fs.readFileSync('live_queue.json', 'utf8'));
+            for (const it of items) {
+              if (it.slotKey) {
+                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=${{ inputs.session }}', '--slot-key=' + it.slotKey, '--slot-status=ready'], { stdio: 'inherit' });
+              }
+            }
+          "
 
       - name: Upload rendered Upload MP4 artifacts
+        if: steps.slots.outputs.slot_count != '0'
         uses: actions/upload-artifact@v4
         with:
           name: news-yatra-rendered-${{ steps.meta.outputs.ist_date }}-${{ inputs.session }}
@@ -286,7 +331,7 @@ jobs:
           "
 
       - name: Send Telegram success notification
-        if: success()
+        if: success() && steps.slots.outputs.slot_count != '0'
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}

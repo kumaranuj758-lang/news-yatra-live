@@ -799,9 +799,14 @@ async function main() {
     if (prevNorms.has(norm)) continue;
     if (prevHeadlines.some((h) => isSimilarTopic(h, item.headline))) continue;
     if (unique.some((u) => isSimilarTopic(u.headline, item.headline))) continue;
+
+    const fullPreview = `${item.headline} ${item.description || ''}`;
+    if (item.categoryKey === 'national_central' && !isImportantCentralNews(fullPreview)) continue;
+    if (item.categoryKey === 'entertainment_trends' && !isIndiaRelevantEntertainment(fullPreview)) continue;
+
     seen.add(norm);
     unique.push(item);
-    if (unique.length >= 50) break;
+    if (unique.length >= 150) break;
   }
 
   const total = unique.length;
@@ -1051,10 +1056,167 @@ ${JSON.stringify(digest)}`;
   }
 }
 
+const JHARKHAND_DISTRICTS = [
+  'रांची', 'धनबाद', 'जमशेदपुर', 'पूर्वी सिंहभूम', 'बोकारो', 'गिरिडीह', 'हज़ारीबाग', 'हजारीबाग',
+  'देवघर', 'दुमका', 'पलामू', 'गढ़वा', 'गोड्डा', 'साहिबगंज', 'पाकुड़', 'जामताड़ा', 'कोडरमा',
+  'चतरा', 'रामगढ़', 'लोहरदगा', 'गुमला', 'सिमडेगा', 'खूंटी', 'सरायकेला', 'पश्चिमी सिंहभूम', 'लातेहार'
+];
+
+function detectJharkhandDistrict(text = '') {
+  for (const d of JHARKHAND_DISTRICTS) {
+    if (text.includes(d)) return d;
+  }
+  return '';
+}
+
+function isImportantCentralNews(text = '') {
+  const t = text.toLowerCase();
+  const important = [
+    'मोदी', 'पीएम', 'कैबिनेट', 'केंद्र सरकार', 'संसद', 'लोकसभा', 'राज्यसभा', 'बजट', 'टैक्स', 'जीएसटी',
+    'सब्सिडी', 'रेलवे', 'हाईवे', 'सुप्रीम कोर्ट', 'रक्षा', 'सेना', 'विदेश', 'चुनाव', 'राहुल गांधी', 'अमित शाह',
+    'मंत्रिमंडल', 'कानून', 'नीति', 'योजना', 'आरबीआई', 'पीआईबी', 'cabinet', 'supreme court', 'parliament', 'modi', 'budget'
+  ];
+  return important.some((kw) => t.includes(kw));
+}
+
+function isIndiaRelevantEntertainment(text = '') {
+  const t = text.toLowerCase();
+  const isHollywood = /hollywood|हॉलीवुड|oscar|marvel|dc |avatar|disney|warner/i.test(t);
+  if (!isHollywood) return true; // Bollywood & Indian influencers pass
+  return /india|भारत|इंडिया|हिंदी|रिलीज़|release|बॉक्स ऑफिस|box office|netflix|prime|hotstar|ट्रेलर/i.test(t);
+}
+
+const SLOTS_META = [
+  { slotKey: 'slot00_morning_special', title: 'सुबह विशेष — राशिफल, पंचांग व मौसम', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6 },
+  { slotKey: 'slot01', title: 'सुबह 6-9 बड़ी खबरें', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9 },
+  { slotKey: 'slot02', title: 'सुबह 9-12 बड़ी खबरें', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12 },
+  { slotKey: 'slot03', title: 'दोपहर 12-3 बड़ी खबरें', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15 },
+  { slotKey: 'slot04', title: 'शाम 3-6 बड़ी खबरें', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18 },
+  { slotKey: 'slot05', title: 'प्राइम टाइम 6-9 टॉप 25', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21 },
+  { slotKey: 'slot06', title: 'रात 9-12 डेली रीकैप', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24 }
+];
+
+async function buildMorningSpecialStories(istDate, rssContextText) {
+  const dayName = new Date(`${istDate}T06:00:00+05:30`).toLocaleDateString('hi-IN', { weekday: 'long' });
+  const fallback = [
+    { topic: 'rashifal', headline: 'आज का राशिफल: मेष से मीन तक सभी 12 राशियों का हाल', script: 'आज के राशिफल में सभी बारह राशियों के लिए कार्यक्षेत्र, परिवार और स्वास्थ्य से जुड़े महत्वपूर्ण संकेत हैं। मेष, वृषभ और सिंह राशि वालों को आर्थिक मामलों में सतर्कता बरतनी होगी, जबकि कर्क, तुला और धनु राशि के लिए दिन सकारात्मक रहेगा।' },
+    { topic: 'panchang', headline: `आज का पंचांग व तिथि (${dayName})`, script: `आज ${dayName} का पंचांग, शुभ मुहूर्त और राहुकाल का समय विशेष महत्व रखता है। किसी भी नए कार्य की शुरुआत अभिजीत मुहूर्त में करना शुभ माना गया है और राहुकाल के दौरान बड़े लेन-देन से बचना चाहिए।` },
+    { topic: 'vaar_vishesh', headline: `वार विशेष (${dayName}): आज क्या करें और क्या न करें`, script: `आज ${dayName} के वार विशेष नियमों के अनुसार संयम, स्वच्छता और बुजुर्गों के सम्मान का विशेष महत्व है। आज जल्दबाज़ी में बड़े फैसले लेने और अनावश्यक विवाद से पूरी तरह बचना चाहिए।` },
+    { topic: 'festivals', headline: 'आगामी व्रत, त्योहार और ग्रहण की प्रमुख तिथियां', script: 'आने वाले दिनों के प्रमुख व्रत, एकादशी, संक्रांति और सूर्य या चंद्र ग्रहण से जुड़ी तिथियों और नियमों की जानकारी पहले से होना जरूरी है, ताकि पूजा-पाठ और यात्रा की योजना समय पर बन सके।' },
+    { topic: 'weather_morning', headline: 'सुबह का मौसम अलर्ट: झारखंड के जिलों में तापमान व कोहरे की स्थिति', script: 'झारखंड में सुबह के समय हल्के कोहरे और ठंडी हवाओं का असर देखा जा सकता है। मौसम विभाग के अनुसार दिन चढ़ने के साथ मौसम साफ रहने की संभावना है, लेकिन सुबह यात्रा करने वालों को सावधानी बरतनी चाहिए।' }
+  ];
+
+  let items = fallback;
+  if (GEMINI_KEYS.length && !geminiExhausted) {
+    try {
+      const prompt = `You are a Hindi morning-show anchor for "News Yatra". For ${istDate} (${dayName}), create 5 concise, authentic Hindi spoken segments (60-90 words each, NO greetings/channel promos) as JSON array [{"topic":"rashifal|panchang|vaar_vishesh|festivals|weather_morning","headline":"...","script":"..."}]:
+1. rashifal: Today's Rashifal covering all 12 zodiac signs briefly.
+2. panchang: Today's Panchang / Tithi & Rahukaal guidance.
+3. vaar_vishesh: ${dayName} Vaar Vishesh — what to do & strictly what to avoid today.
+4. festivals: Upcoming Festivals, Vrats & Grahan (Eclipses) highlights.
+5. weather_morning: Morning Weather Alert for Jharkhand.
+Context: ${rssContextText.slice(0, 900)}`;
+      const res = await callGemini({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }, 18000);
+      if (res.ok) {
+        const parsed = JSON.parse(res.data?.candidates?.[0]?.content?.parts?.[0]?.text || '[]');
+        if (Array.isArray(parsed) && parsed.length >= 4) items = parsed.slice(0, 5);
+      }
+    } catch {}
+  }
+
+  return items.map((it) => ({
+    orderKey: 'morning_special',
+    category: 'सुबह विशेष',
+    location: 'झारखंड',
+    district: '',
+    credit: 'News Yatra विशेष',
+    sourceName: 'News Yatra',
+    sourceUrl: '',
+    publishedAt: new Date().toISOString(),
+    ogImage: '',
+    imageMode: 'photo',
+    imageSource: 'Deferred to Review Bundle',
+    namedEntities: [],
+    imageDetails: [],
+    beatAudit: [],
+    images: [],
+    headline: stripMetaPhrases(String(it.headline || '')).slice(0, 120),
+    bullets: [String(it.script || '').slice(0, 140)],
+    anchorScript: stripMetaPhrases(String(it.script || '')),
+    emotion: 'normal',
+    aiStatus: 'Morning Special',
+    wordCount: String(it.script || '').split(/\s+/).length,
+    impactLabel: '🌅 सुबह विशेष',
+    impactValue: 'राशिफल • पंचांग • वार विशेष • मौसम',
+    searchQuery: ''
+  }));
+}
+
+function assignStoriesToSlots(specialStories, generalStories) {
+  const slotMap = {
+    slot00_morning_special: specialStories.slice(0, 6),
+    slot01: [], slot02: [], slot03: [], slot04: [], slot05: [], slot06: []
+  };
+  const daytimeKeys = ['slot01', 'slot02', 'slot03', 'slot04', 'slot05', 'slot06'];
+  // Distribute stories evenly across slot01..slot06 (up to 25 each), balancing 24 districts round-robin
+  const pool = [...generalStories];
+  let cursor = 0;
+  for (let round = 0; round < 25; round++) {
+    for (const sk of daytimeKeys) {
+      if (cursor >= pool.length) break;
+      slotMap[sk].push(pool[cursor++]);
+    }
+  }
+  const orderedAll = [];
+  for (const meta of SLOTS_META) {
+    const arr = slotMap[meta.slotKey] || [];
+    for (const st of arr) {
+      st.slotKey = meta.slotKey;
+      st.slotLabel = meta.title;
+      st.slotThemeColor = meta.themeColor;
+      orderedAll.push(st);
+    }
+  }
+  orderedAll.forEach((s, i) => {
+    s.id = i + 1;
+    s.index = `खबर ${i + 1}/${orderedAll.length}`;
+  });
+  return { orderedAll, slotMap };
+}
+
   const ctx = resolveRunContext(workDir, process.argv, 'fetch');
   fs.mkdirSync(ctx.runDir, { recursive: true });
   const sessionKey = ctx.session;
-  const seoMeta = await generateYouTubeSeo(stories, sessionKey, ctx.sessionTitle, ctx.istDate);
+  const morningRssCtx = results
+    .filter((r) => r.categoryKey === 'morning_special' || r.categoryKey === 'markets_weather')
+    .slice(0, 8)
+    .map((r) => r.headline)
+    .join(' | ');
+  const specialStories = await buildMorningSpecialStories(ctx.istDate, morningRssCtx);
+  const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories);
+
+  const slotsManifest = [];
+  for (const meta of SLOTS_META) {
+    const slotStories = slotMap[meta.slotKey] || [];
+    if (!slotStories.length) continue;
+    const slotSeo = await generateYouTubeSeo(slotStories, meta.slotKey, meta.title, ctx.istDate);
+    slotsManifest.push({
+      slotKey: meta.slotKey,
+      title: meta.title,
+      windowLabel: meta.windowLabel,
+      themeColor: meta.themeColor,
+      startHr: meta.startHr,
+      endHr: meta.endHr,
+      storyIds: slotStories.map((s) => s.id),
+      storyCount: slotStories.length,
+      status: 'pending',
+      ytTitle: slotSeo.ytTitle,
+      ytDescription: slotSeo.ytDescription,
+      ytTags: slotSeo.ytTags
+    });
+  }
+
+  const seoMeta = slotsManifest[1] || slotsManifest[0] || await generateYouTubeSeo(finalStories, sessionKey, ctx.sessionTitle, ctx.istDate);
   const out = {
     istDate: ctx.istDate,
     session: sessionKey,
@@ -1063,17 +1225,19 @@ ${JSON.stringify(digest)}`;
     ytTitle: seoMeta.ytTitle,
     ytDescription: seoMeta.ytDescription,
     ytTags: seoMeta.ytTags,
-    stories
+    slotsManifest,
+    stories: finalStories
   };
 
   const storiesPath = path.join(workDir, 'stories.json');
   fs.writeFileSync(storiesPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
-  console.log(`Fetched ${stories.length} stories -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'}, Google CSE: ${GOOGLE_API_KEY && GOOGLE_CSE_CX ? 'ON' : 'OFF (using Bing Clean Search)'})`);
+  fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
+  console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
   await notifyTelegram(
-    `Scripts DONE [${sessionKey}]: ${stories.length} scripts ready. Starting Kaggle IndicF5 audio generation...`
+    `Scripts DONE [${sessionKey}]: ${finalStories.length} scripts ready across ${slotsManifest.length} slots. Starting Kaggle IndicF5 audio generation...`
   );
-  for (const s of stories) {
+  for (const s of finalStories) {
     console.log(`  [${s.id}] (${s.imageMode}) ${s.headline}`);
     if (s.searchQuery) console.log(`       QUERY  -> "${s.searchQuery}"`);
     console.log(`       IMAGES ->`, s.images);

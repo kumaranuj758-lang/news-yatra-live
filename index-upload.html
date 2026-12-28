@@ -673,6 +673,15 @@
 
     window.setStoryData = function (data) {
       if (data.slotLabel) document.getElementById('slotLabel').textContent = data.slotLabel;
+      if (data.slotThemeColor) {
+        const topBar = document.querySelector('.top-bar');
+        const slotEl = document.getElementById('slotLabel');
+        if (topBar) topBar.style.borderBottomColor = data.slotThemeColor;
+        if (slotEl) {
+          slotEl.style.borderColor = data.slotThemeColor;
+          slotEl.style.backgroundColor = data.slotThemeColor + '26';
+        }
+      }
       if (data.category) document.getElementById('categoryTag').textContent = data.category;
       if (data.index != null && data.total != null) {
         document.getElementById('storyCounter').textContent = `ख़बर ${data.index} / ${data.total}`;

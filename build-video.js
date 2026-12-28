@@ -231,15 +231,20 @@ async function main() {
 
   const startArg = process.argv.find((a) => a.startsWith('--start='));
   const limitArg = process.argv.find((a) => a.startsWith('--limit='));
+  const slotKeyArg = process.argv.find((a) => a.startsWith('--slot-key='));
   const slotLabelArg = process.argv.find((a) => a.startsWith('--slot-label='));
+  const themeColorArg = process.argv.find((a) => a.startsWith('--theme-color='));
+  const slotKeyFilter = slotKeyArg ? slotKeyArg.split('=')[1].trim() : '';
+  const resolvedSlotLabel = slotLabelArg ? slotLabelArg.split('=')[1] : sessionTitle;
+  const themeColor = themeColorArg ? themeColorArg.split('=')[1].trim() : '';
   const startIdx = Math.max(0, Number(startArg ? startArg.split('=')[1] : 0) || 0);
   const limitCount = limitArg ? Math.max(1, Number(limitArg.split('=')[1]) || 0) : 0;
-  const stories = limitCount > 0
-    ? allStories.slice(startIdx, startIdx + limitCount)
-    : allStories.slice(startIdx);
-  if (!stories.length) throw new Error(`No stories in slice start=${startIdx} limit=${limitCount}`);
-  if (slotLabelArg) {
-    console.log(`Rendering slot slice [${slotLabelArg.split('=')[1]}]: stories ${startIdx + 1}..${startIdx + stories.length} (${stories.length} items)`);
+  const stories = slotKeyFilter
+    ? allStories.filter((s) => s.slotKey === slotKeyFilter)
+    : (limitCount > 0 ? allStories.slice(startIdx, startIdx + limitCount) : allStories.slice(startIdx));
+  if (!stories.length) throw new Error(`No stories in slice slotKey=${slotKeyFilter || 'none'} start=${startIdx} limit=${limitCount}`);
+  if (slotLabelArg || slotKeyFilter) {
+    console.log(`Rendering slot [${slotKeyFilter || resolvedSlotLabel}]: ${stories.length} items (theme=${themeColor || 'default'})`);
   }
 
   const introDurationSec = Number(data.introDuration || 4);
@@ -347,8 +352,11 @@ async function main() {
         audioMs: Math.round(clipSec * 1000),
         startMs: 0
       };
+      const activeSlotLabel = s.slotLabel || resolvedSlotLabel;
+      const activeTheme = themeColor || s.slotThemeColor || '';
       const scenePayloads = (localImages.length ? localImages : ['']).map((imgUrl, scIdx, arr) => ({
-        slotLabel: sessionTitle,
+        slotLabel: activeSlotLabel,
+        slotThemeColor: activeTheme,
         category: s.category || 'बड़ी खबर',
         index: i + 1,
         total: stories.length,
@@ -364,9 +372,10 @@ async function main() {
       const { outWebm: storyWebm, trimStartSec: storyTrim } = await renderClip(
         browser,
         htmlPath,
-        sessionTitle,
+        activeSlotLabel,
         {
-          title: sessionTitle,
+          title: activeSlotLabel,
+          slotThemeColor: activeTheme,
           templateMode,
           scenePayloads,
           hideClock: true,
