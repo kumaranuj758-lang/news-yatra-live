@@ -276,6 +276,8 @@ async function ensureVerifiedAsset(slot, cacheDir = CACHE_DIR, verifyFn = verify
 }
 
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
+const PREFETCH_LEAD_SEC = 10 * 60; // 10 minutes before boundary
+const EARLY_EXIT_RETRY_MS = 15 * 1000; // 15s minimum wait if FFmpeg exits early
 
 /**
  * Zero-transcode FFmpeg -c copy RTMP streamer (safe for Oracle 1/8 OCPU, 1 GB RAM).
@@ -317,6 +319,39 @@ async function evaluateAndPrefetchNext({
   return { shouldSwitch: true, nextSlot, verifiedPath };
 }
 
+/**
+ * Prefetch the upcoming boundary's video 10 minutes before the boundary without stopping the current stream.
+ */
+async function evaluatePreBoundaryPrefetch({
+  currentSlot,
+  now = new Date(),
+  secondsRemaining,
+  alreadyPrefetchedAsset = '',
+  fetchSlotsFn = fetchSlotsFromPublicReleases,
+  prefetchFn = ensureVerifiedAsset
+}) {
+  if (!Number.isFinite(secondsRemaining) || secondsRemaining > PREFETCH_LEAD_SEC || secondsRemaining <= 0) {
+    return { prefetched: false, nextSlot: null, verifiedPath: '' };
+  }
+  const futureTime = new Date(now.getTime() + (secondsRemaining + 5) * 1000);
+  const slots = await fetchSlotsFn();
+  const nextSlot = pickVpsVideo(slots, futureTime);
+  if (!nextSlot || nextSlot.assetName === currentSlot.assetName || nextSlot.assetName === alreadyPrefetchedAsset) {
+    return { prefetched: false, nextSlot: null, verifiedPath: '' };
+  }
+  const verifiedPath = await prefetchFn(nextSlot, CACHE_DIR, verifyMp4WithFfprobe, [currentSlot.assetName]);
+  return { prefetched: true, nextSlot, verifiedPath };
+}
+
+function getEarlyExitDelayMs(startedAtMs, plannedDurSec, exitCode, switchedOrBoundary, nowMs = Date.now()) {
+  if (switchedOrBoundary) return 0;
+  const elapsedSec = (nowMs - startedAtMs) / 1000;
+  if (elapsedSec < Math.max(0, plannedDurSec - 5) || exitCode !== 0) {
+    return EARLY_EXIT_RETRY_MS;
+  }
+  return 0;
+}
+
 function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {}) {
   const ytKey = (process.env.YOUTUBE_STREAM_KEY || '').trim();
   const fbKey = (process.env.FACEBOOK_STREAM_KEY || '').trim();
@@ -325,9 +360,12 @@ function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {})
   const pollMs = deps.pollMs ?? POLL_INTERVAL_MS;
   const fetchSlotsFn = deps.fetchSlotsFn ?? fetchSlotsFromPublicReleases;
   const prefetchFn = deps.prefetchFn ?? ensureVerifiedAsset;
+  const startedAtMs = Date.now();
 
   return new Promise((resolve) => {
     let switchedNext = null;
+    let prefetchedNext = null;
+    let boundaryReached = false;
     let checking = false;
     const child = spawn('ffmpeg', args, {
       cwd: WORK_DIR,
@@ -335,17 +373,23 @@ function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {})
     });
 
     const endTimer = setTimeout(() => {
+      boundaryReached = true;
+      if (prefetchedNext) {
+        switchedNext = prefetchedNext;
+      }
       child.kill('SIGTERM');
     }, durationSec * 1000);
 
-    // Every 5 minutes (especially in repeat mode, and also across boundaries), check for a new slot without stopping stream
+    // Every 5 minutes: (a) switch immediately if repeat mode finds a ready current slot,
+    // and (b) 10 minutes before boundary, prefetch next slot in background without stopping stream.
     const pollTimer = setInterval(async () => {
       if (checking || switchedNext) return;
       checking = true;
       try {
+        const now = new Date();
         const res = await evaluateAndPrefetchNext({
           currentAssetName: currentSlot.assetName,
-          now: new Date(),
+          now,
           fetchSlotsFn,
           prefetchFn
         });
@@ -353,6 +397,21 @@ function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {})
           console.log(`[Oracle Streamer] Verified ${res.nextSlot.assetName} in background; switching from ${currentSlot.assetName}...`);
           switchedNext = { slot: res.nextSlot, mp4Path: res.verifiedPath };
           child.kill('SIGTERM');
+          return;
+        }
+        const elapsedSec = (Date.now() - startedAtMs) / 1000;
+        const remainingSec = durationSec - elapsedSec;
+        const pre = await evaluatePreBoundaryPrefetch({
+          currentSlot,
+          now,
+          secondsRemaining: remainingSec,
+          alreadyPrefetchedAsset: prefetchedNext?.slot?.assetName || '',
+          fetchSlotsFn,
+          prefetchFn
+        });
+        if (pre.prefetched && pre.nextSlot && pre.verifiedPath) {
+          console.log(`[Oracle Streamer] Pre-fetched next slot ${pre.nextSlot.assetName} 10m before boundary.`);
+          prefetchedNext = { slot: pre.nextSlot, mp4Path: pre.verifiedPath };
         }
       } catch (err) {
         console.warn('[Oracle Streamer] 5m background check/prefetch failed (keeping current stream):', err.message);
@@ -364,7 +423,8 @@ function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {})
     child.on('exit', (code) => {
       clearTimeout(endTimer);
       clearInterval(pollTimer);
-      resolve({ code: code ?? 0, switchedNext });
+      const retryDelayMs = getEarlyExitDelayMs(startedAtMs, durationSec, code ?? 0, Boolean(switchedNext || boundaryReached));
+      resolve({ code: code ?? 0, switchedNext, retryDelayMs });
     });
   });
 }
@@ -421,6 +481,9 @@ async function runDaemon() {
       const res = await streamWithBackgroundCheck(mp4Path, chosen, dur);
       if (res && res.switchedNext) {
         pendingNext = res.switchedNext;
+      } else if (res && res.retryDelayMs > 0) {
+        console.warn(`[Oracle Streamer] FFmpeg exited early (code=${res.code}); waiting ${Math.round(res.retryDelayMs / 1000)}s before retry...`);
+        await new Promise((r) => setTimeout(r, res.retryDelayMs));
       }
     } catch (err) {
       console.error('[Oracle Streamer] Loop error:', err.message);
@@ -444,5 +507,7 @@ module.exports = {
   cleanupOldCacheFiles,
   buildFfmpegCopyArgs,
   listVerifiedLocalSlots,
-  evaluateAndPrefetchNext
+  evaluateAndPrefetchNext,
+  evaluatePreBoundaryPrefetch,
+  getEarlyExitDelayMs
 };

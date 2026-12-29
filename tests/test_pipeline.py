@@ -309,6 +309,46 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("PREFETCH_SWITCH_OK", res.stdout)
 
+    def test_vps_pre_boundary_10m_prefetch_and_15s_early_exit_wait(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { evaluatePreBoundaryPrefetch, getEarlyExitDelayMs } = require('./vps-streamer');
+        (async () => {
+          const slot1 = { id: '2026-12-29_slot01_06-09', istDate: '2026-12-29', slotKey: 'slot01', startHr: 6, endHr: 9, assetName: 'live_2026-12-29_slot01_06-09.mp4' };
+          const slot2 = { id: '2026-12-29_slot02_09-12', istDate: '2026-12-29', slotKey: 'slot02', startHr: 9, endHr: 12, assetName: 'live_2026-12-29_slot02_09-12.mp4' };
+          // At 08:52 AM IST (8 min = 480s before 09:00 boundary), pre-boundary prefetch MUST fetch slot2
+          const t852 = new Date('2026-12-29T03:22:00Z');
+          const pre = await evaluatePreBoundaryPrefetch({
+            currentSlot: slot1,
+            now: t852,
+            secondsRemaining: 480,
+            fetchSlotsFn: async () => [slot1, slot2],
+            prefetchFn: async (s) => '/tmp/' + s.assetName
+          });
+          assert.strictEqual(pre.prefetched, true);
+          assert.strictEqual(pre.nextSlot.assetName, slot2.assetName);
+
+          // At 08:30 AM IST (30 min = 1800s before boundary), too early -> should NOT prefetch yet
+          const tooEarly = await evaluatePreBoundaryPrefetch({
+            currentSlot: slot1,
+            now: new Date('2026-12-29T03:00:00Z'),
+            secondsRemaining: 1800,
+            fetchSlotsFn: async () => [slot1, slot2],
+            prefetchFn: async () => { throw new Error('Should not prefetch 30m early'); }
+          });
+          assert.strictEqual(tooEarly.prefetched, false);
+
+          // FFmpeg early exit (e.g. crashed after 20s of a 3600s slot) -> wait >= 15000ms
+          assert.strictEqual(getEarlyExitDelayMs(1000, 3600, 1, false, 21000), 15000);
+          // Planned boundary/switch exit -> 0ms delay
+          assert.strictEqual(getEarlyExitDelayMs(1000, 3600, 0, true, 3601000), 0);
+          console.log('PREBOUNDARY_AND_RETRY_WAIT_OK');
+        })().catch((e) => { console.error(e); process.exit(1); });
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("PREBOUNDARY_AND_RETRY_WAIT_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
