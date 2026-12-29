@@ -124,6 +124,101 @@ def clear_lock(batch_id: str = ""):
         pass
 
 
+def set_active_batch(batch_id: str, session: str, branch: str = ""):
+    from huggingface_hub import hf_hub_download
+    bid = str(batch_id or "").strip()
+    sess = str(session or "").strip()
+    br = str(branch or os.getenv("GITHUB_REF_NAME") or "main").strip()
+    if not bid or not sess:
+        raise RuntimeError("set_active_batch: batch_id and session are required")
+    api, repo_id, token = get_api_and_repo()
+    pref = _branch_prefix()
+    files = api.list_repo_files(repo_id=repo_id, repo_type="dataset")
+    active_file = f"{pref}active_batch.json"
+
+    if active_file in files:
+        dl = hf_hub_download(repo_id=repo_id, filename=active_file, repo_type="dataset", token=token)
+        existing = json.loads(Path(dl).read_text(encoding="utf-8"))
+        prev_bid = str(existing.get("batch_id") or "").strip()
+        if prev_bid and prev_bid != bid:
+            done_meta = f"{pref}completed/{prev_bid}/_batch_meta.json"
+            prev_done = False
+            if done_meta in files:
+                try:
+                    cdl = hf_hub_download(repo_id=repo_id, filename=done_meta, repo_type="dataset", token=token)
+                    cmeta = json.loads(Path(cdl).read_text(encoding="utf-8"))
+                    prev_done = (
+                        cmeta.get("batch_id") == prev_bid
+                        and not cmeta.get("failedItems")
+                        and int(cmeta.get("completedCount") or 0) >= int(cmeta.get("expectedCount") or 0) > 0
+                    )
+                except Exception:
+                    prev_done = False
+            if not prev_done:
+                raise RuntimeError(
+                    f"ACTIVE_BATCH_CONFLICT: Another batch is still pending in {active_file}: "
+                    f"batch_id={prev_bid}, session={existing.get('session')}, branch={existing.get('branch')}. "
+                    "Refusing to overwrite."
+                )
+
+    payload = {
+        "batch_id": bid,
+        "session": sess,
+        "branch": br,
+        "created_at": datetime.now(timezone.utc).isoformat(),
+    }
+    tmp_p = Path("_hf_active_batch.json")
+    tmp_p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+    api.upload_file(path_or_fileobj=str(tmp_p), path_in_repo=active_file, repo_id=repo_id, repo_type="dataset")
+    tmp_p.unlink(missing_ok=True)
+    print(f"Wrote {active_file} in {repo_id}: {json.dumps(payload)}")
+
+
+def get_active_batch() -> dict:
+    from huggingface_hub import hf_hub_download
+    api, repo_id, token = get_api_and_repo()
+    pref = _branch_prefix()
+    files = api.list_repo_files(repo_id=repo_id, repo_type="dataset")
+    active_file = f"{pref}active_batch.json"
+    if active_file not in files:
+        raise RuntimeError(f"{active_file} not found in HF repo {repo_id} (no fallback to latest/date/newest).")
+    dl = hf_hub_download(repo_id=repo_id, filename=active_file, repo_type="dataset", token=token)
+    data = json.loads(Path(dl).read_text(encoding="utf-8"))
+    print(json.dumps(data, ensure_ascii=False))
+    return data
+
+
+def cancel_active_batch(batch_id: str):
+    from huggingface_hub import hf_hub_download
+    bid = str(batch_id or "").strip()
+    if not bid:
+        raise RuntimeError("cancel_active_batch: --batch-id is strictly required")
+    api, repo_id, token = get_api_and_repo()
+    pref = _branch_prefix()
+    files = api.list_repo_files(repo_id=repo_id, repo_type="dataset")
+    active_file = f"{pref}active_batch.json"
+    if active_file not in files:
+        print(f"No {active_file} present in {repo_id}; nothing to cancel.")
+        return False
+    dl = hf_hub_download(repo_id=repo_id, filename=active_file, repo_type="dataset", token=token)
+    existing = json.loads(Path(dl).read_text(encoding="utf-8"))
+    actual_bid = str(existing.get("batch_id") or "").strip()
+    if actual_bid != bid:
+        raise RuntimeError(
+            f"CANCEL_MISMATCH: {active_file} has batch_id='{actual_bid}', "
+            f"does not match entered batch_id='{bid}'. Refusing to cancel."
+        )
+    api.delete_file(path_in_repo=active_file, repo_id=repo_id, repo_type="dataset")
+    lock_file = f"{pref}pending/{bid}/tts_lock.json"
+    if lock_file in files:
+        try:
+            api.delete_file(path_in_repo=lock_file, repo_id=repo_id, repo_type="dataset")
+        except Exception:
+            pass
+    print(f"Cancelled active_batch.json for exact batch_id={bid} in {repo_id}/{pref}")
+    return True
+
+
 def list_pending_batches():
     from huggingface_hub import hf_hub_download
     api, repo_id, token = get_api_and_repo()
@@ -448,13 +543,14 @@ def pull_completed(stories_path: str, audio_dir: str, batch_id: str = ""):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed", "list-pending", "set-lock", "clear-lock", "mark-audio-used", "pull-state", "push-state", "verify-manifest"])
+    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed", "list-pending", "set-lock", "clear-lock", "set-active-batch", "get-active-batch", "cancel-batch", "mark-audio-used", "pull-state", "push-state", "verify-manifest"])
     parser.add_argument("--stories", default="stories.json")
     parser.add_argument("--session", default="")
     parser.add_argument("--date", default="")
     parser.add_argument("--audio-dir", default="audio")
     parser.add_argument("--owner", default="kaggle")
     parser.add_argument("--batch-id", default="")
+    parser.add_argument("--branch", default="")
     parser.add_argument("--local-path", default="data/seen_news.json")
     parser.add_argument("--remote-path", default="state/seen_news.json")
     args = parser.parse_args()
@@ -468,6 +564,16 @@ def main():
         set_lock(args.owner, args.batch_id, args.date)
     elif args.action == "clear-lock":
         clear_lock(args.batch_id)
+    elif args.action == "set-active-batch":
+        try:
+            set_active_batch(args.batch_id, args.session, args.branch)
+        except RuntimeError as exc:
+            print(f"ERROR: {exc}")
+            raise SystemExit(2)
+    elif args.action == "get-active-batch":
+        get_active_batch()
+    elif args.action == "cancel-batch":
+        cancel_active_batch(args.batch_id)
     elif args.action == "mark-audio-used":
         mark_audio_used(args.stories, args.audio_dir)
     elif args.action == "pull-state":

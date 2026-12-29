@@ -408,8 +408,8 @@ jobs:
           echo "zip_name=${ZIP_NAME}" >> "$GITHUB_OUTPUT"
           echo "zip_url=https://github.com/${{ github.repository }}/releases/download/${{ steps.slots.outputs.release_tag }}/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
 
-      - name: Publish all slot MP4s & Upload ZIP to dated GitHub Release (batch-YYYY-MM-DD) & clean local live MP4s
-        if: steps.slots.outputs.slot_count != '0'
+      - name: Publish all slot MP4s & Upload ZIP to dated GitHub Release (batch-YYYY-MM-DD, main branch only)
+        if: steps.slots.outputs.slot_count != '0' && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -457,29 +457,20 @@ jobs:
               echo "Copied pre-generated Shorts audio from $ALT_AUDIO -> $RUN_AUDIO"
             fi
           fi
-          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1 && [ -n "$HF_TOKEN" ]; then
+          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1 && ! ls "$RUN_AUDIO"/sh_*.mp3 1> /dev/null 2>&1 && [ -n "$HF_TOKEN" ]; then
             HAS_EXPECTED_SHORTS=$(node -e "try{const d=require('./stories.json'); console.log((d.shorts||[]).length>0?'true':'false')}catch{console.log('false')}")
             if [ "$HAS_EXPECTED_SHORTS" = "true" ]; then
               pip install -q --upgrade huggingface_hub
-              MAX_ATTEMPTS=30
-              for i in $(seq 1 $MAX_ATTEMPTS); do
-                echo "Waiting for Google Colab audio... attempt ${i}/${MAX_ATTEMPTS}"
-                if python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$RUN_AUDIO" && ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
-                  break
-                fi
-                if [ "$i" -lt "$MAX_ATTEMPTS" ]; then
-                  sleep 20
-                fi
-              done
+              python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$RUN_AUDIO" --batch-id "${{ steps.meta.outputs.batch_id }}" || true
             fi
           fi
-          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
-            echo "⚠️ No short_*.mp3 found after waiting; skipping Shorts rendering for this batch."
+          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1 && ! ls "$RUN_AUDIO"/sh_*.mp3 1> /dev/null 2>&1; then
+            echo "⚠️ No short_*.mp3 / sh_*.mp3 found; skipping Shorts rendering for this batch."
             echo "has_shorts=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "has_shorts=true" >> "$GITHUB_OUTPUT"
-          ls -lh "$RUN_AUDIO"/short_*.mp3
+          ls -lh "$RUN_AUDIO"/short_*.mp3 "$RUN_AUDIO"/sh_*.mp3 2>/dev/null || true
 
       - name: Render & schedule 12 Pan-India Shorts (1080x1920)
         if: inputs.render_shorts != false && steps.shorts_audio.outputs.has_shorts == 'true'
@@ -515,17 +506,22 @@ jobs:
               execFileSync('node', ['build-video.js', '--session=' + process.argv[3], '--date=' + process.argv[4], '--template=shorts', '--short-id=' + sh.id, '--out=' + outMp4], { stdio: 'inherit' });
             }
           " "$RUN_DIR" "$SHORTS_DIR" "$SESSION" "$IST_DATE"
-          if ls "$SHORTS_DIR"/short_*.mp4 1> /dev/null 2>&1; then
-            gh release view "$TAG" || gh release create "$TAG" --title "News Yatra Batch ${IST_DATE}" --notes "3-hour slots & Pan-India Shorts"
-            gh release upload "$TAG" "$SHORTS_DIR"/short_*.mp4 --clobber
-            if [ -n "$YOUTUBE_TOKEN_JSON" ] || [ -n "$FB_PAGE_ACCESS_TOKEN" ]; then
-              node publish-shorts.js --date="$IST_DATE" --shorts-dir="$SHORTS_DIR"
+          if ls "$SHORTS_DIR"/*.mp4 1> /dev/null 2>&1; then
+            if [ "${{ github.ref_name }}" = "main" ]; then
+              gh release view "$TAG" || gh release create "$TAG" --title "News Yatra Batch ${IST_DATE}" --notes "3-hour slots & Pan-India Shorts"
+              gh release upload "$TAG" "$SHORTS_DIR"/*.mp4 --clobber
+              if [ -n "$YOUTUBE_TOKEN_JSON" ] || [ -n "$FB_PAGE_ACCESS_TOKEN" ]; then
+                node publish-shorts.js --date="$IST_DATE" --shorts-dir="$SHORTS_DIR"
+              else
+                echo "YOUTUBE_TOKEN_JSON / FB_PAGE_ACCESS_TOKEN not set; running publish-shorts.js --dry-run..."
+                node publish-shorts.js --date="$IST_DATE" --shorts-dir="$SHORTS_DIR" --dry-run
+              fi
             else
-              echo "YOUTUBE_TOKEN_JSON / FB_PAGE_ACCESS_TOKEN not set; running publish-shorts.js --dry-run..."
+              echo "Test branch (${{ github.ref_name }}): skipping GitHub Release upload and running publish-shorts.js --dry-run only."
               node publish-shorts.js --date="$IST_DATE" --shorts-dir="$SHORTS_DIR" --dry-run
             fi
           else
-            echo "No short_*.mp4 files rendered; skipping Shorts publish."
+            echo "No short MP4 files rendered; skipping Shorts publish."
           fi
 
       - name: Upload rendered Upload MP4 artifacts

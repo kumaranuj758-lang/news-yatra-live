@@ -121,12 +121,12 @@ class TestIndicF5Core(unittest.TestCase):
         try:
             MockModel = type("MockIndicF5", (), {"__module__": mod_name})
             m = MockModel()
-            self.assertEqual(indicf5_core.DEFAULT_TTS_SPEED, 0.94)
-            patched = indicf5_core.patch_model_infer_process(m, 16, speed=0.94)
+            self.assertEqual(indicf5_core.DEFAULT_TTS_SPEED, 0.88)
+            patched = indicf5_core.patch_model_infer_process(m, 16, speed=0.88)
             self.assertTrue(patched)
             mock_mod.infer_process("text", ref_audio="a.wav")
             self.assertEqual(captured.get("nfe_step"), 16)
-            self.assertEqual(captured.get("speed"), 0.94)
+            self.assertEqual(captured.get("speed"), 0.88)
         finally:
             sys.modules.pop(mod_name, None)
 
@@ -518,9 +518,10 @@ class TestIndicF5Core(unittest.TestCase):
 
         audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
         self.assertIn("v=${BATCH_ID}", audio_yml)
-        self.assertIn("Waiting for Google Colab audio... attempt", audio_yml)
+        self.assertIn("set-active-batch", audio_yml)
+        self.assertNotIn("Waiting for Google Colab audio... attempt", audio_yml)
         render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
-        self.assertIn("Waiting for Google Colab audio... attempt", render_yml)
+        self.assertIn("github.ref_name == 'main'", render_yml)
 
     def test_strict_news_dedup_and_audio_id_lock(self):
         import subprocess
@@ -764,6 +765,109 @@ class TestIndicF5Core(unittest.TestCase):
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("STRICT_ID_ALL_OK", res.stdout)
+
+    def test_auto_batch_id_pending_conflict_canonical_refs_and_auto_trigger(self):
+        import os
+        import types
+        import hf_audio_sync
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tpath = Path(tmp)
+            # 1) active_batch.json conflict guard
+            existing_active = tpath / "active.json"
+            existing_active.write_text(json.dumps({"batch_id": "b_pending", "session": "daily", "branch": "feat/strict-id-pipeline"}), encoding="utf-8")
+            fake_api = mock.Mock()
+            fake_api.list_repo_files.return_value = ["test/feat_strict-id-pipeline/active_batch.json"]
+            fake_hf = types.ModuleType("huggingface_hub")
+            fake_hf.hf_hub_download = lambda **kw: str(existing_active)
+
+            with mock.patch.dict(os.environ, {"GITHUB_REF_NAME": "feat/strict-id-pipeline"}), \
+                 mock.patch.dict(sys.modules, {"huggingface_hub": fake_hf}), \
+                 mock.patch.object(hf_audio_sync, "get_api_and_repo", return_value=(fake_api, "u/news-yatra-voice", "tok")):
+                with self.assertRaises(RuntimeError) as ctx:
+                    hf_audio_sync.set_active_batch("b_new", "daily", "feat/strict-id-pipeline")
+                self.assertIn("ACTIVE_BATCH_CONFLICT", str(ctx.exception))
+                fake_api.upload_file.assert_not_called()
+
+                # Missing active_batch.json must fail without fallback
+                fake_api.list_repo_files.return_value = ["completed/latest/_batch_meta.json"]
+                with self.assertRaises(RuntimeError):
+                    hf_audio_sync.get_active_batch()
+
+                # cancel_active_batch must cancel ONLY exact matching batch_id
+                fake_api.list_repo_files.return_value = ["test/feat_strict-id-pipeline/active_batch.json"]
+                with self.assertRaises(RuntimeError) as cm:
+                    hf_audio_sync.cancel_active_batch("wrong_batch")
+                self.assertIn("CANCEL_MISMATCH", str(cm.exception))
+                fake_api.delete_file.assert_not_called()
+
+                self.assertTrue(hf_audio_sync.cancel_active_batch("b_pending"))
+                fake_api.delete_file.assert_called_once_with(
+                    path_in_repo="test/feat_strict-id-pipeline/active_batch.json",
+                    repo_id="u/news-yatra-voice",
+                    repo_type="dataset",
+                )
+
+            # 2) One voice only: canonical refs/anchor_normal.wav (no root/subdir fallback, ignores other wavs)
+            ref_root = tpath / "refs"
+            sub = ref_root / "nested"
+            sub.mkdir(parents=True)
+            (sub / "anchor_normal.wav").write_bytes(b"RIFF" + b"\x00" * 12000)
+            with self.assertRaises(FileNotFoundError) as fnf:
+                indicf5_core.resolve_voice_ref("normal", [ref_root])
+            self.assertIn("refs/anchor_normal.wav", str(fnf.exception))
+
+            # 3) validate_refs_strict checks ONLY refs/anchor_normal.wav (ignores anchor_aggressive.wav even without transcript / >10s)
+            (ref_root / "anchor_normal.wav").write_bytes(b"RIFF" + b"\x00" * 12000)
+            (ref_root / "anchor_aggressive.wav").write_bytes(b"RIFF" + b"\x00" * 12000)
+            self.assertEqual(indicf5_core.resolve_voice_ref("aggressive", [ref_root]).name, "anchor_normal.wav")
+            self.assertEqual(indicf5_core.resolve_voice_ref("emotional", [ref_root]).name, "anchor_normal.wav")
+            rt_path = ref_root / "ref_texts.json"
+            rt_path.write_text(json.dumps({"anchor_normal.wav": "   "}), encoding="utf-8")
+
+            with mock.patch.object(indicf5_core, "get_audio_duration", return_value=12.5):
+                with self.assertRaises(ValueError) as ve:
+                    indicf5_core.validate_refs_strict(ref_root, rt_path)
+                msg = str(ve.exception)
+                self.assertIn("refs/anchor_normal.wav", msg)
+                self.assertIn("12.50s", msg)
+                self.assertNotIn("anchor_aggressive.wav", msg)
+
+            rt_path.write_text(json.dumps({"anchor_normal.wav": "नमस्कार।"}), encoding="utf-8")
+            with mock.patch.object(indicf5_core, "get_audio_duration", return_value=6.0):
+                ok_refs = indicf5_core.validate_refs_strict(ref_root, rt_path)
+                self.assertEqual(list(ok_refs.keys()), ["anchor_normal.wav"])
+
+            # Only anchor_normal.wav present (no aggressive/emotional wavs) works for aggressive & emotional stories
+            only_normal_dir = tpath / "only_normal_refs"
+            only_normal_dir.mkdir(parents=True)
+            (only_normal_dir / "anchor_normal.wav").write_bytes(b"RIFF" + b"\x00" * 12000)
+            only_rt = only_normal_dir / "ref_texts.json"
+            only_rt.write_text(json.dumps({"anchor_normal.wav": "नमस्कार।"}), encoding="utf-8")
+            with mock.patch.object(indicf5_core, "get_audio_duration", return_value=5.5):
+                validated = indicf5_core.validate_refs_strict(only_normal_dir, only_rt)
+                self.assertEqual(list(validated.keys()), ["anchor_normal.wav"])
+            for em in ("normal", "aggressive", "emotional"):
+                self.assertEqual(indicf5_core.resolve_voice_ref(em, [only_normal_dir]).name, "anchor_normal.wav")
+
+            # 4) Colab auto-trigger, duplicate guard, single TTS_SPEED, and test mode non-publish guard
+            nb = json.loads((ROOT / "colab_f5_tts.ipynb").read_text(encoding="utf-8"))
+            c2 = "".join(nb["cells"][2]["source"])
+            c3 = "".join(nb["cells"][3]["source"])
+            c4 = "".join(nb["cells"][4]["source"])
+            self.assertIn("active_batch.json", c2)
+            self.assertIn("BRANCH_NAME = 'feat/strict-id-pipeline'", c2)
+            self.assertIn("DEFAULT_TTS_SPEED", c3)
+            self.assertIn("GH_DISPATCH_TOKEN", c4)
+            self.assertIn("_workflow_triggered.json", c4)
+            self.assertIn("Manual steps to continue", c4)
+
+            kag_py = (ROOT / "kaggle-xtts/generate_f5.py").read_text(encoding="utf-8")
+            self.assertIn("DEFAULT_TTS_SPEED", kag_py)
+
+            pub_js = (ROOT / "publish-shorts.js").read_text(encoding="utf-8")
+            self.assertIn("process.env.GITHUB_REF_NAME !== 'main'", pub_js)
 
 
 if __name__ == "__main__":

@@ -91,6 +91,9 @@ def main():
     ref_cache_dir = Path("/kaggle/working/_refs")
     ref_roots = [Path("/kaggle/input/news-yatra-voice"), ref_dir, Path("/kaggle/working"), Path(".")]
 
+    tts_speed = float(os.getenv("TTS_SPEED", str(indicf5_core.DEFAULT_TTS_SPEED)))
+    branch_ref = (os.getenv("GITHUB_REF_NAME") or "").strip()
+    hf_prefix = "" if not branch_ref or branch_ref == "main" else f"test/{branch_ref.replace('/', '_')}/"
     meta_out = indicf5_core.run_batch_synthesis(
         stories_data=data,
         out_dir=out_dir,
@@ -101,8 +104,10 @@ def main():
         batch_id=batch_id,
         hf_api=api,
         hf_repo_id=hf_repo,
+        hf_prefix=hf_prefix,
         max_runtime_sec=8 * 3600,
         source_label="kaggle_t4",
+        speed=tts_speed,
     )
     if meta_out["failedItems"]:
         raise RuntimeError(f"IndicF5 synthesis failed for {len(meta_out['failedItems'])} item(s): {meta_out['failedItems']}")

@@ -10,7 +10,8 @@ from pathlib import Path
 
 INDICF5_COMMIT = "13f7c4d627cc10111aea8fe9c0039462cacacdc7"
 INDICF5_MODEL_ID = "ai4bharat/IndicF5"
-DEFAULT_TTS_SPEED = float(os.getenv("TTS_SPEED", "0.94") or "0.94")
+DEFAULT_TTS_SPEED = float(os.getenv("TTS_SPEED", "0.88") or "0.88")
+CANONICAL_REF_WAV = "anchor_normal.wav"
 
 EMOTION_MAP = {
     "normal": "anchor_normal.wav",
@@ -295,18 +296,47 @@ def get_ref_transcript(ref_wav: Path, ref_texts: dict[str, str]) -> str:
 
 
 def resolve_voice_ref(emotion: str, search_roots: list[Path]) -> Path:
-    em = (emotion or "normal").strip().lower()
-    if em not in EMOTION_MAP:
-        em = "normal"
-    for name in [EMOTION_MAP[em], "anchor_normal.wav", "my_anchor_voice.wav"]:
-        for root in search_roots:
-            p = root / name
-            if p.is_file() and p.stat().st_size > 10000:
-                return p
-            for sub in root.glob(f"**/{name}"):
-                if sub.is_file() and sub.stat().st_size > 10000:
-                    return sub
-    raise FileNotFoundError(f"No reference WAV found for emotion='{em}' in {[str(r) for r in search_roots]}")
+    """One voice only: always use canonical anchor_normal.wav regardless of emotion tag."""
+    for root in search_roots:
+        p = root / CANONICAL_REF_WAV
+        if p.is_file() and p.stat().st_size > 10000:
+            return p
+    raise FileNotFoundError(f"Canonical reference WAV missing: refs/{CANONICAL_REF_WAV}")
+
+
+def validate_refs_strict(ref_dir: Path, ref_texts_path: Path, required_emotions: set[str] | list[str] | None = None) -> dict[str, str]:
+    """Validate ONLY refs/anchor_normal.wav: exists, non-empty transcript in refs/ref_texts.json, duration < 10s. Ignores other wavs."""
+    problems: list[str] = []
+    ref_texts: dict[str, str] = {}
+
+    if not ref_texts_path.is_file():
+        problems.append(f"Missing canonical transcript file: refs/{ref_texts_path.name}")
+    else:
+        try:
+            raw = json.loads(ref_texts_path.read_text(encoding="utf-8"))
+            if not isinstance(raw, dict):
+                problems.append(f"Invalid JSON object in refs/{ref_texts_path.name}")
+            else:
+                ref_texts = {str(k).strip(): str(v).strip() for k, v in raw.items()}
+        except Exception as exc:
+            problems.append(f"Could not parse refs/{ref_texts_path.name}: {exc}")
+
+    wav = ref_dir / CANONICAL_REF_WAV
+    if not wav.is_file() or wav.stat().st_size <= 10000:
+        problems.append(f"Missing required reference clip: refs/{CANONICAL_REF_WAV}")
+    else:
+        if not ref_texts.get(CANONICAL_REF_WAV, "").strip():
+            problems.append(f"Missing or empty transcript for 'refs/{CANONICAL_REF_WAV}' in refs/ref_texts.json")
+        try:
+            dur = get_audio_duration(wav)
+            if dur >= 10.0:
+                problems.append(f"Reference clip 'refs/{CANONICAL_REF_WAV}' is {dur:.2f}s (must be < 10.0s)")
+        except Exception as exc:
+            problems.append(f"Could not read duration of 'refs/{CANONICAL_REF_WAV}': {exc}")
+
+    if problems:
+        raise ValueError("Reference validation failed:\n- " + "\n- ".join(problems))
+    return {CANONICAL_REF_WAV: ref_texts[CANONICAL_REF_WAV]}
 
 
 def prepare_ref_clip(src_wav: Path, emotion: str, cache_dir: Path) -> Path:
@@ -394,11 +424,16 @@ def patch_model_infer_process(model, nfe_step: int, speed: float | None = None) 
             continue
         base_fn = getattr(orig_fn, "_ny_orig_fn", orig_fn)
 
+        logged_call = {"done": False}
+
         @functools.wraps(base_fn)
-        def _wrapped_infer(*args, _orig=base_fn, _nfe=nfe_step, _speed=speed, **kwargs):
+        def _wrapped_infer(*args, _orig=base_fn, _nfe=nfe_step, _speed=speed, _logged=logged_call, **kwargs):
             kwargs.setdefault("nfe_step", _nfe)
             if _speed is not None:
                 kwargs.setdefault("speed", _speed)
+            if not _logged["done"]:
+                print(f"[IndicF5] infer_process reached model with nfe_step={kwargs.get('nfe_step')}, speed={kwargs.get('speed')}")
+                _logged["done"] = True
             return _orig(*args, **kwargs)
 
         _wrapped_infer._ny_patched_sig = (nfe_step, speed)
@@ -418,6 +453,7 @@ def run_batch_synthesis(
     batch_id: str,
     hf_api=None,
     hf_repo_id: str = "",
+    hf_prefix: str = "",
     max_runtime_sec: int = 8 * 3600,
     source_label: str = "gpu",
     nfe_step: int = 16,
@@ -448,7 +484,7 @@ def run_batch_synthesis(
         try:
             from huggingface_hub import hf_hub_download
             repo_files = hf_api.list_repo_files(repo_id=hf_repo_id, repo_type="dataset")
-            prefix = f"completed/{batch_id}/"
+            prefix = f"{hf_prefix}completed/{batch_id}/"
             for rf in repo_files:
                 if rf.startswith(prefix) and rf.endswith(".mp3"):
                     fname = Path(rf).name
@@ -577,7 +613,7 @@ def run_batch_synthesis(
             if hf_api and hf_repo_id and batch_id:
                 hf_api.upload_file(
                     path_or_fileobj=str(mp3_out),
-                    path_in_repo=f"completed/{batch_id}/{mp3_name}",
+                    path_in_repo=f"{hf_prefix}completed/{batch_id}/{mp3_name}",
                     repo_id=hf_repo_id,
                     repo_type="dataset",
                 )
@@ -617,12 +653,12 @@ def run_batch_synthesis(
     if should_publish_completed_latest(len(synth_queue), failed_items) and hf_api and hf_repo_id:
         hf_api.upload_folder(
             folder_path=str(out_dir),
-            path_in_repo=f"completed/{batch_id}",
+            path_in_repo=f"{hf_prefix}completed/{batch_id}",
             repo_id=hf_repo_id,
             repo_type="dataset",
             delete_patterns=["*.mp3", "_batch_meta.json", "manifest.json"],
         )
-        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded strictly to {hf_repo_id}/completed/{batch_id}")
+        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded strictly to {hf_repo_id}/{hf_prefix}completed/{batch_id}")
     elif failed_items:
         print(f"❌ Upload to completed/{batch_id} BLOCKED: {len(failed_items)} item(s) failed -> {failed_items}")
 

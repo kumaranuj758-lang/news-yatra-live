@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 
 const WORK_DIR = __dirname;
-const DRY_RUN = process.argv.includes('--dry-run');
+const DRY_RUN = process.argv.includes('--dry-run') || (Boolean(process.env.GITHUB_REF_NAME) && process.env.GITHUB_REF_NAME !== 'main');
 const MAX_YT_PER_DAY = 5;
 const MAX_FB_PER_DAY = 12;
 const MAX_IG_PER_DAY = 12;
