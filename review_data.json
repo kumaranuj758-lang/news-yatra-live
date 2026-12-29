@@ -1,10 +1,300 @@
 {
-  "status": "audio_pending",
+  "generated_at": "2026-12-29 20:37:41",
+  "title": "आज की बड़ी खबरें",
+  "ytTitle": "New Year 2027: झारखंड का लोध फॉल और धनबाद से गुजरने वाली 25 ट्रेनों का नया टाइम टेबल",
+  "ytDescription": "न्यू ईयर 2027 से पहले झारखंड के सबसे ऊंचे जलप्रपात लोध फॉल में पर्यटकों की भारी भीड़ उमड़ रही है। वहीं, धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बड़ा बदलाव किया गया है, जो 1 जनवरी से लागू होगा। घर से निकलने से पहले चेक करें पूरी डिटेल।\n\nइस बुलेटिन में मुख्य खबरें:\n• झारखंड का सबसे ऊंचा लोध फॉल बना नववर्ष पर सैलानियों की पहली पसंद\n• धनबाद रेल मंडल की 25 ट्रेनों का नया टाइम टेबल 1 जनवरी से लागू\n• रेलवे यात्रियों के लिए जरूरी यात्रा अपडेट और टाइमिंग बदलाव\n\nNews Yatra is your trusted destination for the latest Hindi news, breaking news, Jharkhand updates, and national news headlines. Subscribe for daily news bulletins.\n\n#NewsYatra #HindiNews #JharkhandNews #LodhFall #DhanbadTrains #IndianRailways #NewYear2027 #BreakingNews #TrainTimings #JharkhandTourism",
+  "ytTags": "News Yatra, Hindi News, Jharkhand News, Lodh Fall, Dhanbad Trains, Indian Railways, Train Timing Change, New Year 2027, Jharkhand Tourism, Dhanbad Railway News, Latest Hindi News, Breaking News, Travel Update, train time table, झारखंड समाचार, धनबाद ट्रेन",
+  "slotsManifest": [
+    {
+      "slotKey": "slot01",
+      "title": "सुबह 6-9 बड़ी खबरें",
+      "windowLabel": "06:00 AM - 09:00 AM",
+      "themeColor": "#1d4ed8",
+      "startHr": 6,
+      "endHr": 9,
+      "storyIds": [
+        "st_da73ec9db42c"
+      ],
+      "story_ids": [
+        "st_da73ec9db42c"
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "नववर्ष पर सैलानियों को लुभा रहा झारखंड का सबसे ऊंचा जलप्रपात लोध फॉल | सुबह 6-9 बड़ी खबरें",
+      "ytDescription": "सुबह 6-9 बड़ी खबरें (06:00 AM - 09:00 AM • 2026-12-30)\n\n• नववर्ष पर सैलानियों को लुभा रहा झारखंड का सबसे ऊंचा जलप्रपात लोध फॉल\n\n\n#NewsYatra #HindiNews #JharkhandNews #LodhFall #DhanbadTrains #IndianRailways #NewYear2027 #BreakingNews #TrainTimings #JharkhandTourism",
+      "ytTags": "News Yatra, Hindi News, Jharkhand News, Lodh Fall, Dhanbad Trains, Indian Railways, Train Timing Change, New Year 2027, Jharkhand Tourism, Dhanbad Railway News, Latest Hindi News, Breaking News, Travel Update, train time table, झारखंड समाचार, धनबाद ट्रेन"
+    },
+    {
+      "slotKey": "slot02",
+      "title": "सुबह 9-12 बड़ी खबरें",
+      "windowLabel": "09:00 AM - 12:00 PM",
+      "themeColor": "#0f766e",
+      "startHr": 9,
+      "endHr": 12,
+      "storyIds": [
+        "st_391fcb146cf4"
+      ],
+      "story_ids": [
+        "st_391fcb146cf4"
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बदलाव, 1 जनवरी से लागू होगा नया टाइम टेबल | स",
+      "ytDescription": "सुबह 9-12 बड़ी खबरें (09:00 AM - 12:00 PM • 2026-12-30)\n\n• धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बदलाव, 1 जनवरी से लागू होगा नया टाइम टेबल\n\n\n#NewsYatra #HindiNews #JharkhandNews #LodhFall #DhanbadTrains #IndianRailways #NewYear2027 #BreakingNews #TrainTimings #JharkhandTourism",
+      "ytTags": "News Yatra, Hindi News, Jharkhand News, Lodh Fall, Dhanbad Trains, Indian Railways, Train Timing Change, New Year 2027, Jharkhand Tourism, Dhanbad Railway News, Latest Hindi News, Breaking News, Travel Update, train time table, झारखंड समाचार, धनबाद ट्रेन"
+    }
+  ],
+  "stories": [
+    {
+      "id": 1,
+      "slotKey": "slot01",
+      "slotLabel": "सुबह 6-9 बड़ी खबरें",
+      "slotThemeColor": "#1d4ed8",
+      "headline": "नववर्ष पर सैलानियों को लुभा रहा झारखंड का सबसे ऊंचा जलप्रपात लोध फॉल",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi0wFBVV95cUxPcC0xdnZ3Q2ZJSmF6bVpDb1JWOTZOazMyMHVJdmE1dHZ3Tms3MFVHMl9sODNla2otUmY5eHFVd2pvdFdkRGg1Ymo3Z1RHUnljSjNpWjBoYWtvbC1TMHpHTGpvTVRzanJ0TWNkeVFNQVd5bWJ5NmRfS3FXYkQ2eFdNVElHSTFTSG5mY1gxVzNDNTllSFIwLU9zRzk3UXV5LWRIN2ZuWHE2aVBrcGlneUxOUmxuVmk2TlBaUUtvMGJFZjdvNjlDRXNlNWxWeDdHWi1DS2c00gHYAUFVX3lxTE5wd1c1SFA2NF9ocnJfVzRaZXd6UG5YbVNDWS1vQUtFdHcwLWhRQ182T3RzenFkd1NMWE9vbGRSQmpLQVlJV0RGVG9vSTlNSmJNSldnZVd4bGF4N29pM0R3VkJsLU9EaC1KSU1veDlXeFZWRUJad3UyN3Z0cTZSVXBTR3d3bmRSZ1AtZkZKZUROc2tkRUQxcm54VTY1aDJOb1k2WXpBWGlPa3gteVpEX01Ud0FHTXh2Nk1xUkk4R01qMWRPMFV5YVppZ0NUenBSZTVGZ283NWJEYg?oc=5",
+      "canonical_url": "",
+      "story_id": "st_da73ec9db42c",
+      "category": "बड़ी खबर",
+      "audioFile": "output/2026-12-30_daily_1798576567832/audio/st_da73ec9db42c.mp3",
+      "audioDuration": 18.278,
+      "script": "अब बात झारखंड के सबसे ऊंचे जलप्रपात लोध फॉल की। नववर्ष के मौके पर यह जगह सैलानियों को बहुत लुभा रही है। यहां आने वाले पर्यटकों को प्राकृतिक खूबसूरती काफी पसंद आ रही है। अगर आपको यह जानकारी अच्छी लगी, तो वीडियो को लाइक करें और न्यूज यात्रा को सब्सक्राइब करें।",
+      "who": "Tourists and visitors in Jharkhand",
+      "where": "Lodh Falls, Latehar, Jharkhand, India",
+      "what": "Tourists are flocking to Lodh Falls, the highest waterfall in Jharkhand, to celebrate the New Year and enjoy its natural beauty.",
+      "story_type": "ordinary_person",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "अब बात झारखंड के सबसे ऊंचे जलप्रपात लोध फॉल की।",
+          "location_context": "Latehar, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc1_opt1.jpg",
+              "source": "web_search",
+              "query": "Lodh Falls Jharkhand India highest waterfall drone view",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc1_opt2.jpg",
+              "source": "web_search",
+              "query": "Lodh Falls Jharkhand India highest waterfall drone view",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc1_opt3.jpg",
+              "source": "web_search",
+              "query": "Lodh Falls Jharkhand India highest waterfall drone view",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "नववर्ष के मौके पर यह जगह सैलानियों को बहुत लुभा रही है।",
+          "location_context": "Latehar, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc2_opt1.jpg",
+              "source": "web_search",
+              "query": "New Year celebration tourists Jharkhand waterfall",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc2_opt2.jpg",
+              "source": "web_search",
+              "query": "New Year celebration tourists Jharkhand waterfall",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "यहां आने वाले पर्यटकों को प्राकृतिक खूबसूरती काफी पसंद आ रही है।",
+          "location_context": "Latehar, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc3_opt1.jpg",
+              "source": "web_search",
+              "query": "nature scenery Jharkhand forest waterfall India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc3_opt2.jpg",
+              "source": "web_search",
+              "query": "nature scenery Jharkhand forest waterfall India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "अगर आपको यह जानकारी अच्छी लगी, तो वीडियो को लाइक करें और न्यूज यात्रा को सब्सक्राइब करें।",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc4_opt1.jpg",
+              "source": "web_search",
+              "query": "subscribe to news channel YouTube screen graphic",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc4_opt2.jpg",
+              "source": "web_search",
+              "query": "subscribe to news channel YouTube screen graphic",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc4_opt3.jpg",
+              "source": "web_search",
+              "query": "subscribe to news channel YouTube screen graphic",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "slotKey": "slot02",
+      "slotLabel": "सुबह 9-12 बड़ी खबरें",
+      "slotThemeColor": "#0f766e",
+      "headline": "धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बदलाव, 1 जनवरी से लागू होगा नया टाइम टेबल",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxNQkdfVk5VX25laTJqU2ZxTURFSEp0VUsxY0dwVTN3czdxa2xBVlhzeWZHRDFoUUt1Uk1pd2o1LUJJQk9vN3hoQkkyRGRBMUhkV0hUMHN1dlVfdFVSWFQ1T1RxVFNaTEh5ZHRWVDRsSnloOWxZRzF6cFJ0bjB6ZEVmbUQzWkxMdGlCOWNaNDJhektoZXQ2V1RQRURGbERiQVItcGVWbXdyV1E?oc=5",
+      "canonical_url": "",
+      "story_id": "st_391fcb146cf4",
+      "category": "लोकल / नागरिक",
+      "audioFile": "output/2026-12-30_daily_1798576567832/audio/st_391fcb146cf4.mp3",
+      "audioDuration": 14.015,
+      "script": "सफर करने वालों के लिए एक जरूरी खबर है। धनबाद से गुजरने वाली पच्चीस ट्रेनों के समय में बदलाव किया गया है। नया टाइम टेबल एक जनवरी से लागू होगा। घर से निकलने से पहले अपनी ट्रेन का नया समय जरूर देख लें।",
+      "who": "Train passengers in Dhanbad",
+      "where": "Dhanbad, Jharkhand, India",
+      "what": "Timing of 25 trains passing through Dhanbad has been changed, effective from January 1st.",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "सफर करने वालों के लिए एक जरूरी खबर है।",
+          "location_context": "Dhanbad, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc1_opt1.jpg",
+              "source": "web_search",
+              "query": "Dhanbad railway station platform India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc1_opt2.jpg",
+              "source": "web_search",
+              "query": "Dhanbad railway station platform India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc1_opt3.jpg",
+              "source": "web_search",
+              "query": "Dhanbad railway station platform India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "धनबाद से गुजरने वाली पच्चीस ट्रेनों के समय में बदलाव किया गया है।",
+          "location_context": "Dhanbad, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc2_opt1.jpg",
+              "source": "web_search",
+              "query": "train running on tracks Jharkhand India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc2_opt2.jpg",
+              "source": "web_search",
+              "query": "train running on tracks Jharkhand India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "नया टाइम टेबल एक जनवरी से लागू होगा।",
+          "location_context": "Dhanbad, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc3_opt1.jpg",
+              "source": "web_search",
+              "query": "railway timetable schedule chart India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc3_opt2.jpg",
+              "source": "web_search",
+              "query": "railway timetable schedule chart India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "घर से निकलने से पहले अपनी ट्रेन का नया समय जरूर देख लें।",
+          "location_context": "Dhanbad, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc4_opt1.jpg",
+              "source": "web_search",
+              "query": "passenger checking train timing on mobile phone India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc4_opt2.jpg",
+              "source": "unsplash",
+              "query": "passenger checking train timing on mobile phone India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    }
+  ],
+  "status": "ready_for_review",
   "session": "daily",
   "istDate": "2026-12-30",
   "batch_id": "2026-12-30_daily_1798576567832",
-  "draftedAt": "30/12/2026, 2:09:08 am IST",
-  "firebaseProjectId": "news-yatra-live",
-  "stories": [],
-  "shorts": []
+  "draftedAt": "30/12/2026, 2:21:37 am IST",
+  "firebaseProjectId": "news-yatra-live"
 }

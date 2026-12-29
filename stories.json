@@ -1,12 +1,12 @@
 {
-  "batch_id": "2026-12-30_daily_1798569839161",
+  "batch_id": "2026-12-30_daily_1798576567832",
   "istDate": "2026-12-30",
   "session": "daily",
   "title": "आज की बड़ी खबरें",
   "introDuration": 4,
-  "ytTitle": "Bihar IPS Transfer: पटना समेत कई जिलों के कप्तान बदले! झारखंड में 40 लाख वोटर्स के नाम कटे?",
-  "ytDescription": "बिहार में 43 IPS अधिकारियों का बड़ा तबादला, पटना सहित कई जिलों के कप्तान बदले गए। वहीं झारखंड में 40 लाख मतदाताओं के नाम कटने पर सियासत तेज और सरकारी कर्मचारियों के लिए नया संपत्ति नियम जारी। News Yatra पर देखिए आज की सभी बड़ी खबरें।\n\n- बिहार में 43 IPS अधिकारियों का बड़ा तबादला और नए कप्तानों की तैनाती\n- झारखंड में SIR से 40 लाख पात्र मतदाताओं के नाम कटने पर राजनीतिक घमासान\n- राहुल गांधी का झारखंड के कांग्रेसी मंत्रियों को बड़ा टास्क और चुनावी वादों पर निर्देश\n- झारखंड के सरकारी कर्मचारियों को 31 मार्च तक देना होगा संपत्ति का पूरा हिसाब\n- सिंहभूम समेत 32 उप डाकघरों का 1 जनवरी से होगा विलय, डाक विभाग का फैसला\n\nNews Yatra is your trusted destination for breaking news, political updates, administrative changes, and in-depth reporting on current affairs from Jharkhand, Bihar, and across India. Stay updated with authentic and fast news.\n\n#NewsYatra #BiharPolice #IPSTransfer #JharkhandNews #PoliticalNews #BreakingNews #HindiNews #LatestNews #BiharNews #RahulGandhi #GovtEmployees",
-  "ytTags": "Bihar IPS Transfer, Bihar News, Patna SP Transfer, Jharkhand News, 40 lakh voters list Jharkhand, Rahul Gandhi Jharkhand, Govt employees property rule, Jharkhand Post Office merger, Singhbhum post office, News Yatra, Hindi News, Breaking News, Today News, Bihar Police, political news India, Jharkhand politics, 43 IPS transferred",
+  "ytTitle": "New Year 2027: झारखंड का लोध फॉल और धनबाद से गुजरने वाली 25 ट्रेनों का नया टाइम टेबल",
+  "ytDescription": "न्यू ईयर 2027 से पहले झारखंड के सबसे ऊंचे जलप्रपात लोध फॉल में पर्यटकों की भारी भीड़ उमड़ रही है। वहीं, धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बड़ा बदलाव किया गया है, जो 1 जनवरी से लागू होगा। घर से निकलने से पहले चेक करें पूरी डिटेल।\n\nइस बुलेटिन में मुख्य खबरें:\n• झारखंड का सबसे ऊंचा लोध फॉल बना नववर्ष पर सैलानियों की पहली पसंद\n• धनबाद रेल मंडल की 25 ट्रेनों का नया टाइम टेबल 1 जनवरी से लागू\n• रेलवे यात्रियों के लिए जरूरी यात्रा अपडेट और टाइमिंग बदलाव\n\nNews Yatra is your trusted destination for the latest Hindi news, breaking news, Jharkhand updates, and national news headlines. Subscribe for daily news bulletins.\n\n#NewsYatra #HindiNews #JharkhandNews #LodhFall #DhanbadTrains #IndianRailways #NewYear2027 #BreakingNews #TrainTimings #JharkhandTourism",
+  "ytTags": "News Yatra, Hindi News, Jharkhand News, Lodh Fall, Dhanbad Trains, Indian Railways, Train Timing Change, New Year 2027, Jharkhand Tourism, Dhanbad Railway News, Latest Hindi News, Breaking News, Travel Update, train time table, झारखंड समाचार, धनबाद ट्रेन",
   "slotsManifest": [
     {
       "slotKey": "slot01",
@@ -16,13 +16,16 @@
       "startHr": 6,
       "endHr": 9,
       "storyIds": [
-        1
+        "st_da73ec9db42c"
+      ],
+      "story_ids": [
+        "st_da73ec9db42c"
       ],
       "storyCount": 1,
       "status": "pending",
-      "ytTitle": "डाक विभाग का बड़ा फैसला: 1 जनवरी से 32 उप डाकघरों का होगा विलय, जानिए सिंहभूम की पूरी सूची |",
-      "ytDescription": "सुबह 6-9 बड़ी खबरें (06:00 AM - 09:00 AM • 2026-12-30)\n\n• डाक विभाग का बड़ा फैसला: 1 जनवरी से 32 उप डाकघरों का होगा विलय, जानिए सिंहभूम की पूरी सूची\n\n\n#NewsYatra #BiharPolice #IPSTransfer #JharkhandNews #PoliticalNews #BreakingNews #HindiNews #LatestNews #BiharNews #RahulGandhi #GovtEmployees",
-      "ytTags": "Bihar IPS Transfer, Bihar News, Patna SP Transfer, Jharkhand News, 40 lakh voters list Jharkhand, Rahul Gandhi Jharkhand, Govt employees property rule, Jharkhand Post Office merger, Singhbhum post office, News Yatra, Hindi News, Breaking News, Today News, Bihar Police, political news India, Jharkhand politics, 43 IPS transferred"
+      "ytTitle": "नववर्ष पर सैलानियों को लुभा रहा झारखंड का सबसे ऊंचा जलप्रपात लोध फॉल | सुबह 6-9 बड़ी खबरें",
+      "ytDescription": "सुबह 6-9 बड़ी खबरें (06:00 AM - 09:00 AM • 2026-12-30)\n\n• नववर्ष पर सैलानियों को लुभा रहा झारखंड का सबसे ऊंचा जलप्रपात लोध फॉल\n\n\n#NewsYatra #HindiNews #JharkhandNews #LodhFall #DhanbadTrains #IndianRailways #NewYear2027 #BreakingNews #TrainTimings #JharkhandTourism",
+      "ytTags": "News Yatra, Hindi News, Jharkhand News, Lodh Fall, Dhanbad Trains, Indian Railways, Train Timing Change, New Year 2027, Jharkhand Tourism, Dhanbad Railway News, Latest Hindi News, Breaking News, Travel Update, train time table, झारखंड समाचार, धनबाद ट्रेन"
     },
     {
       "slotKey": "slot02",
@@ -32,75 +35,30 @@
       "startHr": 9,
       "endHr": 12,
       "storyIds": [
-        2
+        "st_391fcb146cf4"
+      ],
+      "story_ids": [
+        "st_391fcb146cf4"
       ],
       "storyCount": 1,
       "status": "pending",
-      "ytTitle": "बिहार में 43 IPS अधिकारियों का तबादला: पटना समेत कई जिलों के कप्तान बदले; जानिए किन्हें-क्या",
-      "ytDescription": "सुबह 9-12 बड़ी खबरें (09:00 AM - 12:00 PM • 2026-12-30)\n\n• बिहार में 43 IPS अधिकारियों का तबादला: पटना समेत कई जिलों के कप्तान बदले; जानिए किन्हें-क्या जिम्मेदारी मिली?\n\n\n#NewsYatra #BiharPolice #IPSTransfer #JharkhandNews #PoliticalNews #BreakingNews #HindiNews #LatestNews #BiharNews #RahulGandhi #GovtEmployees",
-      "ytTags": "Bihar IPS Transfer, Bihar News, Patna SP Transfer, Jharkhand News, 40 lakh voters list Jharkhand, Rahul Gandhi Jharkhand, Govt employees property rule, Jharkhand Post Office merger, Singhbhum post office, News Yatra, Hindi News, Breaking News, Today News, Bihar Police, political news India, Jharkhand politics, 43 IPS transferred"
-    },
-    {
-      "slotKey": "slot03",
-      "title": "दोपहर 12-3 बड़ी खबरें",
-      "windowLabel": "12:00 PM - 03:00 PM",
-      "themeColor": "#4338ca",
-      "startHr": 12,
-      "endHr": 15,
-      "storyIds": [
-        3
-      ],
-      "storyCount": 1,
-      "status": "pending",
-      "ytTitle": "राहुल गांधी को पसंद आया झारखंड के कांग्रेसी मंत्रियों का काम, चुनावी वादों पर दिया बड़ा टास्",
-      "ytDescription": "दोपहर 12-3 बड़ी खबरें (12:00 PM - 03:00 PM • 2026-12-30)\n\n• राहुल गांधी को पसंद आया झारखंड के कांग्रेसी मंत्रियों का काम, चुनावी वादों पर दिया बड़ा टास्क\n\n\n#NewsYatra #BiharPolice #IPSTransfer #JharkhandNews #PoliticalNews #BreakingNews #HindiNews #LatestNews #BiharNews #RahulGandhi #GovtEmployees",
-      "ytTags": "Bihar IPS Transfer, Bihar News, Patna SP Transfer, Jharkhand News, 40 lakh voters list Jharkhand, Rahul Gandhi Jharkhand, Govt employees property rule, Jharkhand Post Office merger, Singhbhum post office, News Yatra, Hindi News, Breaking News, Today News, Bihar Police, political news India, Jharkhand politics, 43 IPS transferred"
-    },
-    {
-      "slotKey": "slot04",
-      "title": "शाम 3-6 बड़ी खबरें",
-      "windowLabel": "03:00 PM - 06:00 PM",
-      "themeColor": "#b45309",
-      "startHr": 15,
-      "endHr": 18,
-      "storyIds": [
-        4
-      ],
-      "storyCount": 1,
-      "status": "pending",
-      "ytTitle": "'झारखंड में SIR से 40 लाख पात्र मतदाताओं के कटे नाम', कांग्रेस के दावे से सियासत तेज | शाम 3",
-      "ytDescription": "शाम 3-6 बड़ी खबरें (03:00 PM - 06:00 PM • 2026-12-30)\n\n• 'झारखंड में SIR से 40 लाख पात्र मतदाताओं के कटे नाम', कांग्रेस के दावे से सियासत तेज\n\n\n#NewsYatra #BiharPolice #IPSTransfer #JharkhandNews #PoliticalNews #BreakingNews #HindiNews #LatestNews #BiharNews #RahulGandhi #GovtEmployees",
-      "ytTags": "Bihar IPS Transfer, Bihar News, Patna SP Transfer, Jharkhand News, 40 lakh voters list Jharkhand, Rahul Gandhi Jharkhand, Govt employees property rule, Jharkhand Post Office merger, Singhbhum post office, News Yatra, Hindi News, Breaking News, Today News, Bihar Police, political news India, Jharkhand politics, 43 IPS transferred"
-    },
-    {
-      "slotKey": "slot05",
-      "title": "प्राइम टाइम 6-9 टॉप 25",
-      "windowLabel": "06:00 PM - 09:00 PM",
-      "themeColor": "#dc2626",
-      "startHr": 18,
-      "endHr": 21,
-      "storyIds": [
-        5
-      ],
-      "storyCount": 1,
-      "status": "pending",
-      "ytTitle": "सरकारी कर्मचारियों के लिए बड़ा नियम! 31 मार्च तक देना होगा संपत्ति का पूरा हिसाब, जानें नया ",
-      "ytDescription": "प्राइम टाइम 6-9 टॉप 25 (06:00 PM - 09:00 PM • 2026-12-30)\n\n• सरकारी कर्मचारियों के लिए बड़ा नियम! 31 मार्च तक देना होगा संपत्ति का पूरा हिसाब, जानें नया आदेश\n\n\n#NewsYatra #BiharPolice #IPSTransfer #JharkhandNews #PoliticalNews #BreakingNews #HindiNews #LatestNews #BiharNews #RahulGandhi #GovtEmployees",
-      "ytTags": "Bihar IPS Transfer, Bihar News, Patna SP Transfer, Jharkhand News, 40 lakh voters list Jharkhand, Rahul Gandhi Jharkhand, Govt employees property rule, Jharkhand Post Office merger, Singhbhum post office, News Yatra, Hindi News, Breaking News, Today News, Bihar Police, political news India, Jharkhand politics, 43 IPS transferred"
+      "ytTitle": "धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बदलाव, 1 जनवरी से लागू होगा नया टाइम टेबल | स",
+      "ytDescription": "सुबह 9-12 बड़ी खबरें (09:00 AM - 12:00 PM • 2026-12-30)\n\n• धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बदलाव, 1 जनवरी से लागू होगा नया टाइम टेबल\n\n\n#NewsYatra #HindiNews #JharkhandNews #LodhFall #DhanbadTrains #IndianRailways #NewYear2027 #BreakingNews #TrainTimings #JharkhandTourism",
+      "ytTags": "News Yatra, Hindi News, Jharkhand News, Lodh Fall, Dhanbad Trains, Indian Railways, Train Timing Change, New Year 2027, Jharkhand Tourism, Dhanbad Railway News, Latest Hindi News, Breaking News, Travel Update, train time table, झारखंड समाचार, धनबाद ट्रेन"
     }
   ],
   "stories": [
     {
       "id": 1,
       "orderKey": "top_breaking",
-      "index": "खबर 1/5",
-      "duration": 18.063,
+      "index": "खबर 1/2",
+      "duration": 18.278,
       "category": "बड़ी खबर",
       "location": "झारखंड",
-      "credit": "फोटो/स्रोत: Jagran",
-      "sourceName": "Jagran",
-      "sourceUrl": "https://news.google.com/rss/articles/CBMitAFBVV95cUxOVzltd1dKQ2FscG1OYUdMV0dxWVpFUGkzbjY1aUhtR3dDaUxnSm50WDBYNHBCTUIybGFrWmdFdHZVNGVQUENaZjUyOGQ0NEJRMnAzVXRjclEzazNXVGx5QkZ1RHpvYWNYMUxlTGppTml4ejg3c3pSbC13aEJxMllkRWdOcG5TeXQ5ZUlqMUpvM2VUdEpMNC1zY3BFMi1JdUx6RkVjVXFkWF9rSGdKMzBTUWtPbHY?oc=5",
-      "publishedAt": "Tue, 29 Dec 2026 18:29:00 GMT",
+      "credit": "फोटो/स्रोत: Hindustan",
+      "sourceName": "Hindustan",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMi0wFBVV95cUxPcC0xdnZ3Q2ZJSmF6bVpDb1JWOTZOazMyMHVJdmE1dHZ3Tms3MFVHMl9sODNla2otUmY5eHFVd2pvdFdkRGg1Ymo3Z1RHUnljSjNpWjBoYWtvbC1TMHpHTGpvTVRzanJ0TWNkeVFNQVd5bWJ5NmRfS3FXYkQ2eFdNVElHSTFTSG5mY1gxVzNDNTllSFIwLU9zRzk3UXV5LWRIN2ZuWHE2aVBrcGlneUxOUmxuVmk2TlBaUUtvMGJFZjdvNjlDRXNlNWxWeDdHWi1DS2c00gHYAUFVX3lxTE5wd1c1SFA2NF9ocnJfVzRaZXd6UG5YbVNDWS1vQUtFdHcwLWhRQ182T3RzenFkd1NMWE9vbGRSQmpLQVlJV0RGVG9vSTlNSmJNSldnZVd4bGF4N29pM0R3VkJsLU9EaC1KSU1veDlXeFZWRUJad3UyN3Z0cTZSVXBTR3d3bmRSZ1AtZkZKZUROc2tkRUQxcm54VTY1aDJOb1k2WXpBWGlPa3gteVpEX01Ud0FHTXh2Nk1xUkk4R01qMWRPMFV5YVppZ0NUenBSZTVGZ283NWJEYg?oc=5",
+      "publishedAt": "Tue, 29 Dec 2026 20:17:59 GMT",
       "ogImage": "",
       "imageMode": "photo",
       "imageSource": "Safe Fallback",
@@ -110,36 +68,37 @@
       "images": [
         "images/default-news.jpg"
       ],
-      "headline": "डाक विभाग का बड़ा फैसला: 1 जनवरी से 32 उप डाकघरों का होगा विलय, जानिए सिंहभूम की पूरी सूची",
+      "headline": "नववर्ष पर सैलानियों को लुभा रहा झारखंड का सबसे ऊंचा जलप्रपात लोध फॉल",
       "bullets": [
-        "झारखंड में डाक विभाग का बड़ा फैसला: 1 जनवरी से 32 उप डाकघरों का होगा विलय",
-        "जानिए सिंहभूम की पूरी सूची",
-        "डाक विभाग का बड़ा फैसला"
+        "नववर्ष पर सैलानियों को लुभा रहा झारखंड का सबसे ऊंचा जलप्रपात लोध फॉल",
+        "अब बात झारखंड के सबसे ऊंचे जलप्रपात लोध फॉल की",
+        "नववर्ष के मौके पर यह जगह सैलानियों को बहुत लुभा रही है"
       ],
-      "anchorScript": "झारखंड में डाक विभाग ने एक जनवरी से बत्तीस उप डाकघरों का विलय करने का फैसला लिया है। इसमें सिंहभूम की सूची भी शामिल है। अब स्थानीय लोगों को नए डाकघर से अपनी सेवाएं मिलेंगी। आप आधिकारिक वेबसाइट पर जाकर अपने नजदीकी डाकघर की जानकारी देख सकते हैं।",
+      "anchorScript": "अब बात झारखंड के सबसे ऊंचे जलप्रपात लोध फॉल की। नववर्ष के मौके पर यह जगह सैलानियों को बहुत लुभा रही है। यहां आने वाले पर्यटकों को प्राकृतिक खूबसूरती काफी पसंद आ रही है। अगर आपको यह जानकारी अच्छी लगी, तो वीडियो को लाइक करें और न्यूज यात्रा को सब्सक्राइब करें।",
       "emotion": "normal",
       "aiStatus": "Gemini OK",
-      "wordCount": 48,
+      "wordCount": 51,
       "impactLabel": "📍 मुख्य अपडेट",
       "impactValue": "ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण",
       "searchQuery": "",
       "slotKey": "slot01",
       "slotLabel": "सुबह 6-9 बड़ी खबरें",
       "slotThemeColor": "#1d4ed8",
-      "audioFile": "output/2026-12-30_daily/audio/story_01.mp3",
-      "audioMs": 18063
+      "story_id": "st_da73ec9db42c",
+      "audioFile": "output/2026-12-30_daily_1798576567832/audio/st_da73ec9db42c.mp3",
+      "audioMs": 18278
     },
     {
       "id": 2,
-      "orderKey": "top_breaking",
-      "index": "खबर 2/5",
-      "duration": 18.855,
-      "category": "बड़ी खबर",
-      "location": "झारखंड",
-      "credit": "फोटो/स्रोत: Amar Ujala",
-      "sourceName": "Amar Ujala",
-      "sourceUrl": "https://news.google.com/rss/articles/CBMizAFBVV95cUxONWMtUjNTRnpfak5hZ2dfb3VzWUdBNkhPQmc3RzRpVVlpb3czc0RqcFdzeUsxdHBQNkROZEM0djAyazJwT0JDT3U3bFZ2ZzlPUGstdFJvTmJkQUZ0NkwwbzJ1dUdpUmp3TTFraml1YS1ibzJhSXQ3QmtfZnpSWUxiN2lZRmxVa0U5SUdJUXM2R2xCalY4NlNoSEw2MVkwSkUwc2lEYVVTYks0TWlTVkdNZDhuZ0UtRy1KNEVOMzcyOTJyTWMxOGV1cnVYQkPSAdIBQVVfeXFMT0FQQzBIazI0My1TdFV0bUlQZU1VMDFxZjFNaTdadUU5cEhNb3pZQks0bDJnZVBUMlo0ZVpCVzZ1Wm1PYUMwOWY5WERVZFFBV1ZiRHZYbXlhejNLNXk2Yi1vNEp2MjlSc2NMSzhKZlJVVGN3Y3hod1FlRjRoMGJCbFFzQmpBMzdlazRnR0xWUUhSME9vekEyUzBkdWtqZHFnWVl3Q2tJZWFCakNtVVA3cml3cElMb0FFdHExckZjTElIWS1NU19FU1NMcXNXcXJmZ0R3?oc=5",
-      "publishedAt": "Tue, 29 Dec 2026 18:02:02 GMT",
+      "orderKey": "local_civic",
+      "index": "खबर 2/2",
+      "duration": 14.015,
+      "category": "लोकल / नागरिक",
+      "location": "धनबाद",
+      "credit": "फोटो/स्रोत: Jagran",
+      "sourceName": "Jagran",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiqAFBVV95cUxNQkdfVk5VX25laTJqU2ZxTURFSEp0VUsxY0dwVTN3czdxa2xBVlhzeWZHRDFoUUt1Uk1pd2o1LUJJQk9vN3hoQkkyRGRBMUhkV0hUMHN1dlVfdFVSWFQ1T1RxVFNaTEh5ZHRWVDRsSnloOWxZRzF6cFJ0bjB6ZEVmbUQzWkxMdGlCOWNaNDJhektoZXQ2V1RQRURGbERiQVItcGVWbXdyV1E?oc=5",
+      "publishedAt": "Tue, 29 Dec 2026 20:25:00 GMT",
       "ogImage": "",
       "imageMode": "photo",
       "imageSource": "Safe Fallback",
@@ -149,142 +108,83 @@
       "images": [
         "images/default-news.jpg"
       ],
-      "headline": "बिहार में 43 IPS अधिकारियों का तबादला: पटना समेत कई जिलों के कप्तान बदले; जानिए किन्हें-क्या जिम्मेदारी मिली?",
+      "headline": "धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बदलाव, 1 जनवरी से लागू होगा नया टाइम टेबल",
       "bullets": [
-        "जानिए किन्हें-क्या जिम्मेदारी मिली?",
-        "बिहार में 43 IPS अधिकारियों का तबादला",
-        "पटना समेत कई जिलों के कप्तान बदले; जानिए किन्हें-क्या जिम्मेदारी मिली?"
+        "1 जनवरी से लागू होगा नया टाइम टेबल",
+        "धनबाद से गुजरने वाली 25 ट्रेनों की टाइमिंग में बदलाव",
+        "सफर करने वालों के लिए एक जरूरी खबर है"
       ],
-      "anchorScript": "बिहार में प्रशासनिक फेरबदल के तहत तितालीस आईपीएस अधिकारियों का तबादला कर दिया गया है। इसमें पटना समेत कई जिलों के कप्तान बदल दिए गए हैं। नए अधिकारियों को उनकी नई जिम्मेदारियां सौंप दी गई हैं। इस बड़े बदलाव का असर राज्य की प्रशासनिक व्यवस्था पर पड़ेगा।",
+      "anchorScript": "सफर करने वालों के लिए एक जरूरी खबर है। धनबाद से गुजरने वाली पच्चीस ट्रेनों के समय में बदलाव किया गया है। नया टाइम टेबल एक जनवरी से लागू होगा। घर से निकलने से पहले अपनी ट्रेन का नया समय जरूर देख लें।",
       "emotion": "normal",
       "aiStatus": "Gemini OK",
-      "wordCount": 47,
+      "wordCount": 43,
       "impactLabel": "📍 मुख्य अपडेट",
       "impactValue": "ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण",
       "searchQuery": "",
       "slotKey": "slot02",
       "slotLabel": "सुबह 9-12 बड़ी खबरें",
       "slotThemeColor": "#0f766e",
-      "audioFile": "output/2026-12-30_daily/audio/story_02.mp3",
-      "audioMs": 18855
-    },
-    {
-      "id": 3,
-      "orderKey": "politics_govt",
-      "index": "खबर 3/5",
-      "duration": 16.11,
-      "category": "राजनीति / सरकार",
-      "location": "झारखंड",
-      "credit": "फोटो/स्रोत: Jagran",
-      "sourceName": "Jagran",
-      "sourceUrl": "https://news.google.com/rss/articles/CBMisgFBVV95cUxPMDNOQlFQajJRWWladWFKNk5RUjlKb3duNGRab3VMZnAwYlVYdE9iRXE2WXpjc3ZZUjdyNmpxSUNXWFlNaFVwUldZR0w0UlhraUdNMFNLUm9PWVR5bVlyazlLcWxfS3djdkFrUF9nX08tX2pVUXFVd0M4MlcyMnRzdTNoa2dkMVltLWJGZzBfbGdoNHF1MzNBUjNBZ0lCVk02dmNPSk9DYVRGSzVienh1aVl3?oc=5",
-      "publishedAt": "Tue, 29 Dec 2026 18:04:00 GMT",
-      "ogImage": "",
-      "imageMode": "photo",
-      "imageSource": "Safe Fallback",
-      "namedEntities": [],
-      "imageDetails": [],
-      "beatAudit": [],
-      "images": [
-        "images/default-news.jpg"
-      ],
-      "headline": "राहुल गांधी को पसंद आया झारखंड के कांग्रेसी मंत्रियों का काम, चुनावी वादों पर दिया बड़ा टास्क",
-      "bullets": [
-        "चुनावी वादों पर दिया बड़ा टास्क",
-        "राहुल गांधी को पसंद आया झारखंड के कांग्रेसी मंत्रियों का काम",
-        "झारखंड के मंत्रियों का काम राहुल गांधी को पसंद आया है"
-      ],
-      "anchorScript": "झारखंड के मंत्रियों का काम राहुल गांधी को पसंद आया है। उन्होंने सभी के काम की सराहना की है। साथ ही चुनावी वादों को पूरा करने के लिए एक बड़ा टास्क भी दिया है। इस निर्देश के बाद प्रदेश में राजनीतिक चर्चाएं तेज हो गई हैं।",
-      "emotion": "normal",
-      "aiStatus": "Gemini OK",
-      "wordCount": 46,
-      "impactLabel": "📍 मुख्य अपडेट",
-      "impactValue": "ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण",
-      "searchQuery": "",
-      "slotKey": "slot03",
-      "slotLabel": "दोपहर 12-3 बड़ी खबरें",
-      "slotThemeColor": "#4338ca",
-      "audioFile": "output/2026-12-30_daily/audio/story_03.mp3",
-      "audioMs": 16110
-    },
-    {
-      "id": 4,
-      "orderKey": "politics_govt",
-      "index": "खबर 4/5",
-      "duration": 15.703,
-      "category": "राजनीति / सरकार",
-      "location": "झारखंड",
-      "credit": "फोटो/स्रोत: Jagran",
-      "sourceName": "Jagran",
-      "sourceUrl": "https://news.google.com/rss/articles/CBMisgFBVV95cUxQSzhfbTFhWFprSVh2VTZxMFJxRHQwY0hxWVdBRUNSTktuelpKdXdiN19odkxLX0dkbTNVOS04ZXU5ZU1OTHBRZWk0V2c4dnUtNXhvR3FpY0pma0ZtdGFUVHJVNjdhT0dETlNmWWswYXFwRmlqa29yZ3VOMlprWnA1cTBqeXMwanU1VUJMdm5sb0tHdmQzaUZZUy02bmk3MFZGQnU5Z0tLVXVrcmI3TnR2czFn?oc=5",
-      "publishedAt": "Tue, 29 Dec 2026 17:55:00 GMT",
-      "ogImage": "",
-      "imageMode": "photo",
-      "imageSource": "Safe Fallback",
-      "namedEntities": [],
-      "imageDetails": [],
-      "beatAudit": [],
-      "images": [
-        "images/default-news.jpg"
-      ],
-      "headline": "'झारखंड में SIR से 40 लाख पात्र मतदाताओं के कटे नाम', कांग्रेस के दावे से सियासत तेज",
-      "bullets": [
-        "कांग्रेस के दावे से सियासत तेज",
-        "'झारखंड में SIR से 40 लाख पात्र मतदाताओं के कटे नाम'",
-        "कांग्रेस ने दावा किया है कि झारखंड में एसआईआर के जरिए चालीस लाख पात्र मतदाताओं के नाम काट दिए गए हैं"
-      ],
-      "anchorScript": "कांग्रेस ने दावा किया है कि झारखंड में एसआईआर के जरिए चालीस लाख पात्र मतदाताओं के नाम काट दिए गए हैं। इस बड़े दावे के सामने आने के बाद राज्य में राजनीतिक सरगर्मी तेज हो गई है। दलों के बीच बयानबाजी भी शुरू हो गई है।",
-      "emotion": "aggressive",
-      "aiStatus": "Gemini OK",
-      "wordCount": 46,
-      "impactLabel": "📍 मुख्य अपडेट",
-      "impactValue": "ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण",
-      "searchQuery": "",
-      "slotKey": "slot04",
-      "slotLabel": "शाम 3-6 बड़ी खबरें",
-      "slotThemeColor": "#b45309",
-      "audioFile": "output/2026-12-30_daily/audio/story_04.mp3",
-      "audioMs": 15703
-    },
-    {
-      "id": 5,
-      "orderKey": "politics_govt",
-      "index": "खबर 5/5",
-      "duration": 17.647,
-      "category": "राजनीति / सरकार",
-      "location": "झारखंड",
-      "credit": "फोटो/स्रोत: Prabhat Khabar",
-      "sourceName": "Prabhat Khabar",
-      "sourceUrl": "https://news.google.com/rss/articles/CBMiugFBVV95cUxPbVAyVUQ0TFdVTXkxaUJYZG9sTmpvQUE5cWExZUZ5Vml2bS1ha2NodHZIdDI4VzhsUXl2VlZjQ1JnS3lyM1Q5TGdaU2ZRcDRJUHRORVI4ZUxTQXlBNk9sNXlKNmRXbXpHV3FYOGJNM3Ewd2loVnlCbXJ4MlhiV0k3STdJZW1aNUJaamRuOVNoYk90WGJZUzVISGVQRGhYa3FaNkVlVmdvYjh0YlhJTGI2Y2Y1TU04dFJRX0HSAb8BQVVfeXFMT2wyZUoyMHp4am03QVNnR2tGX0ZYSFFrRWtNbWk0Tl9wdjFDSlZmLUNvRmFOejJvRmMyVmpnbndwMHY2WGMzVDNsaWVJOGtHUkQwcU5rTnZxbF9pZk9FbG1pTWxPcVdhZzFGY3lfdlhnd3V1elYxbnRlaUM1VUxtT0ItdDFoSGNxUWk3cXA0UC1KWjBjZDJpdEtEUmtHdjlObEhCak5mUldJZnR1MVdwYkVoV1FsQmJlNXE0Ui1TSjA?oc=5",
-      "publishedAt": "Tue, 29 Dec 2026 17:53:10 GMT",
-      "ogImage": "",
-      "imageMode": "photo",
-      "imageSource": "Safe Fallback",
-      "namedEntities": [],
-      "imageDetails": [],
-      "beatAudit": [],
-      "images": [
-        "images/default-news.jpg"
-      ],
-      "headline": "सरकारी कर्मचारियों के लिए बड़ा नियम! 31 मार्च तक देना होगा संपत्ति का पूरा हिसाब, जानें नया आदेश",
-      "bullets": [
-        "झारखंड के सरकारी कर्मचारियों के लिए बड़ा नियम! 31 मार्च तक देना होगा संपत्ति का पूरा हिसाब",
-        "जानें नया आदेश",
-        "सरकारी कर्मचारियों के लिए बड़ा नियम! 31 मार्च तक देना होगा संपत्ति का पूरा हिसाब"
-      ],
-      "anchorScript": "झारखंड के सरकारी कर्मचारियों को इकतीस मार्च तक अपनी संपत्ति का पूरा हिसाब देना होगा। समय पर विवरण न देने पर अनुशासनात्मक कार्रवाई की जा सकती है। अगर आपको यह जानकारी उपयोगी लगी हो तो न्यूज़ यात्रा को लाइक करें और चैनल को सब्सक्राइब करें।",
-      "emotion": "normal",
-      "aiStatus": "Gemini OK",
-      "wordCount": 45,
-      "impactLabel": "📍 मुख्य अपडेट",
-      "impactValue": "ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण",
-      "searchQuery": "",
-      "slotKey": "slot05",
-      "slotLabel": "प्राइम टाइम 6-9 टॉप 25",
-      "slotThemeColor": "#dc2626",
-      "audioFile": "output/2026-12-30_daily/audio/story_05.mp3",
-      "audioMs": 17647
+      "story_id": "st_391fcb146cf4",
+      "audioFile": "output/2026-12-30_daily_1798576567832/audio/st_391fcb146cf4.mp3",
+      "audioMs": 14015
     }
   ],
-  "shorts": []
+  "shorts": [
+    {
+      "id": "sh_256098835e89",
+      "category": "देश की ख़बर",
+      "slotLabel": "देश की बड़ी ख़बर ★",
+      "headline": "भारत-बांग्लादेश रिश्ते, कूटनीति में अचानक दिखा बड़ा बदलाव।",
+      "points": [],
+      "summary": "शेख हसीना विवाद के बीच भारत और बांग्लादेश के कूटनीतिक संबंधों में नाटकीय घटनाक्रम देखा गया। मीडिया रिपोर्ट्स के अनुसार, दोनों पक्ष कूटनीतिक स्तर पर तनाव और संवाद को संतुलित करने में जुटे हैं।",
+      "script": "मीडिया रिपोर्ट्स के अनुसार, भारत और बांग्लादेश के कूटनीतिक रिश्तों में इन दिनों कई नाटकीय मोड़ देखने को मिल रहे हैं। हिंदुस्तान की रिपोर्ट के मुताबिक, शेख हसीना के मुद्दे को लेकर दोनों देशों के बीच चर्चाओं का दौर जारी है। जहां एक ओर सुबह सम्मन और कड़े बयानों की खबरें आईं, वहीं दूसरी ओर दोनों पक्षों के बीच औपचारिक संवाद और केक काटने की तस्वीरें भी सामने आईं। अंतरराष्ट्रीय मामलों के जानकारों का कहना है कि बांग्लादेश में राजनीतिक बदलाव के बाद दोनों देश अपने सीमा सुरक्षा, व्यापार और द्विपक्षीय हितों को साधने के लिए कूटनीति। का संतुलन तलाश रहे हैं।",
+      "anchorScript": "मीडिया रिपोर्ट्स के अनुसार, भारत और बांग्लादेश के कूटनीतिक रिश्तों में इन दिनों कई नाटकीय मोड़ देखने को मिल रहे हैं। हिंदुस्तान की रिपोर्ट के मुताबिक, शेख हसीना के मुद्दे को लेकर दोनों देशों के बीच चर्चाओं का दौर जारी है। जहां एक ओर सुबह सम्मन और कड़े बयानों की खबरें आईं, वहीं दूसरी ओर दोनों पक्षों के बीच औपचारिक संवाद और केक काटने की तस्वीरें भी सामने आईं। अंतरराष्ट्रीय मामलों के जानकारों का कहना है कि बांग्लादेश में राजनीतिक बदलाव के बाद दोनों देश अपने सीमा सुरक्षा, व्यापार और द्विपक्षीय हितों को साधने के लिए कूटनीति। का संतुलन तलाश रहे हैं।",
+      "emotion": "normal",
+      "bottomText": "टेक, UPI, सरकारी नीति, सोना-चांदी और देश की तमाम बड़ी ख़बरें",
+      "images": [],
+      "ytTitle": "India-Bangladesh Relations: कूटनीति में नया मोड़? #Shorts",
+      "ytDescription": "शेख हसीना विवाद के बीच भारत और बांग्लादेश के कूटनीतिक रिश्तों में उतार-चढ़ाव देखने को मिला है।\nविशेषज्ञों के अनुसार दोनों देश आपसी हितों के लिए संवाद बनाए रखने पर जोर दे रहे हैं।\n\n#Shorts #NewsYatra #HindiNews #IndiaBangladesh #SheikhHasina #Diplomacy",
+      "ytTags": "India Bangladesh relations, Sheikh Hasina news, Bangladesh diplomacy, India foreign policy, MEA India, Dhaka news, geopolitical news, international relations, Hindi news, News Yatra",
+      "publishToYouTube": true,
+      "scheduledAt": "2026-12-30T07:00:00+05:30",
+      "approved": false,
+      "story_id": "sh_256098835e89",
+      "audioFile": "output/2026-12-30_daily_1798576567832/audio/sh_256098835e89.mp3",
+      "audioMs": 38663,
+      "duration": 38.663
+    }
+  ],
+  "manifest": {
+    "batch_id": "2026-12-30_daily_1798576567832",
+    "istDate": "2026-12-30",
+    "session": "daily",
+    "createdAt": "2026-12-29T20:36:55.043Z",
+    "updatedAt": "2026-12-29T20:51:34.353Z",
+    "items": {
+      "st_da73ec9db42c": {
+        "story_id": "st_da73ec9db42c",
+        "kind": "story",
+        "slotKey": "slot01",
+        "script_hash": "4d3a115b361d52ae662ac04bc0c4c48b31f4ca57bcada6658c719127bc67c194",
+        "audio_hash": "98d218bbae6505913b9571677f583c86e07ddb68e60c665d21882b82f32126d4",
+        "status": "audio_ready"
+      },
+      "st_391fcb146cf4": {
+        "story_id": "st_391fcb146cf4",
+        "kind": "story",
+        "slotKey": "slot02",
+        "script_hash": "f1dcde0f12b5ea9e65134cbe85c6e0dac5771c24473f900a87244b528c47f99c",
+        "audio_hash": "96a64e86c4651fefbb7e3a4edddbc301372e33f94a5b8e6cdebd7fd7ac162cb6",
+        "status": "audio_ready"
+      },
+      "sh_256098835e89": {
+        "story_id": "sh_256098835e89",
+        "kind": "short",
+        "slotKey": "shorts",
+        "script_hash": "19f59125079c03432800620fbf28846aa757d76bebc99bfd82a34723b8a0b27c",
+        "audio_hash": "52dc1bfdf0269a1700b86ca0872211f32073482cb3446f5f87f4524663dcb4c6",
+        "status": "audio_ready"
+      }
+    }
+  }
 }
