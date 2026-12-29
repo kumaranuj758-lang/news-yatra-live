@@ -362,6 +362,33 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("DAILY_SESSION_OK", res.stdout)
 
+    def test_vps_strict_slot_window_skip_missed_and_midnight_fallback(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { pickVpsVideo } = require('./vps-streamer');
+        const missed06 = { id: '2026-12-29_slot01_06-09', istDate: '2026-12-29', slotKey: 'slot01', startHr: 6, endHr: 9, assetName: 'live_2026-12-29_slot01_06-09.mp4' };
+        const slot09 = { id: '2026-12-29_slot02_09-12', istDate: '2026-12-29', slotKey: 'slot02', startHr: 9, endHr: 12, assetName: 'live_2026-12-29_slot02_09-12.mp4' };
+        // At 09:15 AM IST (03:45Z), 06:00 slot MUST be skipped when 09:00 slot exists
+        const t0915 = new Date('2026-12-29T03:45:00Z');
+        const picked09 = pickVpsVideo([missed06, slot09], t0915);
+        assert.strictEqual(picked09.assetName, slot09.assetName);
+        assert.strictEqual(picked09.mode, 'current_slot');
+
+        // At 09:15 AM IST, if 09:00 slot is missing, missed06 must NOT play as current_slot (only repeat_last fallback)
+        const pickedMissing09 = pickVpsVideo([missed06], t0915);
+        assert.strictEqual(pickedMissing09.mode, 'repeat_last');
+
+        // After midnight (00:30 AM IST == 2026-12-28T19:00:00Z) with no slot videos, falls back safely (bumper.mp4) instead of null/black
+        const t0030 = new Date('2026-12-28T19:00:00Z');
+        const midnightFallback = pickVpsVideo([], t0030, { allowSafeFallback: true });
+        assert.ok(midnightFallback && midnightFallback.assetName === 'bumper.mp4');
+        assert.strictEqual(midnightFallback.mode, 'safe_fallback');
+        console.log('STRICT_SLOT_AND_MIDNIGHT_FALLBACK_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("STRICT_SLOT_AND_MIDNIGHT_FALLBACK_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

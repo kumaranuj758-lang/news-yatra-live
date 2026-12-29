@@ -74,13 +74,29 @@ function parseSlotStartEnd(slot) {
   return { sHr, eHr };
 }
 
+function getSafeFallbackVideo(cacheDir = CACHE_DIR, workDir = WORK_DIR) {
+  const local = listVerifiedLocalSlots(cacheDir).sort((a, b) => {
+    const dc = getSlotDateStr(b).localeCompare(getSlotDateStr(a));
+    if (dc !== 0) return dc;
+    return Number(b.startHr ?? 0) - Number(a.startHr ?? 0);
+  });
+  if (local.length) {
+    return { ...local[0], mode: 'repeat_last' };
+  }
+  const bumper = path.join(workDir, 'bumper.mp4');
+  if (fs.existsSync(bumper) && fs.statSync(bumper).size > 10000) {
+    return { id: 'fallback_bumper', assetName: 'bumper.mp4', mode: 'safe_fallback', localPath: bumper };
+  }
+  return null;
+}
+
 /**
  * Pick the video for Oracle VM 24x7 FFmpeg -c copy streamer using full IST date + time.
- * - NEVER plays a future date (slotDate > istDate) or future hour (slotDate === istDate && startHr > istHour).
- * - Between 00:00 and 04:59 IST: repeats the last video from yesterday (or latest past date).
- * - Between 05:00 and 23:59 IST: plays the current IST slot for today if available; otherwise repeats the latest past video.
+ * - Strict slot window: a slot ONLY plays as current_slot within its exact [startHr, endHr) IST window on istDate.
+ * - Missed slots NEVER shift into the next slot; if the current slot isn't ready, falls back to repeat_last / safe_fallback.
+ * - Between 00:00 and 04:59 IST: repeats yesterday's last video (or safe fallback) so there is never a black screen.
  */
-function pickVpsVideo(slots, now = new Date()) {
+function pickVpsVideo(slots, now = new Date(), options = {}) {
   const { istDate, istHour } = getIstNowParts(now);
   const valid = (slots || []).filter((s) => {
     if (!s || !s.assetName) return false;
@@ -91,8 +107,6 @@ function pickVpsVideo(slots, now = new Date()) {
     return true;
   });
 
-  if (!valid.length) return null;
-
   if (istHour >= 0 && istHour < 5) {
     const pastDays = valid
       .filter((s) => getSlotDateStr(s) < istDate)
@@ -101,7 +115,10 @@ function pickVpsVideo(slots, now = new Date()) {
         if (dc !== 0) return dc;
         return Number(b.startHr ?? 0) - Number(a.startHr ?? 0);
       });
-    return pastDays.length ? { ...pastDays[0], mode: 'overnight_repeat' } : null;
+    if (pastDays.length) {
+      return { ...pastDays[0], mode: 'overnight_repeat' };
+    }
+    return options.allowSafeFallback ? getSafeFallbackVideo(options.cacheDir, options.workDir) : null;
   }
 
   const exactToday = valid
@@ -121,7 +138,10 @@ function pickVpsVideo(slots, now = new Date()) {
     if (dc !== 0) return dc;
     return Number(b.startHr ?? 0) - Number(a.startHr ?? 0);
   });
-  return { ...fallback[0], mode: 'repeat_last' };
+  if (fallback.length) {
+    return { ...fallback[0], mode: 'repeat_last' };
+  }
+  return options.allowSafeFallback ? getSafeFallbackVideo(options.cacheDir, options.workDir) : null;
 }
 
 function secondsUntilNextIstBoundary(now = new Date(), slot, allSlots = []) {
@@ -239,6 +259,9 @@ function cleanupOldCacheFiles(keepNames = [], cacheDir = CACHE_DIR) {
  * (never deleting any file in protectedNames, such as the currently playing MP4).
  */
 async function ensureVerifiedAsset(slot, cacheDir = CACHE_DIR, verifyFn = verifyMp4WithFfprobe, protectedNames = []) {
+  if (slot && slot.localPath && fs.existsSync(slot.localPath)) {
+    return slot.localPath;
+  }
   fs.mkdirSync(cacheDir, { recursive: true });
   const finalPath = path.join(cacheDir, slot.assetName);
   if (fs.existsSync(finalPath) && verifyFn(finalPath)) {
@@ -452,9 +475,9 @@ async function runDaemon() {
         if (!slots.length) {
           slots = listVerifiedLocalSlots(CACHE_DIR);
         }
-        chosen = pickVpsVideo(slots);
+        chosen = pickVpsVideo(slots, new Date(), { allowSafeFallback: true });
         if (!chosen) {
-          console.log('[Oracle Streamer] No eligible past/current video yet; waiting 60s...');
+          console.log('[Oracle Streamer] No eligible past/current video or bumper.mp4 yet; waiting 60s...');
           await new Promise((r) => setTimeout(r, 60000));
           continue;
         }
@@ -507,6 +530,7 @@ module.exports = {
   cleanupOldCacheFiles,
   buildFfmpegCopyArgs,
   listVerifiedLocalSlots,
+  getSafeFallbackVideo,
   evaluateAndPrefetchNext,
   evaluatePreBoundaryPrefetch,
   getEarlyExitDelayMs
