@@ -208,7 +208,17 @@ def convert_symbols_to_hindi(text: str) -> str:
     return out
 
 
-def chunk_hindi(text: str, max_chars: int = 165, min_chars: int = 40) -> list[str]:
+def fix_hindi_pronunciation_and_punctuation(text: str) -> str:
+    """Clean stray punctuation and add slight clarity pause around words easily swallowed by TTS."""
+    out = text or ""
+    out = re.sub(r"\s*([।,?!])\s*", r"\1 ", out)
+    # Give "कलह" a gentle comma pause so IndicF5 articulates the final 'ह' clearly instead of "कल"
+    out = re.sub(r"\bकलह\b(?!\s*[।,])", "कलह,", out)
+    out = re.sub(r"\s+", " ", out).strip()
+    return out
+
+
+def chunk_hindi(text: str, max_chars: int = 135, min_chars: int = 40) -> list[str]:
     clean = convert_symbols_to_hindi(text or "")
     clean = re.sub(r"\[[^\]]{1,80}\]", " ", clean)
     clean = re.sub(r"(?:^|[\s|—:-]+)खास\s+रिपोर्ट\s*[:|—-]*", " ", clean)
@@ -218,7 +228,7 @@ def chunk_hindi(text: str, max_chars: int = 165, min_chars: int = 40) -> list[st
     clean = re.sub(r"[^\u0900-\u097FA-Za-z0-9\s,।.?!-]", " ", clean)
     clean = re.sub(r"।+", "।", clean)
     clean = re.sub(r",\s*,+", ",", clean)
-    clean = re.sub(r"\s+", " ", clean).strip()
+    clean = fix_hindi_pronunciation_and_punctuation(clean)
     if not clean:
         return ["ताजा बड़ी खबर।"]
     sents = [s.strip() for s in re.split(r"(?<=[।.?!])\s+", clean) if s.strip()]
@@ -348,8 +358,8 @@ def build_anchor_master_filter(atempo: float = 1.0, apply_atempo: bool = False) 
         "acompressor=threshold=-18dB:ratio=3:attack=10:release=120:makeup=2",
         "loudnorm=I=-16:TP=-1.5:LRA=11",
         "alimiter=limit=0.95",
-        "silenceremove=stop_periods=-1:stop_duration=0.22:stop_threshold=-42dB",
-        "apad=pad_dur=0.50",
+        "silenceremove=stop_periods=-1:stop_duration=0.28:stop_threshold=-52dB",
+        "apad=pad_dur=0.55",
     ]
     if apply_atempo and abs(float(atempo) - 1.0) > 1e-3:
         filters.insert(0, f"atempo={float(atempo)}")

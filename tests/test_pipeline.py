@@ -136,12 +136,15 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("equalizer=f=125", af)
         self.assertIn("acompressor=", af)
         self.assertIn("loudnorm=", af)
-        self.assertIn("silenceremove=stop_periods=-1:stop_duration=0.22:stop_threshold=-42dB", af)
+        self.assertIn("silenceremove=stop_periods=-1:stop_duration=0.28:stop_threshold=-52dB", af)
+        self.assertIn("apad=pad_dur=0.55", af)
         self.assertNotIn("atempo=", af)
         af_atempo = indicf5_core.build_anchor_master_filter(atempo=1.07, apply_atempo=True)
         self.assertIn("atempo=1.07", af_atempo)
-        chunks = indicf5_core.chunk_hindi("खास रिपोर्ट: झारखंड में मौसम ने करवट ली है और कई जिलों में बारिश का अलर्ट जारी किया गया है।")
-        self.assertNotIn("खास रिपोर्ट", " ".join(chunks))
+        chunks = indicf5_core.chunk_hindi("खास रिपोर्ट: परिवार में कलह बढ़ गई है और अब समझौते की कोशिश हो रही है।")
+        joined = " ".join(chunks)
+        self.assertNotIn("खास रिपोर्ट", joined)
+        self.assertIn("कलह,", joined)
 
     def test_shorts_approval_and_rejection_rules_js(self):
         import subprocess
@@ -465,10 +468,10 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("(?<!\\d)[,.](?!\\d)", fetch_src)
         self.assertIn("(?<!\\d),(?!\\d)|[:–—]", fetch_src)
         build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
-        self.assertIn("apad=pad_dur=0.55", build_src)
-        self.assertIn("(voSec + 0.25)", build_src)
+        self.assertIn("apad=pad_dur=0.60", build_src)
+        self.assertIn("(voSec + 0.30)", build_src)
         af = indicf5_core.build_anchor_master_filter()
-        self.assertIn("apad=pad_dur=0.50", af)
+        self.assertIn("apad=pad_dur=0.55", af)
 
     def test_vps_live_overlay_ticker_reload_and_ist_clock(self):
         import subprocess

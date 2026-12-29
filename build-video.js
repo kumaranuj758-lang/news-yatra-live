@@ -445,7 +445,7 @@ async function main() {
           'ffmpeg',
           [
             '-y', '-i', voPath,
-            '-af', 'areverse,silenceremove=start_periods=1:start_duration=0.08:start_threshold=-50dB,areverse,apad=pad_dur=0.55',
+            '-af', 'areverse,silenceremove=start_periods=1:start_duration=0.12:start_threshold=-58dB,areverse,apad=pad_dur=0.60',
             '-ar', '44100', '-ac', '2', '-b:a', '192k',
             trimmedVoPath
           ],
@@ -454,7 +454,7 @@ async function main() {
         const trimmedSec = getAudioDurationSec(trimmedVoPath);
         if (trimmedSec > 0) voSec = trimmedSec;
       }
-      const clipSec = Number((voSec > 0 ? (voSec + 0.25) : Number(s.duration || 8)).toFixed(3));
+      const clipSec = Number((voSec > 0 ? (voSec + 0.30) : Number(s.duration || 8)).toFixed(3));
 
       console.log(`Rendering Story ${i + 1}/${stories.length} (${clipSec}s) -> "${s.headline.slice(0, 40)}..."`);
 

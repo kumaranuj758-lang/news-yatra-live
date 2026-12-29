@@ -666,6 +666,9 @@ function stripMetaPhrases(str = '', allowBulletinClosing = false) {
     // Strip time-specific spoken intros/hours so audio stays 100% time-agnostic
     .replace(/(सुबह|दोपहर|शाम|रात)\s*(\d{1,2}\s*बजे(\s*तक)?\s*)?(की\s*)?(बड़ी|ताज़ा|फटाफट)\s*खबरें[,।:\s-]*/gi, ' ')
     .replace(/\b\d{1,2}\s*बजे(\s*तक)?\s*की\s*(बड़ी|ताज़ा|फटाफट)\s*खबरें[,।:\s-]*/gi, ' ')
+    // Collapse duplicate hype synonyms if both appear in the same script
+    .replace(/(हड़कंप\s+मच\s+गया\s+है)[^।]{0,40}खलबली\s+मच\s+गई\s+है/g, '$1')
+    .replace(/(खलबली\s+मच\s+गई\s+है)[^।]{0,40}हड़कंप\s+मच\s+गया\s+है/g, '$1')
     .replace(/[*_`#"]/g, ' ')
     .replace(/https?:\/\/\S+/gi, ' आधिकारिक वेबसाइट ')
     .replace(/\b(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|in|org|net|gov|edu|bank\.in|co\.in|nic\.in)\b/gi, ' आधिकारिक वेबसाइट ')
@@ -781,7 +784,7 @@ STYLE & STRUCTURE RULES:
 1. Length: 60 to 90 words, 4 to 6 short sentences. If the source has very few facts, write a shorter story (do NOT pad).
 2. Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 3. For crime, deaths, and accidents: stay strictly factual and add NO tips.
-4. Simple everyday Hindi: each fact stated ONLY ONCE. No dramatic words, no filler ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
+4. Simple everyday Hindi: each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never say both "हड़कंप मच गया है" and "खलबली मच गई है"). Zero literal English-to-Hindi translations, no dramatic words, no filler ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
 5. Natural link & varied opening: Start naturally (e.g., "अब जमशेदपुर चलते हैं," or "और बोकारो से ज़रूरी खबर —") and NEVER repeat any of these already-used openings: ${JSON.stringify(avoidOpenings)}.
 6. Numbers and times MUST be written in Hindi words (e.g. दस, पंद्रह, सुबह छह बजे), NOT digits. Never write raw website URLs/domains (like sbi.bank.in — say "आधिकारिक वेबसाइट"), and never write slash codes like "01/2026" or "स्लेश" (write "एक दो हज़ार छब्बीस"). End every sentence with "।".
 7. Bulletin position:
@@ -861,7 +864,7 @@ STYLE & ACCURACY RULES:
 - 60 to 90 words per story, 4 to 6 short sentences. If source facts are few, write a shorter story (do NOT pad).
 - Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 - For crime, deaths, and accidents: stay strictly factual and add NO tips.
-- Each fact stated ONLY ONCE. No dramatic words, no filler, no forced question. Never turn clickbait question headlines into questions — write calm factual statements without "?".
+- Each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never write both "हड़कंप मच गया है" and "खलबली मच गई है"), and avoid awkward literal translations. No dramatic words, no filler, no forced question. Never turn clickbait question headlines into questions — write calm factual statements without "?".
 - Link stories naturally and vary openings (e.g., "अब जमशेदपुर चलते हैं", "और बोकारो से ज़रूरी खबर"). NEVER repeat any opening in this list or within this batch: ${JSON.stringify(avoidOpenings)}
 - Write numbers and times in Hindi words (e.g. दस, छह बजे), NOT digits. Never write raw URLs/domains (say "आधिकारिक वेबसाइट") or slash codes/"स्लेश" (say "एक दो हज़ार छब्बीस"). End every sentence with "।".
 - Bulletin rules:
@@ -937,9 +940,9 @@ async function polishAnchorScriptsBatch(narrationMap, totalStoriesCount = narrat
       isLast: idx === totalStoriesCount - 1,
       script: val.script
     }));
-    const prompt = `Edit these Hindi news scripts so they sound like a calm neighbour explaining news (60–90 words, 4–6 short sentences, numbers/times in Hindi words).
+    const prompt = `Edit these Hindi news scripts so they sound like a calm, natural TV anchor explaining news in everyday Hindi (60–90 words, 4–6 short sentences, numbers/times in Hindi words).
 Rules:
-- Remove any repeated facts, dramatic words, filler, or forced questions.
+- Remove any repeated facts, redundant synonym phrases (like both "हड़कंप मच गया" and "खलबली मच गई"), literal translations, dramatic words, filler, or forced questions.
 - STRICTLY DO NOT add any new facts, numbers, dates, or names not already in the script.
 - Keep the closing like/subscribe line ONLY if isLast is true; remove any sign-off if isLast is false.
 Return ONLY valid JSON: {"items": [{"idx": 0, "script": "..."}]}
