@@ -457,6 +457,8 @@ class TestIndicF5Core(unittest.TestCase):
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("INNER_BUMPER_OK", res.stdout)
+        build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
+        self.assertIn("const bumperSlotLabel = stories[0]?.slotLabel || resolvedSlotLabel;", build_src)
 
     def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
         fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")

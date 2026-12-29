@@ -354,13 +354,15 @@ async function main() {
   try {
     if (hasBumper && templateMode !== 'shorts') {
       bumperClipMp4 = path.join(tempDir, 'clip-bumper.mp4');
+      const bumperSlotLabel = stories[0]?.slotLabel || resolvedSlotLabel;
+      const bumperTheme = themeColor || stories[0]?.slotThemeColor || '';
       await renderInnerBumperClip(
         browser,
         htmlPath,
-        activeSlotLabel,
+        bumperSlotLabel,
         {
-          title: activeSlotLabel,
-          slotThemeColor: activeTheme,
+          title: bumperSlotLabel,
+          slotThemeColor: bumperTheme,
           templateMode,
           hideClock: true,
           introDuration: 0,
