@@ -1,0 +1,793 @@
+{
+  "generated_at": "2026-12-29 06:14:57",
+  "title": "12:00 बजे की फटाफट खबरें",
+  "ytTitle": "12 बजे की फटाफट खबरें: PM Modi Meeting, Amit Shah Mahanadi Dispute & Jharkhand Cold Alert",
+  "ytDescription": "12 बजे की फटाफट खबरें में देखिए देश और दुनिया की ताजा बड़ी खबरें। जानिए प्रधानमंत्री नरेंद्र मोदी की अध्यक्षता में हुई अहम बैठक और अमित शाह द्वारा महानदी जल विवाद पर लिए गए फैसलों की पूरी अपडेट।\n\nइस बुलेटिन की मुख्य खबरें:\n- प्रधानमंत्री नरेंद्र मोदी की अध्यक्षता में EAC-PM की उच्चस्तरीय बैठक\n- अमित शाह ने ओडिशा-छत्तीसगढ़ महानदी जल विवाद पर की खास बैठक\n- झारखंड में कड़ाके की ठंड और IMD का नया कोहरे का अलर्ट\n- नए साल 2027 से पहले बैंकिंग और व्हाट्सएप से जुड़े बड़े बदलाव\n- 29 दिसंबर 2026 का राशिफल और आज का पंचांग\n\nNews Yatra is your trusted destination for non-stop Hindi news, breaking headlines, political updates, and daily happenings from across India.\n\n#NewsYatra #HindiNews #BreakingNews #PMModi #AmitShah #JharkhandWeather #MahanadiWaterDispute #LatestNews #NewsUpdate #TopNews2026",
+  "ytTags": "News Yatra, Hindi News, Breaking News, PM Modi meeting, Amit Shah Mahanadi dispute, Jharkhand weather today, IMD cold wave alert, 12 baje ki khabre, latest news in Hindi, national news 2026, political news India, Aaj ka rashifal, panchang today, new year rule changes, breaking news Hindi",
+  "slotsManifest": [
+    {
+      "slotKey": "slot00_morning_special",
+      "title": "सुबह विशेष — राशिफल, पंचांग व मौसम",
+      "windowLabel": "05:00 AM - 06:00 AM",
+      "themeColor": "#d97706",
+      "startHr": 5,
+      "endHr": 6,
+      "storyIds": [
+        1,
+        2,
+        3,
+        4,
+        5
+      ],
+      "storyCount": 5,
+      "status": "pending",
+      "ytTitle": "सूर्य-बुध की युति से इन राशियों की चमकेगी किस्मत | सुबह विशेष — राशिफल, पंचांग व मौसम",
+      "ytDescription": "सुबह विशेष — राशिफल, पंचांग व मौसम (05:00 AM - 06:00 AM • 2026-12-29)\n\n• सूर्य-बुध की युति से इन राशियों की चमकेगी किस्मत\n• आज का पंचांग: जानें तिथि और राहुकाल का समय\n• मंगलवार वार विशेष: संकटमोचन की आराधना और सावधानियां\n• आगामी व्रत-त्योहार और नए साल के बड़े बदलाव\n• झारखंड में कड़ाके की ठंड और IMD का अलर्ट\n\n\n#NewsYatra #HindiNews #BreakingNews #PMModi #AmitShah #JharkhandWeather #MahanadiWaterDispute #LatestNews #NewsUpdate #TopNews2026",
+      "ytTags": "News Yatra, Hindi News, Breaking News, PM Modi meeting, Amit Shah Mahanadi dispute, Jharkhand weather today, IMD cold wave alert, 12 baje ki khabre, latest news in Hindi, national news 2026, political news India, Aaj ka rashifal, panchang today, new year rule changes, breaking news Hindi"
+    },
+    {
+      "slotKey": "slot01",
+      "title": "सुबह 6-9 बड़ी खबरें",
+      "windowLabel": "06:00 AM - 09:00 AM",
+      "themeColor": "#1d4ed8",
+      "startHr": 6,
+      "endHr": 9,
+      "storyIds": [
+        6
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "प्रधानमंत्री श्री नरेन्द्र मोदी की अध्यक्षता में प्रधानमंत्री की आर्थिक सलाहकार परिषद (ईएसी-",
+      "ytDescription": "सुबह 6-9 बड़ी खबरें (06:00 AM - 09:00 AM • 2026-12-29)\n\n• प्रधानमंत्री श्री नरेन्द्र मोदी की अध्यक्षता में प्रधानमंत्री की आर्थिक सलाहकार परिषद (ईएसी-पीएम) की बैठक\n\n\n#NewsYatra #HindiNews #BreakingNews #PMModi #AmitShah #JharkhandWeather #MahanadiWaterDispute #LatestNews #NewsUpdate #TopNews2026",
+      "ytTags": "News Yatra, Hindi News, Breaking News, PM Modi meeting, Amit Shah Mahanadi dispute, Jharkhand weather today, IMD cold wave alert, 12 baje ki khabre, latest news in Hindi, national news 2026, political news India, Aaj ka rashifal, panchang today, new year rule changes, breaking news Hindi"
+    },
+    {
+      "slotKey": "slot02",
+      "title": "सुबह 9-12 बड़ी खबरें",
+      "windowLabel": "09:00 AM - 12:00 PM",
+      "themeColor": "#0f766e",
+      "startHr": 9,
+      "endHr": 12,
+      "storyIds": [
+        7
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "केन्द्रीय गृह एवं सहकारिता मंत्री श्री अमित शाह ने केन्द्रीय जल शक्ति मंत्री श्री सी. आर. पा",
+      "ytDescription": "सुबह 9-12 बड़ी खबरें (09:00 AM - 12:00 PM • 2026-12-29)\n\n• केन्द्रीय गृह एवं सहकारिता मंत्री श्री अमित शाह ने केन्द्रीय जल शक्ति मंत्री श्री सी. आर. पाटिल की उपस्थिति में ओडिशा और छत्तीसगढ़ के बीच महानदी जल बंटवारे पर बैठक की अध्यक्षता की\n\n\n#NewsYatra #HindiNews #BreakingNews #PMModi #AmitShah #JharkhandWeather #MahanadiWaterDispute #LatestNews #NewsUpdate #TopNews2026",
+      "ytTags": "News Yatra, Hindi News, Breaking News, PM Modi meeting, Amit Shah Mahanadi dispute, Jharkhand weather today, IMD cold wave alert, 12 baje ki khabre, latest news in Hindi, national news 2026, political news India, Aaj ka rashifal, panchang today, new year rule changes, breaking news Hindi"
+    }
+  ],
+  "stories": [
+    {
+      "id": 1,
+      "slotKey": "slot00_morning_special",
+      "slotLabel": "सुबह विशेष — राशिफल, पंचांग व मौसम",
+      "slotThemeColor": "#d97706",
+      "headline": "सूर्य-बुध की युति से इन राशियों की चमकेगी किस्मत",
+      "category": "सुबह विशेष",
+      "audioFile": "",
+      "audioDuration": 0,
+      "script": "नमस्ते! आज मंगलवार, 29 दिसंबर 2026 के राशिफल की बात करें, तो सूर्य और बुध की युति का प्रभाव खास रहने वाला है। मेष, सिंह, वृश्चिक और मकर राशि वालों के लिए आने वाले कुछ दिन धन, करियर और व्यापार में भारी लाभ के संकेत दे रहे हैं। वहीं वृषभ, मिथुन, कर्क और तुला राशि के जातकों को कार्यक्षेत्र में थोड़ी सावधानी बरतनी होगी। धनु, कुंभ और मीन राशि के जातकों को पारिवारिक जीवन में सुख-शांति मिलेगी, बस स्वास्थ्य का विशेष ध्यान रखें",
+      "who": "Local officials and citizens",
+      "where": "Jharkhand, India",
+      "what": "सूर्य-बुध की युति से इन राशियों की चमकेगी किस्मत",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "सूर्य-बुध की युति से इन राशियों की चमकेगी किस्मत",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc1_opt1.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India government building",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc1_opt2.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India government building",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc1_opt3.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India government building",
+              "score": 6,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "नमस्ते! आज मंगलवार, 29 दिसंबर 2026 के राशिफल की बात करें, तो सूर्य और बुध की युति का प्रभा",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc2_opt1.jpg",
+              "source": "web_search",
+              "query": "Indian government office Ranchi Jharkhand",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc2_opt2.jpg",
+              "source": "web_search_fallback",
+              "query": "Indian government office Ranchi Jharkhand",
+              "score": 5,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "व खास रहने वाला है। मेष, सिंह, वृश्चिक और मकर राशि वालों के लिए आने वाले कुछ दिन धन, करियर",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc3_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc3_opt2.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc3_opt3.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": " और व्यापार में भारी लाभ के संकेत दे रहे हैं। वहीं वृषभ, मिथुन, कर्क और तुला राशि के जातको",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc4_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India public gathering",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc4_opt2.jpg",
+              "source": "web_search_fallback",
+              "query": "Jharkhand India public gathering",
+              "score": 5,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "slotKey": "slot00_morning_special",
+      "slotLabel": "सुबह विशेष — राशिफल, पंचांग व मौसम",
+      "slotThemeColor": "#d97706",
+      "headline": "आज का पंचांग: जानें तिथि और राहुकाल का समय",
+      "category": "सुबह विशेष",
+      "audioFile": "",
+      "audioDuration": 0,
+      "script": "अब नजर डालते हैं आज के पंचांग पर। मंगलवार, 29 दिसंबर 2026 को पौष माह की शुक्ल पक्ष की तिथि है। आज के दिन ग्रहों की चाल के अनुसार मांगलिक कार्यों की शुरुआत के लिए समय अनुकूल है। राहुकाल की बात करें तो, दोपहर के समय करीब डेढ़ घंटे की अवधि के दौरान किसी भी नए काम की शुरुआत करने से बचें और महत्वपूर्ण वित्तीय निर्णय टाल दें। अभिजीत मुहूर्त में किए गए कार्यों में सफलता मिलने की पूरी संभावना है",
+      "who": "Local officials and citizens",
+      "where": "Jharkhand, India",
+      "what": "आज का पंचांग: जानें तिथि और राहुकाल का समय",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "आज का पंचांग: जानें तिथि और राहुकाल का समय",
+          "location_context": "Jharkhand, India",
+          "options": [],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "अब नजर डालते हैं आज के पंचांग पर। मंगलवार, 29 दिसंबर 2026 को पौष माह की शुक्ल पक्ष की तिथि",
+          "location_context": "Jharkhand, India",
+          "options": [],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": " है। आज के दिन ग्रहों की चाल के अनुसार मांगलिक कार्यों की शुरुआत के लिए समय अनुकूल है। राह",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc3_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc3_opt2.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc3_opt3.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "ुकाल की बात करें तो, दोपहर के समय करीब डेढ़ घंटे की अवधि के दौरान किसी भी नए काम की शुरुआत",
+          "location_context": "Jharkhand, India",
+          "options": [],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 3,
+      "slotKey": "slot00_morning_special",
+      "slotLabel": "सुबह विशेष — राशिफल, पंचांग व मौसम",
+      "slotThemeColor": "#d97706",
+      "headline": "मंगलवार वार विशेष: संकटमोचन की आराधना और सावधानियां",
+      "category": "सुबह विशेष",
+      "audioFile": "",
+      "audioDuration": 0,
+      "script": "आज वार विशेष में बात करते हैं मंगलवार की। आज के दिन पवनपुत्र हनुमान जी की आराधना करना अत्यंत फलदायी माना जाता है। संकटमोचन को चोला चढ़ाएं और सुंदरकांड का पाठ करें। आज के दिन क्या करें: हनुमान मंदिर जाएं, लाल वस्त्र धारण करें और गरीबों को दान दें। क्या न करें: आज के दिन काले या नीले रंग के कपड़े पहनने से बचें, किसी से वाद-विवाद बिल्कुल न करें और भूलकर भी उधार लेन-देन न करें, अन्यथा आर्थिक नुकसान उठाना पड़ सकता है",
+      "who": "Devotees and General Public",
+      "where": "India",
+      "what": "Guidelines for worshiping Lord Hanuman on Tuesday, including rituals, dos, and don'ts",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "आज वार विशेष में बात करते हैं मंगलवार की। आज के दिन पवनपुत्र हनुमान जी की आराधना करना अत्यंत फलदायी माना जाता है।",
+          "location_context": "India",
+          "options": [
+            {
+              "file": "images/review_candidates/s3_sc1_opt1.jpg",
+              "source": "unsplash",
+              "query": "Hanuman temple India devotees worship",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s3_sc1_opt2.jpg",
+              "source": "unsplash",
+              "query": "Hanuman temple India devotees worship",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s3_sc1_opt3.jpg",
+              "source": "web_search",
+              "query": "Hanuman temple India devotees worship",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "संकटमोचन को चोला चढ़ाएं और सुंदरकांड का पाठ करें।",
+          "location_context": "India",
+          "options": [
+            {
+              "file": "images/review_candidates/s3_sc2_opt1.jpg",
+              "source": "web_search",
+              "query": "Offering red cloth to Hanuman statue India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s3_sc2_opt2.jpg",
+              "source": "web_search",
+              "query": "Offering red cloth to Hanuman statue India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s3_sc2_opt3.jpg",
+              "source": "web_search",
+              "query": "Offering red cloth to Hanuman statue India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "आज के दिन क्या करें: हनुमान मंदिर जाएं, लाल वस्त्र धारण करें और गरीबों को दान दें।",
+          "location_context": "India",
+          "options": [
+            {
+              "file": "images/review_candidates/s3_sc3_opt1.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India news",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s3_sc3_opt2.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India news",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s3_sc3_opt3.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India news",
+              "score": 6,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "क्या न करें: आज के दिन काले या नीले रंग के कपड़े पहनने से बचें, किसी से वाद-विवाद बिल्कुल न करें और भूलकर भी उधार लेन-देन न करें, अन्यथा आर्थिक नुकसान उठाना पड़ सकता है",
+          "location_context": "India",
+          "options": [
+            {
+              "file": "images/review_candidates/s3_sc4_opt1.jpg",
+              "source": "web_search",
+              "query": "Avoiding black and blue clothes Tuesday India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s3_sc4_opt2.jpg",
+              "source": "web_search",
+              "query": "Avoiding black and blue clothes Tuesday India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 4,
+      "slotKey": "slot00_morning_special",
+      "slotLabel": "सुबह विशेष — राशिफल, पंचांग व मौसम",
+      "slotThemeColor": "#d97706",
+      "headline": "आगामी व्रत-त्योहार और नए साल के बड़े बदलाव",
+      "category": "सुबह विशेष",
+      "audioFile": "",
+      "audioDuration": 0,
+      "script": "त्योहारों और नए साल की सरगर्मी तेज हो गई है। पौष माह के व्रत और पर्वों का सिलसिला जारी है, साथ ही नए साल 2027 की शुरुआत से पहले कई बड़े बदलाव भी दस्तक दे रहे हैं। व्हाट्सएप, बैंकिंग, और शिक्षा से जुड़े 5 नए नियम पहली जनवरी से लागू होने जा रहे हैं, जिनका असर आम जनजीवन पर पड़ेगा। इसलिए वित्तीय और डिजिटल लेन-देन से जुड़े अपने जरूरी काम आज ही niptaa लें ताकि नए साल में कोई परेशानी न हो",
+      "who": "General Public",
+      "where": "New Delhi, India",
+      "what": "Upcoming changes in WhatsApp, banking, and education rules effective from January 1, 2027, impacting daily life during the festive season.",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "त्योहारों और नए साल की सरगर्मी तेज हो गई है। पौष माह के व्रत और पर्वों का सिलसिला जारी है, साथ ही नए साल 2027 की शुरुआत से पहले कई बड़े बदलाव भी दस्तक दे रहे हैं।",
+          "location_context": "New Delhi, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s4_sc1_opt1.jpg",
+              "source": "web_search",
+              "query": "New Delhi India festive market shopping crowd",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s4_sc1_opt2.jpg",
+              "source": "web_search",
+              "query": "New Delhi India festive market shopping crowd",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "व्हाट्सएप, बैंकिंग, और शिक्षा से जुड़े 5 नए नियम पहली जनवरी से लागू होने जा रहे हैं, जिनका असर आम जनजीवन पर पड़ेगा।",
+          "location_context": "New Delhi, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s4_sc2_opt1.jpg",
+              "source": "web_search",
+              "query": "India banking digital payment smartphone usage",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s4_sc2_opt2.jpg",
+              "source": "web_search_fallback",
+              "query": "India banking digital payment smartphone usage",
+              "score": 5,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "इसलिए वित्तीय और डिजिटल लेन-देन से जुड़े अपने जरूरी काम आज ही niptaa लें ताकि नए साल में कोई परेशानी न हो",
+          "location_context": "New Delhi, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s4_sc3_opt1.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "New Delhi, India news",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s4_sc3_opt2.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "New Delhi, India news",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s4_sc3_opt3.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "New Delhi, India news",
+              "score": 6,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "इसलिए वित्तीय और डिजिटल लेन-देन से जुड़े अपने जरूरी काम आज ही niptaa लें ताकि नए साल में कोई परेशानी न हो",
+          "location_context": "New Delhi, India",
+          "options": [],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 5,
+      "slotKey": "slot00_morning_special",
+      "slotLabel": "सुबह विशेष — राशिफल, पंचांग व मौसम",
+      "slotThemeColor": "#d97706",
+      "headline": "झारखंड में कड़ाके की ठंड और IMD का अलर्ट",
+      "category": "सुबह विशेष",
+      "audioFile": "",
+      "audioDuration": 0,
+      "script": "मौसम का मिजाज पूरी तरह बदल चुका है। झारखंड समेत देश के कई राज्यों में कड़ाके की ठंड और घने कोहरे का कहर जारी है। मौसम विभाग यानी IMD ने सुबह के समय विजिबिलिटी बेहद कम रहने को लेकर अलर्ट जारी किया है। सड़कों पर वाहन चालकों को लाइट जलाकर चलने की सलाह दी गई है। तापमान में आई भारी गिरावट के चलते ठिठुरन बढ़ गई है, इसलिए सुबह घर से निकलते वक्त गर्म कपड़ों का पूरा इंतजाम रखें",
+      "who": "Local officials and citizens",
+      "where": "Jharkhand, India",
+      "what": "झारखंड में कड़ाके की ठंड और IMD का अलर्ट",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "झारखंड में कड़ाके की ठंड और IMD का अलर्ट",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s5_sc1_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India news press briefing",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s5_sc1_opt2.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India news press briefing",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "मौसम का मिजाज पूरी तरह बदल चुका है। झारखंड समेत देश के कई राज्यों में कड़ाके की ठंड और घने",
+          "location_context": "Jharkhand, India",
+          "options": [],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": " कोहरे का कहर जारी है। मौसम विभाग यानी IMD ने सुबह के समय विजिबिलिटी बेहद कम रहने को लेकर ",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s5_sc3_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s5_sc3_opt2.jpg",
+              "source": "unsplash",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s5_sc3_opt3.jpg",
+              "source": "unsplash",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "अलर्ट जारी किया है। सड़कों पर वाहन चालकों को लाइट जलाकर चलने की सलाह दी गई है। तापमान में ",
+          "location_context": "Jharkhand, India",
+          "options": [],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 6,
+      "slotKey": "slot01",
+      "slotLabel": "सुबह 6-9 बड़ी खबरें",
+      "slotThemeColor": "#1d4ed8",
+      "headline": "प्रधानमंत्री श्री नरेन्द्र मोदी की अध्यक्षता में प्रधानमंत्री की आर्थिक सलाहकार परिषद (ईएसी-पीएम) की बैठक",
+      "category": "राजनीति / सरकार",
+      "audioFile": "",
+      "audioDuration": 15,
+      "script": "झारखंड से जुड़ी बड़ी खबर सामने आ रही है जहाँ प्रधानमंत्री नरेंद्र मोदी की अध्यक्षता में प्रधानमंत्री की आर्थिक सलाहकार परिषद यानी ईएसी-पीएम के सदस्यों के साथ एक बेहद। महत्वपूर्ण बैठक संपन्न हुई है। इस बैठक को लेकर प्रधानमंत्री मोदी ने सोशल मीडिया प्लेटफॉर्म एक्स पर एक पोस्ट के जरिए जानकारी साझा की है। उन्होंने बताया कि इस उच्चस्तरीय बैठक में मुक्त व्यापार समझौतों यानी एफटीए के जरिए नए अवसरों का पूरा लाभ उठाने को लेकर चर्चा की गई। इसके अलावा देश से निर्यात को और अधिक गति देने, वैश्विक बाजारों तक अपनी पहुंच को और ज्यादा मजबूत बनाने तथा भारत की मौजूदा उच्च विकास दर को लगातार बनाए रखने पर भी विशेष मंथन हुआ है। देश में प्रतिस्पर्धात्मकता बढ़ाने के लिए जरूरी सुधारों को आगे बढ़ाने, नए निवेश आकर्षित करने, उत्पादकता बढ़ाने और रोजगार के नए अवसर पैदा करने जैसे तमाम अहम मुद्दों पर। भी विस्तार से विचार-विमर्श किया गया है",
+      "who": "Prime Minister Narendra Modi",
+      "where": "New Delhi, Delhi, India",
+      "what": "Meeting of the Prime Minister's Economic Advisory Council (EAC-PM) chaired by PM Modi, discussing FTAs, exports, and economic reforms.",
+      "story_type": "famous_person",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "झारखंड से जुड़ी बड़ी खबर सामने आ रही है जहाँ प्रधानमंत्री नरेंद्र मोदी की अध्यक्षता में प्रधानमंत्री की आर्थिक सलाहकार परिषद यानी ईएसी-पीएम के सदस्यों के साथ एक बेहद। महत्वपूर्ण बैठक संपन्न हुई है।",
+          "location_context": "New Delhi, Delhi, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s6_sc1_opt1.jpg",
+              "source": "wikimedia",
+              "query": "Prime Minister's Economic Advisory Council",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s6_sc1_opt2.jpg",
+              "source": "wikimedia",
+              "query": "Narendra Modi",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s6_sc1_opt3.jpg",
+              "source": "wikimedia",
+              "query": "Prime Minister's Economic Advisory Council",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "इस बैठक को लेकर प्रधानमंत्री मोदी ने सोशल मीडिया प्लेटफॉर्म एक्स पर एक पोस्ट के जरिए जानकारी साझा की है।",
+          "location_context": "New Delhi, Delhi, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s6_sc2_opt1.jpg",
+              "source": "wikimedia",
+              "query": "X (Twitter)",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s6_sc2_opt2.jpg",
+              "source": "wikimedia",
+              "query": "X (Twitter)",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "उन्होंने बताया कि इस उच्चस्तरीय बैठक में मुक्त व्यापार समझौतों यानी एफटीए के जरिए नए अवसरों का पूरा लाभ उठाने को लेकर चर्चा की गई। इसके अलावा देश से निर्यात को और अधिक गति देने, वैश्विक बाजारों तक अपनी पहुंच को और ज्यादा मजबूत बनाने तथा भारत की मौजूदा उच्च विकास दर को लगातार बनाए रखने पर भी विशेष मंथन हुआ है।",
+          "location_context": "New Delhi, Delhi, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s6_sc3_opt1.jpg",
+              "source": "wikimedia",
+              "query": "India Export",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s6_sc3_opt2.jpg",
+              "source": "wikimedia",
+              "query": "India Export",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "देश में प्रतिस्पर्धात्मकता बढ़ाने के लिए जरूरी सुधारों को आगे बढ़ाने, नए निवेश आकर्षित करने, उत्पादकता बढ़ाने और रोजगार के नए अवसर पैदा करने जैसे तमाम अहम मुद्दों पर। भी विस्तार से विचार-विमर्श किया गया है",
+          "location_context": "New Delhi, Delhi, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s6_sc4_opt1.jpg",
+              "source": "unsplash",
+              "query": "India industrial investment factory workers",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s6_sc4_opt2.jpg",
+              "source": "unsplash",
+              "query": "India industrial investment factory workers",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s6_sc4_opt3.jpg",
+              "source": "unsplash",
+              "query": "India industrial investment factory workers",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 7,
+      "slotKey": "slot02",
+      "slotLabel": "सुबह 9-12 बड़ी खबरें",
+      "slotThemeColor": "#0f766e",
+      "headline": "केन्द्रीय गृह एवं सहकारिता मंत्री श्री अमित शाह ने केन्द्रीय जल शक्ति मंत्री श्री सी. आर. पाटिल की उपस्थिति में ओडिशा और छत्तीसगढ़ के बीच महानदी जल बंटवारे पर बैठक की अध्यक्षता की",
+      "category": "राजनीति / सरकार",
+      "audioFile": "",
+      "audioDuration": 15,
+      "script": "झारखंड के संदर्भ में एक और अहम खबर सामने आ रही है, जहाँ केंद्रीय गृह एवं सहकारिता मंत्री अमित शाह ने ओडिशा और छत्तीसगढ़ के बीच लंबे समय से चल रहे महानदी जल बंटवारे। के विवाद को लेकर एक उच्चस्तरीय बैठक की अध्यक्षता की है। नई दिल्ली में हुई इस महत्वपूर्ण बैठक में केंद्रीय जल शक्ति मंत्री सी आर पाटिल भी विशेष रूप से उपस्थित रहे। इस बैठक की सबसे खास बात यह रही कि इसमें ओडिशा के मुख्यमंत्री मोहन चरण माझी और छत्तीसगढ़ के मुख्यमंत्री विष्णु देव साय दोनों ही आमने-सामने शामिल हुए और महानदी जल। विवाद के समाधान पर चर्चा की। इस दौरान यह बात सामने आई कि ओडिशा और छत्तीसगढ़ की राज्य सरकारें तथा केंद्रीय जल शक्ति मंत्रालय, देश के प्रधानमंत्री नरेंद्र मोदी के मजबूत नेतृत्व में पूरी तरह से। सहकारी संघवाद की भावना को ध्यान में रखते हुए इस जटिल मुद्दे का आपसी सहमति से समाधान निकालने की दिशा में तेजी से आगे बढ़ रहे हैं",
+      "who": "Local officials and citizens",
+      "where": "Jharkhand, India",
+      "what": "केन्द्रीय गृह एवं सहकारिता मंत्री श्री अमित शाह ने केन्द्रीय जल शक्ति मंत्री श्र",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "केन्द्रीय गृह एवं सहकारिता मंत्री श्री अमित शाह ने केन्द्रीय जल शक्ति मंत्री श्री सी. आर. ",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s7_sc1_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India news press briefing",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s7_sc1_opt2.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India news press briefing",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "झारखंड के संदर्भ में एक और अहम खबर सामने आ रही है, जहाँ केंद्रीय गृह एवं सहकारिता मंत्री अ",
+          "location_context": "Jharkhand, India",
+          "options": [],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "मित शाह ने ओडिशा और छत्तीसगढ़ के बीच लंबे समय से चल रहे महानदी जल बंटवारे। के विवाद को लेक",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s7_sc3_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s7_sc3_opt2.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India citizens street market",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "र एक उच्चस्तरीय बैठक की अध्यक्षता की है। नई दिल्ली में हुई इस महत्वपूर्ण बैठक में केंद्रीय",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s7_sc4_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India public gathering",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s7_sc4_opt2.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India public gathering",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    }
+  ],
+  "session": "daily",
+  "firebaseProjectId": "news-yatra-live"
+}
