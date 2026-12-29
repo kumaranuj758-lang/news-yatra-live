@@ -49,6 +49,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   const prevState = await getKaggleState(session);
   const rawStoriesInit = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
   let expectedBatchId = String(rawStoriesInit.batch_id || (isRetry && prevState?.batch_id ? prevState.batch_id : `${session}_${Date.now()}`));
+  const prevRetryCount = prevState?.batch_id === expectedBatchId ? Number(prevState?.retryCount || 0) : 0;
   let needPush = !isRetry;
   let completed = false;
 
@@ -59,11 +60,18 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       if (/complete/i.test(existingStatus)) {
         completed = true;
         needPush = false;
-      } else if (/queued|running/i.test(existingStatus)) {
-        console.warn(`⏳ Existing Kaggle kernel (${kernelSlug}) is still ${existingStatus}; keeping queue position without re-pushing.`);
+      } else if (/running/i.test(existingStatus)) {
+        console.warn(`⏳ Existing Kaggle kernel (${kernelSlug}) is still RUNNING; keeping lock and queue position.`);
+        return 'kaggle_running';
+      } else if (/queued/i.test(existingStatus)) {
+        console.warn(`⏳ Existing Kaggle kernel (${kernelSlug}) is still QUEUED; keeping queue position without re-pushing.`);
         return 'timed_out';
       } else if (/error|cancel/i.test(existingStatus)) {
-        console.warn(`Existing Kaggle kernel failed (${existingStatus}); re-pushing a fresh run...`);
+        if (prevRetryCount >= 1) {
+          console.warn(`⚠️ Kaggle kernel already retried ${prevRetryCount} time(s) for batch ${expectedBatchId}; not re-pushing.`);
+          return 'failed';
+        }
+        console.warn(`Existing Kaggle kernel failed (${existingStatus}); re-pushing once for batch ${expectedBatchId}...`);
         needPush = true;
       }
     } catch (e) {
@@ -79,10 +87,21 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     fs.mkdirSync(tmpKaggle, { recursive: true });
 
     const rawStories = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+    const forceRegenFiles = [];
+    if (process.argv.includes('--only-rejected')) {
+      const flaggedPath = path.join(workDir, 'flagged_stories.json');
+      if (fs.existsSync(flaggedPath)) {
+        const fJson = JSON.parse(fs.readFileSync(flaggedPath, 'utf8'));
+        for (const it of fJson.stories || []) {
+          forceRegenFiles.push(`story_${String(Number(it.id)).padStart(2, '0')}.mp3`);
+        }
+      }
+    }
     const compactPayload = {
       batch_id: expectedBatchId,
       istDate: rawStories.istDate || '',
       session: rawStories.session || session,
+      forceRegenFiles,
       stories: (rawStories.stories || []).map((s) => ({
         id: s.id,
         headline: s.headline || '',
@@ -98,16 +117,18 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       }))
     };
     const storiesB64 = Buffer.from(JSON.stringify(compactPayload), 'utf8').toString('base64');
+    const coreB64 = fs.readFileSync(path.join(workDir, 'indicf5_core.py')).toString('base64');
     const f5Src = fs.readFileSync(path.join(kaggleSrc, 'generate_f5.py'), 'utf8');
     let f5Injected = f5Src.includes('EMBEDDED_STORIES_B64 = ""')
       ? f5Src.replace('EMBEDDED_STORIES_B64 = ""', `EMBEDDED_STORIES_B64 = "${storiesB64}"`)
       : `EMBEDDED_STORIES_B64 = "${storiesB64}"\n${f5Src}`;
+    if (f5Injected.includes('EMBEDDED_INDICF5_CORE_B64 = ""')) {
+      f5Injected = f5Injected.replace('EMBEDDED_INDICF5_CORE_B64 = ""', `EMBEDDED_INDICF5_CORE_B64 = "${coreB64}"`);
+    }
     if (f5Injected.includes('EMBEDDED_BATCH_ID = ""')) {
       f5Injected = f5Injected.replace('EMBEDDED_BATCH_ID = ""', `EMBEDDED_BATCH_ID = "${expectedBatchId}"`);
     }
     fs.writeFileSync(path.join(tmpKaggle, 'generate_f5.py'), f5Injected, 'utf8');
-    fs.copyFileSync(path.join(workDir, 'indicf5_core.py'), path.join(tmpKaggle, 'indicf5_core.py'));
-    fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
     const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')
       .replace(/<KAGGLE_USERNAME>/g, kUser);
@@ -119,6 +140,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       kernel_ref: kernelSlug,
       batch_id: expectedBatchId,
       pushed_at: new Date().toISOString(),
+      retryCount: isRetry ? prevRetryCount + 1 : 0,
       pending: true
     });
 
@@ -295,6 +317,22 @@ async function main() {
 
   const storyArg = process.argv.find((a) => a.startsWith('--story='));
   const onlyStoryIdx = storyArg ? Number(storyArg.split('=')[1]) - 1 : -1;
+  const onlyRejected = process.argv.includes('--only-rejected');
+  const rejectedIds = new Set();
+  if (onlyRejected) {
+    const flaggedPath = path.join(workDir, 'flagged_stories.json');
+    if (fs.existsSync(flaggedPath)) {
+      const fJson = JSON.parse(fs.readFileSync(flaggedPath, 'utf8'));
+      for (const item of fJson.stories || []) rejectedIds.add(Number(item.id));
+    }
+    if (rejectedIds.size > 0) {
+      for (const rid of rejectedIds) {
+        const p = path.join(ctx.audioDir, `story_${String(rid).padStart(2, '0')}.mp3`);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+      console.log(`--only-rejected: cleared audio for story IDs [${Array.from(rejectedIds).join(', ')}] for regeneration.`);
+    }
+  }
   const forceRegen = process.argv.includes('--force');
 
   const isRetry = process.argv.includes('--retry');
@@ -307,9 +345,9 @@ async function main() {
       fs.writeFileSync(path.join(workDir, '.kaggle_status'), 'kaggle_running', 'utf8');
       return;
     }
-    if (kaggleResult === 'timed_out') {
-      console.warn('⚠️ Skipping audio metadata update because Kaggle F5-TTS timed out while QUEUED.');
-      fs.writeFileSync(path.join(workDir, '.kaggle_status'), 'timed_out', 'utf8');
+    if (kaggleResult === 'timed_out' || kaggleResult === 'failed') {
+      console.warn(`⚠️ Skipping audio metadata update (Kaggle status=${kaggleResult}).`);
+      fs.writeFileSync(path.join(workDir, '.kaggle_status'), kaggleResult, 'utf8');
       return;
     }
     usedKaggle = kaggleResult === true;

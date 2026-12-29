@@ -7,6 +7,7 @@ from pathlib import Path
 
 EMBEDDED_STORIES_B64 = ""
 EMBEDDED_BATCH_ID = ""
+EMBEDDED_INDICF5_CORE_B64 = ""
 
 
 def resolve_hf_token() -> str:
@@ -37,11 +38,23 @@ def find_stories_json() -> Path:
 def main():
     subprocess.check_call(
         [
-            sys.executable, "-m", "pip", "install", "-q",
+            sys.executable, "-m", "pip", "install", "-q", "--no-deps",
             "git+https://github.com/ai4bharat/IndicF5.git@13f7c4d627cc10111aea8fe9c0039462cacacdc7",
-            "transformers==4.49.0", "accelerate", "soundfile", "scipy", "numpy<=1.26.4", "huggingface_hub", "vocos", "cached_path",
         ]
     )
+    subprocess.check_call(
+        [
+            sys.executable, "-m", "pip", "install", "-q",
+            "transformers==4.49.0", "accelerate", "soundfile", "scipy", "huggingface_hub",
+            "vocos", "cached_path", "torchaudio", "einops", "ema_pytorch", "hydra-core",
+            "omegaconf", "pydantic", "jieba", "pypinyin", "librosa", "x_transformers",
+            "tomli", "torchdiffeq", "pydub", "safetensors", "datasets", "click", "tqdm",
+        ]
+    )
+    if EMBEDDED_INDICF5_CORE_B64:
+        core_target = Path("/kaggle/working/indicf5_core.py") if Path("/kaggle/working").is_dir() else Path("indicf5_core.py")
+        core_target.write_bytes(base64.b64decode(EMBEDDED_INDICF5_CORE_B64))
+    sys.path.insert(0, "/kaggle/working")
     sys.path.insert(0, str(Path(__file__).resolve().parent))
     sys.path.insert(0, "/kaggle/src")
     import indicf5_core

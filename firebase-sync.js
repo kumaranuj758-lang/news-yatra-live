@@ -112,6 +112,16 @@ async function checkStatus(fb, session) {
   console.log(data.status || 'unknown');
 }
 
+async function pullFlagged(fb, session) {
+  const { db } = fb;
+  const doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  if (!doc.exists) return;
+  const data = doc.data() || {};
+  const list = Array.isArray(data.needsFixStories) ? data.needsFixStories : [];
+  fs.writeFileSync(path.join(WORK_DIR, 'flagged_stories.json'), JSON.stringify({ session, stories: list }, null, 2), 'utf8');
+  console.log(`Pulled ${list.length} flagged stories to flagged_stories.json.`);
+}
+
 async function pullApproved(fb, session) {
   const { db } = fb;
   const doc = await db.collection('news_yatra_bulletins').doc(session).get();
@@ -343,6 +353,8 @@ async function main() {
     const flaggedPath = path.join(WORK_DIR, 'flagged_stories.json');
     const payload = fs.existsSync(flaggedPath) ? JSON.parse(fs.readFileSync(flaggedPath, 'utf8')) : { stories: [] };
     await pushFlagged(fb, session, payload);
+  } else if (process.argv.includes('--pull-flagged')) {
+    await pullFlagged(fb, session);
   } else if (process.argv.includes('--pull-approved')) {
     await pullApproved(fb, session);
   } else if (process.argv.includes('--push-rendered')) {

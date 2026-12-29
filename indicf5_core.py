@@ -1,4 +1,5 @@
 import gc
+import inspect
 import json
 import os
 import re
@@ -179,6 +180,7 @@ def run_batch_synthesis(
     max_runtime_sec: int = 8 * 3600,
     source_label: str = "gpu",
     nfe_step: int = 16,
+    force_regen_files: set[str] | None = None,
 ) -> dict:
     import numpy as np
     import torch
@@ -194,7 +196,9 @@ def run_batch_synthesis(
     ref_cache_dir.mkdir(parents=True, exist_ok=True)
     out_dir.mkdir(parents=True, exist_ok=True)
 
-    # Resume support: pull already-completed valid MP3s for THIS batch_id from HF
+    regen_set = set(force_regen_files or (stories_data.get("forceRegenFiles") or []))
+
+    # Resume support: pull already-completed valid MP3s for THIS batch_id from HF (skipping rejected files)
     if hf_api and hf_repo_id and batch_id:
         try:
             from huggingface_hub import hf_hub_download
@@ -202,7 +206,11 @@ def run_batch_synthesis(
             prefix = f"completed/{batch_id}/"
             for rf in repo_files:
                 if rf.startswith(prefix) and rf.endswith(".mp3"):
-                    dest = out_dir / Path(rf).name
+                    fname = Path(rf).name
+                    if fname in regen_set:
+                        print(f"[Regen] Ignoring cached rejected {fname} on HF.")
+                        continue
+                    dest = out_dir / fname
                     if not (dest.is_file() and dest.stat().st_size > 5120):
                         dl = hf_hub_download(repo_id=hf_repo_id, filename=rf, repo_type="dataset", token=hf_token)
                         dest.write_bytes(Path(dl).read_bytes())
@@ -228,6 +236,9 @@ def run_batch_synthesis(
     )
     if device.startswith("cuda") and hasattr(model, "to"):
         model = model.to(device)
+    supports_nfe_step = "nfe_step" in inspect.signature(model.__call__).parameters
+    if not supports_nfe_step:
+        print(f"[IndicF5] model.__call__ does not accept nfe_step; using IndicF5 default steps.")
 
     start_ts = time.time()
     succeeded: list[str] = []
@@ -236,7 +247,7 @@ def run_batch_synthesis(
 
     for idx, (mp3_name, story) in enumerate(synth_queue, 1):
         mp3_out = out_dir / mp3_name
-        if mp3_out.is_file() and mp3_out.stat().st_size > 5120:
+        if mp3_name not in regen_set and mp3_out.is_file() and mp3_out.stat().st_size > 5120:
             skipped_existing.append(mp3_name)
             print(f"[{idx}/{len(synth_queue)}] Skipping already completed {mp3_name}")
             continue
@@ -261,9 +272,9 @@ def run_batch_synthesis(
             target_sr = 24000
 
             for c_i, chk in enumerate(chunks):
-                try:
+                if supports_nfe_step:
                     audio_out = model(chk, ref_audio_path=str(ref_wav), ref_text=ref_text, nfe_step=nfe_step)
-                except TypeError:
+                else:
                     audio_out = model(chk, ref_audio_path=str(ref_wav), ref_text=ref_text)
                 if isinstance(audio_out, tuple):
                     arr, sr = audio_out[0], int(audio_out[1])

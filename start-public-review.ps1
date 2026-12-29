@@ -11,7 +11,6 @@ if (Test-Path ".env") {
   }
 }
 
-$pin = if ($envMap["REVIEW_PIN"]) { $envMap["REVIEW_PIN"] } else { "2468" }
 $tgToken = $envMap["TELEGRAM_BOT_TOKEN"]
 $tgChat = $envMap["TELEGRAM_CHAT_ID"]
 
@@ -59,7 +58,7 @@ try {
     Write-Host $line
     if (-not $sentTelegram -and $line -match '(https://[a-zA-Z0-9-]+\.trycloudflare\.com)') {
       $publicBase = $matches[1]
-      $fullUrl = "$publicBase/review.html?pin=$pin"
+      $fullUrl = "$publicBase/review.html"
       Write-Host ""
       Write-Host "==========================================" -ForegroundColor Green
       Write-Host "PUBLIC REVIEW URL: $fullUrl" -ForegroundColor Green

@@ -1,13 +1,14 @@
 import json
-import shutil
 import tempfile
 import unittest
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 import sys
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 import indicf5_core  # noqa: E402
+import hf_audio_sync  # noqa: E402
 
 
 class TestIndicF5Core(unittest.TestCase):
@@ -38,7 +39,7 @@ class TestIndicF5Core(unittest.TestCase):
             with self.assertRaises(ValueError):
                 indicf5_core.get_ref_transcript(Path("anchor_aggressive.wav"), texts)
 
-    def test_two_story_queue_and_approval_defaults(self):
+    def test_two_story_plus_one_short_queue_e2e_dry(self):
         sample = {
             "batch_id": "2026-12-29_daily_1",
             "stories": [
@@ -46,12 +47,34 @@ class TestIndicF5Core(unittest.TestCase):
                 {"id": 2, "headline": "दूसरी खबर", "anchorScript": "महंगाई 5% घटी।"},
             ],
             "shorts": [
-                {"id": "short_01", "headline": "शॉर्ट 1", "script": "टेस्ट", "approved": False},
+                {"id": "short_01", "headline": "शॉर्ट 1", "script": "7.5% ब्याज दर।", "approved": False},
             ],
         }
         q = indicf5_core.build_synth_queue(sample)
         self.assertEqual([name for name, _ in q], ["story_01.mp3", "story_02.mp3", "short_01.mp3"])
         self.assertFalse(sample["shorts"][0]["approved"])
+        for _, item in q:
+            txt = item.get("anchorScript") or item.get("script") or ""
+            chunks = indicf5_core.chunk_hindi(txt)
+            self.assertTrue(len(chunks) >= 1)
+
+    def test_item5_generate_audio_returns_kaggle_running(self):
+        src = (ROOT / "generate-audio.js").read_text(encoding="utf-8")
+        self.assertIn("return 'kaggle_running';", src)
+        self.assertIn("prevRetryCount >= 1", src)
+
+    def test_item6_stale_lock_expiry(self):
+        now = datetime.now(timezone.utc)
+        fresh = {"batch_id": "b1", "owner": "kaggle", "lockedAt": (now - timedelta(minutes=10)).isoformat()}
+        stale = {"batch_id": "b1", "owner": "kaggle", "lockedAt": (now - timedelta(hours=3)).isoformat()}
+        self.assertTrue(hf_audio_sync.is_lock_active(fresh, "b1"))
+        self.assertFalse(hf_audio_sync.is_lock_active(stale, "b1"))
+
+    def test_item9_and_10_review_html_writes_slot_and_short_approvals(self):
+        html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("function setShortApproval(", html)
+        self.assertIn("shortApprovals: shortApprovalsState", html)
+        self.assertIn("slotApprovals: computedSlotApprovals", html)
 
 
 if __name__ == "__main__":

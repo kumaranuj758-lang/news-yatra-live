@@ -3,10 +3,10 @@ import json
 import os
 from datetime import datetime, timezone
 from pathlib import Path
-from huggingface_hub import HfApi, hf_hub_download
 
 
 def get_api_and_repo():
+    from huggingface_hub import HfApi
     token = (os.getenv("HF_TOKEN") or "").strip()
     if not token:
         raise RuntimeError("HF_TOKEN is not set")
@@ -49,6 +49,19 @@ def set_lock(owner: str, batch_id: str):
     lock_path.unlink(missing_ok=True)
 
 
+def is_lock_active(lock_info: dict, batch_id: str, max_age_sec: int = 7200) -> bool:
+    if not isinstance(lock_info, dict) or lock_info.get("batch_id") != batch_id:
+        return False
+    locked_at = str(lock_info.get("lockedAt") or "").strip()
+    if not locked_at:
+        return False
+    try:
+        ts = datetime.fromisoformat(locked_at.replace("Z", "+00:00")).timestamp()
+        return (datetime.now(timezone.utc).timestamp() - ts) < max_age_sec
+    except Exception:
+        return False
+
+
 def clear_lock():
     api, repo_id, _ = get_api_and_repo()
     try:
@@ -58,6 +71,7 @@ def clear_lock():
 
 
 def pull_pending(stories_path: str, session: str):
+    from huggingface_hub import hf_hub_download
     api, repo_id, token = get_api_and_repo()
     sp = Path(stories_path)
     sp.parent.mkdir(parents=True, exist_ok=True)
@@ -68,6 +82,7 @@ def pull_pending(stories_path: str, session: str):
 
 
 def pull_completed(stories_path: str, audio_dir: str):
+    from huggingface_hub import hf_hub_download
     api, repo_id, token = get_api_and_repo()
     sp = Path(stories_path)
     expected_date = ""

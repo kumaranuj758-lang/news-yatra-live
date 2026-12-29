@@ -334,6 +334,7 @@
   </div>
 
   <div id="stories-container"></div>
+  <div id="shorts-review-container" style="max-width:1280px;margin:16px auto 0;padding:0 16px;"></div>
   <div id="uploads-container" style="display:none"></div>
 
   <div class="footer-bar">
@@ -365,7 +366,14 @@ window.__REVIEW_DATA__ = null;
     let activeFilter = 'all';
     let activeSlotFilter = 'all';
     let slotApprovalsState = {};
+    let shortApprovalsState = {};
+    let shortsListState = [];
     const IS_LOCAL_SERVER = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3456';
+
+    function localAuthHeaders(extra = {}) {
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      return idToken ? { ...extra, Authorization: `Bearer ${idToken}` } : { ...extra };
+    }
 
     function getFallbackSessionIST() {
       const h = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }));
@@ -421,7 +429,7 @@ window.__REVIEW_DATA__ = null;
     }
 
     function ensureFirebaseAuth() {
-      if (IS_LOCAL_SERVER || location.protocol === 'file:') {
+      if (location.protocol === 'file:') {
         init();
         return;
       }
@@ -716,12 +724,69 @@ window.__REVIEW_DATA__ = null;
         const res = await fetch('./review_data.json?t=' + Date.now(), { cache: 'no-store' });
         reviewData = await res.json();
       }
+      if (location.protocol !== 'file:') {
+        try {
+          const sRes = await fetch('./stories.json?t=' + Date.now(), { cache: 'no-store' });
+          if (sRes.ok) {
+            const sJson = await sRes.json();
+            if (Array.isArray(sJson.shorts)) shortsListState = sJson.shorts;
+            if (!reviewData.slotsManifest && Array.isArray(sJson.slotsManifest)) reviewData.slotsManifest = sJson.slotsManifest;
+          }
+        } catch {}
+      }
       document.getElementById('meta-summary').textContent =
-        `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Generated: ${reviewData.generated_at || ''}`;
+        `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Shorts: ${shortsListState.length} | Generated: ${reviewData.generated_at || ''}`;
       checkUploadZipBanner();
       renderSlotsControlBar();
+      renderShortsReview();
       populateYtSeoPanel();
       render();
+    }
+
+    function renderShortsReview() {
+      const box = document.getElementById('shorts-review-container');
+      if (!box) return;
+      if (!shortsListState.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <div class="story-card" style="border-color:#0d9488;">
+          <h3 style="margin:0 0 10px;color:#5eead4;">📱 Pan-India Shorts (${shortsListState.length})</h3>
+          ${shortsListState.map((sh, i) => {
+            const st = shortApprovalsState[sh.id]?.status || (sh.approved ? 'approved' : 'pending');
+            const audioSrc = sh.audioFile || '';
+            return `
+              <div style="border-top:1px solid #1e3a8a;padding:10px 0;display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>${i + 1}. [${sh.id}] ${sh.headline || ''}</strong>
+                  <span class="badge">${st === 'approved' ? '✓ Approved' : st === 'rejected' ? '✕ Rejected' : '🕒 Pending'}</span>
+                </div>
+                <div style="font-size:12px;color:#cbd5e1;">${sh.script || sh.summary || ''}</div>
+                ${audioSrc ? `<audio controls preload="metadata" src="${audioSrc}" style="width:100%;max-width:460px;"></audio>` : `<span style="font-size:11px;color:#fca5a5;">Audio pending</span>`}
+                <div style="display:flex;gap:8px;">
+                  <button class="btn-approve ${st === 'approved' ? 'active' : ''}" onclick="setShortApproval('${sh.id}', 'approved')">✓ Approve Short</button>
+                  <button class="btn-flag ${st === 'rejected' ? 'active' : ''}" onclick="setShortApproval('${sh.id}', 'rejected')">✕ Reject Short</button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    async function setShortApproval(shortId, status) {
+      shortApprovalsState[shortId] = { status, updated_at: new Date().toISOString() };
+      const sh = shortsListState.find((x) => x.id === shortId);
+      if (sh) sh.approved = (status === 'approved');
+      renderShortsReview();
+      const statusEl = document.getElementById('build-status');
+      if (IS_LOCAL_SERVER) {
+        await fetch('/api/approve', {
+          method: 'POST',
+          headers: localAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ shortApprovals: shortApprovalsState })
+        }).catch(() => {});
+        statusEl.textContent = `✅ Short ${shortId} -> ${status}`;
+      } else if (location.protocol.startsWith('http')) {
+        await patchFirestoreFields({ session: getActiveSession(), shortApprovals: shortApprovalsState });
+        statusEl.textContent = `✅ Short ${shortId} (${status}) Firestore में सेव हो गया!`;
+      }
     }
 
     function selectSlotFilter(sk) {
@@ -823,7 +888,13 @@ window.__REVIEW_DATA__ = null;
           const stVal = sv?.mapValue?.fields?.status?.stringValue;
           if (stVal) slotApprovalsState[sk] = { ...(slotApprovalsState[sk] || {}), status: stVal };
         }
+        const fsShortApprovals = doc?.fields?.shortApprovals?.mapValue?.fields || {};
+        for (const [shk, shv] of Object.entries(fsShortApprovals)) {
+          const stVal = shv?.mapValue?.fields?.status?.stringValue;
+          if (stVal) shortApprovalsState[shk] = { ...(shortApprovalsState[shk] || {}), status: stVal };
+        }
         renderSlotsControlBar();
+        renderShortsReview();
         if (zipUrl) {
           const banner = document.getElementById('zip-download-banner');
           const link = document.getElementById('zip-download-link');
@@ -1176,6 +1247,24 @@ window.__REVIEW_DATA__ = null;
       const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'now';
       const voiceEngine = document.getElementById('voice-engine') ? document.getElementById('voice-engine').value : 'default';
       const schedInfo = getScheduledIstInfo(slot);
+      const manifest = reviewData?.slotsManifest || [];
+      const computedSlotApprovals = { ...slotApprovalsState };
+      for (const m of manifest) {
+        const slotStories = (reviewData.stories || []).filter((s) => (s.slotKey || 'slot01') === m.slotKey);
+        if (slotStories.length && !slotStories.some((s) => s.needs_fix)) {
+          computedSlotApprovals[m.slotKey] = {
+            ...(computedSlotApprovals[m.slotKey] || {}),
+            status: 'approved',
+            slotKey: m.slotKey,
+            approved_at: new Date().toISOString(),
+            ytTitle: m.ytTitle || reviewData?.ytTitle || '',
+            ytDescription: m.ytDescription || reviewData?.ytDescription || '',
+            ytTags: m.ytTags || reviewData?.ytTags || ''
+          };
+        }
+      }
+      slotApprovalsState = computedSlotApprovals;
+      renderSlotsControlBar();
       const finalPayload = {
         approved_at: new Date().toISOString(),
         voiceEngine,
@@ -1185,8 +1274,11 @@ window.__REVIEW_DATA__ = null;
         ytTitle: reviewData?.ytTitle || '',
         ytDescription: reviewData?.ytDescription || '',
         ytTags: reviewData?.ytTags || '',
+        slotApprovals: computedSlotApprovals,
+        shortApprovals: shortApprovalsState,
         stories: (reviewData.stories || []).map((s) => ({
           id: s.id,
+          slotKey: s.slotKey || 'slot01',
           headline: s.headline,
           story_type: s.story_type,
           images: (s.scenes || [])
@@ -1207,7 +1299,7 @@ window.__REVIEW_DATA__ = null;
         try {
           const res = await fetch('/api/approve', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: localAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(finalPayload)
           });
           const data = await res.json();
@@ -1225,9 +1317,11 @@ window.__REVIEW_DATA__ = null;
             session: getActiveSession(),
             status: 'approved',
             selectedFinal: finalPayload,
+            slotApprovals: computedSlotApprovals,
+            shortApprovals: shortApprovalsState,
             approvedAt: new Date().toISOString()
           });
-          statusEl.textContent = '✅ मंज़ूरी Firestore में सेव हो गई! अब GitHub Actions (render-and-schedule) इसे रेंडर कर सकता है।';
+          statusEl.innerHTML = '✅ मंज़ूरी Firestore में सेव हो गई! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (session=daily)</a>';
         } catch (err) {
           statusEl.textContent = 'Firestore Error: ' + err.message;
         } finally {
