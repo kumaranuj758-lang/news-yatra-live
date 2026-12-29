@@ -91,12 +91,25 @@ class TestIndicF5Core(unittest.TestCase):
         try:
             MockModel = type("MockIndicF5", (), {"__module__": mod_name})
             m = MockModel()
-            patched = indicf5_core.patch_model_infer_process(m, 16)
+            patched = indicf5_core.patch_model_infer_process(m, 16, speed=0.88)
             self.assertTrue(patched)
             mock_mod.infer_process("text", ref_audio="a.wav")
             self.assertEqual(captured.get("nfe_step"), 16)
+            self.assertEqual(captured.get("speed"), 0.88)
         finally:
             sys.modules.pop(mod_name, None)
+
+    def test_anchor_mastering_filter_and_khas_report_strip(self):
+        af = indicf5_core.build_anchor_master_filter(atempo=1.07, apply_atempo=False)
+        self.assertIn("highpass=f=60", af)
+        self.assertIn("equalizer=f=125", af)
+        self.assertIn("acompressor=", af)
+        self.assertIn("loudnorm=", af)
+        self.assertNotIn("atempo=", af)
+        af_atempo = indicf5_core.build_anchor_master_filter(atempo=1.07, apply_atempo=True)
+        self.assertIn("atempo=1.07", af_atempo)
+        chunks = indicf5_core.chunk_hindi("खास रिपोर्ट: झारखंड में मौसम ने करवट ली है और कई जिलों में बारिश का अलर्ट जारी किया गया है।")
+        self.assertNotIn("खास रिपोर्ट", " ".join(chunks))
 
     def test_shorts_approval_and_rejection_rules_js(self):
         import subprocess
