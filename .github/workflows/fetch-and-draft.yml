@@ -29,6 +29,16 @@ on:
           - auto
           - kaggle
           - colab
+      max_stories:
+        description: "Max stories to fetch (default: 50, use 2 for quick test)"
+        required: false
+        default: "50"
+        type: string
+      max_shorts:
+        description: "Max Pan-India Shorts to draft (default: 12, use 0 or 2 for quick test)"
+        required: false
+        default: "12"
+        type: string
 
 concurrency:
   group: fetch-and-draft-scripts
@@ -82,6 +92,8 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          MAX_STORIES: ${{ inputs.max_stories || '50' }}
+          MAX_SHORTS: ${{ inputs.max_shorts || '12' }}
           ENABLE_GEMINI_VISION: ${{ vars.ENABLE_GEMINI_VISION || 'false' }}
           GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
           GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}

@@ -1,0 +1,22 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      // Replace REPLACE_WITH_YOUR_FIREBASE_ADMIN_UID with your exact UID from Firebase Console -> Authentication -> Users
+      return request.auth != null && request.auth.uid == 'REPLACE_WITH_YOUR_FIREBASE_ADMIN_UID';
+    }
+
+    match /news_yatra_bulletins/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /live_queue/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /shorts_publish_log/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /kaggle_state/{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

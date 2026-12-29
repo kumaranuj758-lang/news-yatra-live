@@ -397,6 +397,8 @@ window.__REVIEW_DATA__ = null;
     async function patchFirestoreFields(fieldsObj) {
       const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
       const session = getActiveSession();
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken) throw new Error('Please sign in with Firebase Admin Auth first.');
       const maskParams = Object.keys(fieldsObj).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
       const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}?${maskParams}`;
       const fsFields = {};
@@ -405,7 +407,10 @@ window.__REVIEW_DATA__ = null;
       }
       const res = await fetch(url, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
         body: JSON.stringify({ fields: fsFields })
       });
       if (!res.ok) {
@@ -415,22 +420,53 @@ window.__REVIEW_DATA__ = null;
       return await res.json();
     }
 
-    function checkStaticPinGate() {
-      if (IS_LOCAL_SERVER || location.protocol === 'file:') return true;
-      const params = new URLSearchParams(location.search);
-      const qPin = (params.get('pin') || '').trim();
-      const savedPin = (localStorage.getItem('ny_pin') || '').trim();
-      if (qPin === '2468' || savedPin === '2468') {
-        if (qPin) localStorage.setItem('ny_pin', qPin);
-        return true;
+    function ensureFirebaseAuth() {
+      if (IS_LOCAL_SERVER || location.protocol === 'file:') {
+        init();
+        return;
       }
-      const entered = prompt('News Yatra Review PIN डालें:');
-      if (entered && entered.trim() === '2468') {
-        localStorage.setItem('ny_pin', entered.trim());
-        return true;
+      const existingToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (existingToken) {
+        init();
+        return;
       }
-      document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#facc15;font-family:sans-serif"><h2>Unauthorized</h2><p>कृपया सही PIN (?pin=2468) के साथ खोलें।</p></div>';
-      return false;
+      const savedKey = (localStorage.getItem('ny_fb_api_key') || '').trim();
+      const savedEmail = (localStorage.getItem('ny_fb_email') || '').trim();
+      document.body.innerHTML = `
+        <div style="max-width:420px;margin:60px auto;padding:28px;background:#0f172a;border:1px solid #334155;border-radius:14px;color:#f8fafc;font-family:system-ui,sans-serif">
+          <h2 style="margin:0 0 8px;color:#facc15">News Yatra Admin Login</h2>
+          <p style="margin:0 0 18px;font-size:13px;color:#94a3b8">Firebase Authentication (no hardcoded PIN)</p>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Firebase Web API Key</label>
+          <input id="fb-key" type="password" value="${savedKey}" placeholder="AIza..." style="width:100%;padding:10px;margin-bottom:12px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Admin Email</label>
+          <input id="fb-email" type="email" value="${savedEmail}" placeholder="admin@example.com" style="width:100%;padding:10px;margin-bottom:12px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Password</label>
+          <input id="fb-pass" type="password" placeholder="Password" style="width:100%;padding:10px;margin-bottom:16px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <button id="fb-login-btn" style="width:100%;padding:11px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">Sign In</button>
+          <div id="fb-err" style="margin-top:10px;font-size:12px;color:#fca5a5"></div>
+        </div>`;
+      document.getElementById('fb-login-btn').onclick = async () => {
+        const apiKey = document.getElementById('fb-key').value.trim();
+        const email = document.getElementById('fb-email').value.trim();
+        const password = document.getElementById('fb-pass').value;
+        const errEl = document.getElementById('fb-err');
+        errEl.textContent = 'Signing in...';
+        try {
+          const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password, returnSecureToken: true })
+          });
+          const j = await r.json();
+          if (!r.ok || !j.idToken) throw new Error(j?.error?.message || `HTTP ${r.status}`);
+          localStorage.setItem('ny_fb_api_key', apiKey);
+          localStorage.setItem('ny_fb_email', email);
+          sessionStorage.setItem('ny_fb_id_token', j.idToken);
+          location.reload();
+        } catch (e) {
+          errEl.textContent = 'Login failed: ' + e.message;
+        }
+      };
     }
 
     function getStoryStatus(story) {
@@ -776,7 +812,9 @@ window.__REVIEW_DATA__ = null;
       try {
         const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
         const session = getActiveSession();
-        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}`);
+        const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+        const headers = idToken ? { Authorization: `Bearer ${idToken}` } : {};
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}`, { headers });
         if (!res.ok) return;
         const doc = await res.json();
         const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';
@@ -837,7 +875,7 @@ window.__REVIEW_DATA__ = null;
           <div class="story-actions-bar">
             <button class="btn-approve ${stStatus === 'approved' ? 'active' : ''}" onclick="approveStory(${sIdx})">✓ अप्रूव (Approve)</button>
             <button class="btn-edit-story ${story.edited ? 'active' : ''}" onclick="toggleEditPanel(${sIdx})">✎ एडिट (Edit)</button>
-            <button class="btn-flag ${story.needs_fix ? 'active' : ''}" onclick="toggleFlagPanel(${sIdx})">↻ गलत है / सुधारो</button>
+            <button class="btn-flag ${story.needs_fix ? 'active' : ''}" onclick="toggleFlagPanel(${sIdx})">✕ Reject / सुधारो</button>
             ${story.feedbackNote ? `<span style="font-size:11px;color:#fca5a5;">नोट: ${story.feedbackNote}</span>` : ''}
           </div>
           ${story._showEdit ? `
@@ -1205,7 +1243,7 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
-    if (checkStaticPinGate()) init();
+    ensureFirebaseAuth();
   </script>
 </body>
 </html>

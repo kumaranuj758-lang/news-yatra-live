@@ -159,13 +159,12 @@ jobs:
               ? sData.slotsManifest
               : [{ slotKey: 'slot01', title: sData.title || 'News Yatra', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, storyCount: (sData.stories || []).length }];
 
-            const hasPerSlotApprovals = Object.keys(slotApprovals).length > 0;
             const queueItems = [];
 
             for (let idx = 0; idx < manifest.length; idx++) {
               const m = manifest[idx];
               if (reqSlot !== 'all_approved' && m.slotKey !== reqSlot) continue;
-              const approvalStatus = slotApprovals[m.slotKey]?.status || (hasPerSlotApprovals ? 'pending' : 'approved');
+              const approvalStatus = slotApprovals[m.slotKey]?.status || 'pending';
               if (approvalStatus !== 'approved') {
                 console.log('Skipping slot ' + m.slotKey + ' (status=' + approvalStatus + ').');
                 continue;
@@ -378,7 +377,9 @@ jobs:
             const { execFileSync } = require('child_process');
             const sPath = fs.existsSync(path.join(process.argv[1], 'stories.json')) ? path.join(process.argv[1], 'stories.json') : 'stories.json';
             const data = JSON.parse(fs.readFileSync(sPath, 'utf8'));
-            const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter(s => s.approved !== false);
+            const fData = fs.existsSync('selected_final.json') ? JSON.parse(fs.readFileSync('selected_final.json', 'utf8')) : {};
+            const shortApprovals = fData.shortApprovals || {};
+            const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter(s => shortApprovals[s.id]?.status === 'approved' || s.approved === true);
             for (const sh of shorts) {
               const outMp4 = path.join(process.argv[2], sh.id + '.mp4');
               console.log('=== Rendering Short ' + sh.id + ' (' + (sh.category || '') + ') ===');

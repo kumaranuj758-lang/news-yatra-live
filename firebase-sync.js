@@ -46,9 +46,12 @@ function initFirebase() {
 async function pushDraft(fb, session, statusOverride = '') {
   const { db, admin } = fb;
   const reviewPath = path.join(WORK_DIR, 'review_data.json');
+  const storiesPath = path.join(WORK_DIR, 'stories.json');
   const reviewData = fs.existsSync(reviewPath) ? JSON.parse(fs.readFileSync(reviewPath, 'utf8')) : {};
+  const storiesData = fs.existsSync(storiesPath) ? JSON.parse(fs.readFileSync(storiesPath, 'utf8')) : {};
   const stories = Array.isArray(reviewData.stories) ? reviewData.stories : [];
   const docStatus = statusOverride || 'pending_approval';
+  const batchId = String(storiesData.batch_id || reviewData.batch_id || '');
 
   // Store lightweight review metadata in Free Spark Firestore (no Blaze Storage needed)
   const compactStories = stories.map((s) => ({
@@ -70,8 +73,9 @@ async function pushDraft(fb, session, statusOverride = '') {
   const payload = {
     session,
     istDate,
+    batch_id: batchId,
     status: docStatus,
-    reviewUrl: 'https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=2468',
+    reviewUrl: 'https://kumaranuj758-lang.github.io/news-yatra-live/review.html',
     ytTitle: reviewData.ytTitle || '',
     ytDescription: reviewData.ytDescription || '',
     ytTags: reviewData.ytTags || '',
@@ -81,7 +85,9 @@ async function pushDraft(fb, session, statusOverride = '') {
   };
   if (resetSlotState) {
     payload.slotApprovals = {};
+    payload.shortApprovals = {};
     payload.uploadZipUrl = '';
+    payload.colabNotifiedBatchId = '';
   }
 
   await docRef.set(payload, { merge: true });
@@ -128,10 +134,28 @@ async function pullApproved(fb, session) {
     }
     merged.stories = Array.from(byId.values());
   }
-  if ((merged.stories && merged.stories.length) || merged.slotApprovals) {
-    fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(merged, null, 2), 'utf8');
-    console.log(`Wrote selected_final.json from Firestore (${(merged.stories || []).length} stories, slotApprovals=${Object.keys(merged.slotApprovals || {}).length}).`);
+  if (data.shortApprovals && typeof data.shortApprovals === 'object') {
+    merged.shortApprovals = data.shortApprovals;
   }
+  if ((merged.stories && merged.stories.length) || merged.slotApprovals || merged.shortApprovals) {
+    fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(merged, null, 2), 'utf8');
+    console.log(`Wrote selected_final.json from Firestore (${(merged.stories || []).length} stories, slotApprovals=${Object.keys(merged.slotApprovals || {}).length}, shortApprovals=${Object.keys(merged.shortApprovals || {}).length}).`);
+  }
+}
+
+async function checkColabNotified(fb, session, batchId) {
+  const { db } = fb;
+  const doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  const data = doc.exists ? (doc.data() || {}) : {};
+  const already = Boolean(batchId && data.colabNotifiedBatchId === batchId);
+  console.log(already ? 'true' : 'false');
+}
+
+async function markColabNotified(fb, session, batchId) {
+  const { db } = fb;
+  if (!batchId) return;
+  await db.collection('news_yatra_bulletins').doc(session).set({ colabNotifiedBatchId: batchId }, { merge: true });
+  console.log(`Marked colabNotifiedBatchId=${batchId} for ${session}.`);
 }
 
 async function setSlotStatus(fb, session, slotKey, slotStatus) {
@@ -337,6 +361,10 @@ async function main() {
     const slotKey = getArgValue('--slot-key=', '');
     const slotStatus = getArgValue('--slot-status=', '');
     await setSlotStatus(fb, session, slotKey, slotStatus);
+  } else if (process.argv.includes('--check-colab-notified')) {
+    await checkColabNotified(fb, session, getArgValue('--batch-id=', ''));
+  } else if (process.argv.includes('--mark-colab-notified')) {
+    await markColabNotified(fb, session, getArgValue('--batch-id=', ''));
   } else {
     throw new Error('Specify --push-draft, --push-approved, --pull-approved, --push-rendered, --push-live-queue, --claim-next-slot, or --complete-slot');
   }

@@ -24,7 +24,9 @@ def push_pending(stories_path: str, session: str):
     sp = Path(stories_path)
     data = json.loads(sp.read_text(encoding="utf-8"))
     ist_date = data.get("istDate") or datetime.now(timezone.utc).strftime("%Y-%m-%d")
+    batch_id = str(data.get("batch_id") or f"{ist_date}_{session}")
     meta = {
+        "batch_id": batch_id,
         "istDate": ist_date,
         "session": session,
         "storyCount": len(data.get("stories") or []),
@@ -36,7 +38,23 @@ def push_pending(stories_path: str, session: str):
     api.upload_file(path_or_fileobj=str(sp), path_in_repo="pending/stories.json", repo_id=repo_id, repo_type="dataset")
     api.upload_file(path_or_fileobj=str(meta_path), path_in_repo="pending/batch_meta.json", repo_id=repo_id, repo_type="dataset")
     meta_path.unlink(missing_ok=True)
-    print(f"Uploaded pending/stories.json ({meta['storyCount']} stories, {meta['shortCount']} shorts) to HF dataset {repo_id}")
+    print(f"Uploaded pending/stories.json (batch_id={batch_id}, {meta['storyCount']} stories, {meta['shortCount']} shorts) to HF dataset {repo_id}")
+
+
+def set_lock(owner: str, batch_id: str):
+    api, repo_id, _ = get_api_and_repo()
+    lock_path = Path("_hf_tts_lock.json")
+    lock_path.write_text(json.dumps({"owner": owner, "batch_id": batch_id, "lockedAt": datetime.now(timezone.utc).isoformat()}), encoding="utf-8")
+    api.upload_file(path_or_fileobj=str(lock_path), path_in_repo="pending/tts_lock.json", repo_id=repo_id, repo_type="dataset")
+    lock_path.unlink(missing_ok=True)
+
+
+def clear_lock():
+    api, repo_id, _ = get_api_and_repo()
+    try:
+        api.delete_file(path_in_repo="pending/tts_lock.json", repo_id=repo_id, repo_type="dataset")
+    except Exception:
+        pass
 
 
 def pull_pending(stories_path: str, session: str):
@@ -46,16 +64,21 @@ def pull_pending(stories_path: str, session: str):
     dl = hf_hub_download(repo_id=repo_id, filename="pending/stories.json", repo_type="dataset", token=token)
     sp.write_bytes(Path(dl).read_bytes())
     data = json.loads(sp.read_text(encoding="utf-8"))
-    print(f"Pulled pending/stories.json from {repo_id} ({len(data.get('stories') or [])} stories, {len(data.get('shorts') or [])} shorts, session={session})")
+    print(f"Pulled pending/stories.json from {repo_id} (batch_id={data.get('batch_id')}, {len(data.get('stories') or [])} stories, {len(data.get('shorts') or [])} shorts, session={session})")
 
 
 def pull_completed(stories_path: str, audio_dir: str):
     api, repo_id, token = get_api_and_repo()
     sp = Path(stories_path)
     expected_date = ""
+    expected_batch_id = ""
+    expected_count = 0
     if sp.is_file():
         try:
-            expected_date = str(json.loads(sp.read_text(encoding="utf-8")).get("istDate") or "")
+            sdata = json.loads(sp.read_text(encoding="utf-8"))
+            expected_date = str(sdata.get("istDate") or "")
+            expected_batch_id = str(sdata.get("batch_id") or "")
+            expected_count = len(sdata.get("stories") or []) + len(sdata.get("shorts") or [])
         except Exception:
             pass
     try:
@@ -70,8 +93,17 @@ def pull_completed(stories_path: str, audio_dir: str):
 
     meta_local = hf_hub_download(repo_id=repo_id, filename="completed/latest/_batch_meta.json", repo_type="dataset", token=token)
     meta = json.loads(Path(meta_local).read_text(encoding="utf-8"))
+    if expected_batch_id and meta.get("batch_id") != expected_batch_id:
+        print(f"HF completed audio batch_id={meta.get('batch_id')} != expected {expected_batch_id}; rejecting stale audio.")
+        return 1
     if expected_date and meta.get("istDate") and meta.get("istDate") != expected_date:
         print(f"HF completed audio is from {meta.get('istDate')}, expected {expected_date}; skipping.")
+        return 1
+    if meta.get("failedItems"):
+        print(f"HF completed audio has failedItems={meta.get('failedItems')}; not accepting incomplete batch.")
+        return 1
+    if expected_count and int(meta.get("completedCount") or 0) < expected_count:
+        print(f"HF completedCount={meta.get('completedCount')} < expected {expected_count}; waiting for full batch.")
         return 1
 
     out_dir = Path(audio_dir)
@@ -93,15 +125,21 @@ def pull_completed(stories_path: str, audio_dir: str):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed"])
+    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed", "set-lock", "clear-lock"])
     parser.add_argument("--stories", default="stories.json")
     parser.add_argument("--session", default="daily")
     parser.add_argument("--audio-dir", default="audio")
+    parser.add_argument("--owner", default="kaggle")
+    parser.add_argument("--batch-id", default="")
     args = parser.parse_args()
     if args.action == "push-pending":
         push_pending(args.stories, args.session)
     elif args.action == "pull-pending":
         pull_pending(args.stories, args.session)
+    elif args.action == "set-lock":
+        set_lock(args.owner, args.batch_id)
+    elif args.action == "clear-lock":
+        clear_lock()
     else:
         raise SystemExit(pull_completed(args.stories, args.audio_dir))
 

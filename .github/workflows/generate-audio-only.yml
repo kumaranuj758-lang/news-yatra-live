@@ -136,6 +136,10 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           if [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
+            BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
+            if [ -n "$HF_TOKEN" ] && [ -n "$BATCH_ID" ]; then
+              python3 hf_audio_sync.py set-lock --owner kaggle --batch-id "$BATCH_ID" || true
+            fi
             RETRY_FLAG=""
             if [ "${{ steps.gate.outputs.is_retry }}" = "true" ]; then
               RETRY_FLAG="--retry"
@@ -145,34 +149,61 @@ jobs:
               FALLBACK_FLAG="--allow-fallback"
             fi
             node generate-audio.js --session=${{ steps.gate.outputs.session }} --poll-minutes=90 --poll-interval=120 $FALLBACK_FLAG $RETRY_FLAG
+            if [ -n "$HF_TOKEN" ]; then
+              python3 hf_audio_sync.py clear-lock || true
+            fi
           else
             echo "Skipping Kaggle IndicF5: KAGGLE_USERNAME / KAGGLE_KEY not set."
           fi
 
-      - name: Verify story_*.mp3 audio gate
+      - name: Verify ALL expected story_*.mp3 & short_*.mp3 files exist and are valid
         if: steps.gate.outputs.should_run == 'true'
         id: audio_check
         run: |
-          MP3_COUNT=$(find output -path '*/audio/story_*.mp3' -size +5k 2>/dev/null | wc -l)
-          echo "Found $MP3_COUNT non-empty story_*.mp3 files."
-          if [ "$MP3_COUNT" -gt 0 ]; then
-            echo "has_audio=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "has_audio=false" >> "$GITHUB_OUTPUT"
-          fi
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const data = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
+            const istDate = data.istDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+            const session = '${{ steps.gate.outputs.session }}';
+            const audioDir = path.join('output', istDate + '_' + session, 'audio');
+            const expected = [];
+            (data.stories || []).forEach((_, i) => expected.push('story_' + String(i + 1).padStart(2, '0') + '.mp3'));
+            (data.shorts || []).forEach((sh, i) => expected.push((sh.id || ('short_' + String(i + 1).padStart(2, '0'))) + '.mp3'));
+            const missing = expected.filter((f) => {
+              const p = path.join(audioDir, f);
+              return !fs.existsSync(p) || fs.statSync(p).size <= 5120;
+            });
+            console.log('Expected MP3s:', expected.length, '| Missing/invalid:', missing.length);
+            if (missing.length) console.log('Missing sample:', missing.slice(0, 10));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'has_audio=' + (expected.length > 0 && missing.length === 0 ? 'true' : 'false') + '\n');
+          "
 
-      - name: Send Google Colab link to Telegram (when colab mode or Kaggle timed out/failed)
+      - name: Send Google Colab link to Telegram (once per batch, only if Kaggle not running)
         if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.gate.outputs.tts_mode == 'colab' || steps.gate.outputs.tts_mode == 'auto')
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
+          K_STATUS=""
+          if [ -f .kaggle_status ]; then K_STATUS=$(cat .kaggle_status); fi
+          if [ "$K_STATUS" = "kaggle_running" ]; then
+            echo "Kaggle is still actively RUNNING; skipping Colab link to avoid running both on one batch."
+            exit 0
+          fi
           node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.gate.outputs.session }}
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
+          ALREADY=$(node firebase-sync.js --check-colab-notified --session=${{ steps.gate.outputs.session }} --batch-id="$BATCH_ID" 2>/dev/null | tail -n 1 || echo "false")
+          if [ "$ALREADY" = "true" ]; then
+            echo "Colab link already sent for batch_id=$BATCH_ID; skipping duplicate Telegram message."
+            exit 0
+          fi
           COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/main/colab_f5_tts.ipynb"
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "🚀 News Yatra [%s]: Audio needed (tts_mode=%s).\n\nOpen Google Colab T4 GPU to generate IndicF5 audio now:\n%s" "${{ steps.gate.outputs.session }}" "${{ steps.gate.outputs.tts_mode }}" "$COLAB_URL")
+            MSG=$(printf "🚀 News Yatra [%s]: Audio needed (batch=%s, tts_mode=%s).\n\nOpen Google Colab T4 GPU and click Runtime -> Run all:\n%s" "${{ steps.gate.outputs.session }}" "$BATCH_ID" "${{ steps.gate.outputs.tts_mode }}" "$COLAB_URL")
             node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
+            node firebase-sync.js --mark-colab-notified --session=${{ steps.gate.outputs.session }} --batch-id="$BATCH_ID" || true
           fi
 
       - name: Push Firestore ready_for_review & upload complete draft+audio artifact
@@ -231,20 +262,16 @@ jobs:
           publish_branch: gh-pages
           force_orphan: true
 
-      - name: Send Telegram approval link & trigger render-and-schedule
+      - name: Send Telegram approval link (manual approval required before render)
         if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
         env:
-          GH_TOKEN: ${{ github.token }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
-          REVIEW_PIN: ${{ secrets.REVIEW_PIN || vars.REVIEW_PIN }}
         run: |
           set +x
-          PIN_VAL="${REVIEW_PIN:-2468}"
-          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=${PIN_VAL}"
+          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/review.html"
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "⏰ News Yatra (%s): %s stories का ड्राफ्ट तैयार है! Photos + Audio (story_*.mp3) दोनों रेडी हैं।\n\n🔗 Review Link (24/7): %s" "${{ steps.gate.outputs.session }}" "$COUNT" "$TARGET_URL")
+            MSG=$(printf "⏰ News Yatra (%s): %s stories के Photos + Audio तैयार हैं!\n\n🔗 Review & Approve Link: %s\n\n⚠️ जब तक आप Review पेज पर Approve नहीं करेंगे, कोई वीडियो Render या Publish नहीं होगा।" "${{ steps.gate.outputs.session }}" "$COUNT" "$TARGET_URL")
             node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
           fi
-          gh workflow run render-and-schedule.yml -f session=${{ steps.gate.outputs.session }} || true

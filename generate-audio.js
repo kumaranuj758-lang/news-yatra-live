@@ -47,7 +47,8 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
 
   const kernelSlug = `${kUser}/news-yatra-f5-tts`;
   const prevState = await getKaggleState(session);
-  let expectedBatchId = isRetry && prevState?.batch_id ? String(prevState.batch_id) : `${session}_${Date.now()}`;
+  const rawStoriesInit = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+  let expectedBatchId = String(rawStoriesInit.batch_id || (isRetry && prevState?.batch_id ? prevState.batch_id : `${session}_${Date.now()}`));
   let needPush = !isRetry;
   let completed = false;
 
@@ -79,6 +80,9 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
 
     const rawStories = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
     const compactPayload = {
+      batch_id: expectedBatchId,
+      istDate: rawStories.istDate || '',
+      session: rawStories.session || session,
       stories: (rawStories.stories || []).map((s) => ({
         id: s.id,
         headline: s.headline || '',
@@ -94,18 +98,15 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       }))
     };
     const storiesB64 = Buffer.from(JSON.stringify(compactPayload), 'utf8').toString('base64');
-    const hfToken = (process.env.HF_TOKEN || '').trim().replace(/["\\]/g, '');
     const f5Src = fs.readFileSync(path.join(kaggleSrc, 'generate_f5.py'), 'utf8');
     let f5Injected = f5Src.includes('EMBEDDED_STORIES_B64 = ""')
       ? f5Src.replace('EMBEDDED_STORIES_B64 = ""', `EMBEDDED_STORIES_B64 = "${storiesB64}"`)
       : `EMBEDDED_STORIES_B64 = "${storiesB64}"\n${f5Src}`;
-    if (hfToken && f5Injected.includes('EMBEDDED_HF_TOKEN = ""')) {
-      f5Injected = f5Injected.replace('EMBEDDED_HF_TOKEN = ""', `EMBEDDED_HF_TOKEN = "${hfToken}"`);
-    }
     if (f5Injected.includes('EMBEDDED_BATCH_ID = ""')) {
       f5Injected = f5Injected.replace('EMBEDDED_BATCH_ID = ""', `EMBEDDED_BATCH_ID = "${expectedBatchId}"`);
     }
     fs.writeFileSync(path.join(tmpKaggle, 'generate_f5.py'), f5Injected, 'utf8');
+    fs.copyFileSync(path.join(workDir, 'indicf5_core.py'), path.join(tmpKaggle, 'indicf5_core.py'));
     fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
     const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')
@@ -130,9 +131,11 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     let lastHeartbeatAt = pollStartMs;
     const deadline = pollStartMs + pollMinutes * 60 * 1000;
     console.log(`Polling Kaggle kernel (${kernelSlug}) for up to ${pollMinutes} minutes (every ${Math.round(pollIntervalMs / 1000)}s)...`);
+    let lastStatusOut = '';
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, pollIntervalMs));
       const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' }).trim();
+      lastStatusOut = statusOut;
       if (/complete/i.test(statusOut)) {
         console.log('Kaggle status: COMPLETE');
         completed = true;
@@ -158,9 +161,10 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     }
 
     if (!completed) {
-      console.warn(`⚠️ Kaggle IndicF5 still Running/Queued after ${pollMinutes} minutes; keeping kernel in queue (audio_pending).`);
+      const isRunning = /running/i.test(lastStatusOut);
+      console.warn(`⚠️ Kaggle IndicF5 still ${isRunning ? 'RUNNING' : 'QUEUED'} after ${pollMinutes} minutes; keeping kernel in queue (audio_pending).`);
       fs.rmSync(tmpKaggle, { recursive: true, force: true });
-      return 'timed_out';
+      return isRunning ? 'kaggle_running' : 'timed_out';
     }
   }
 
@@ -297,10 +301,15 @@ async function main() {
   const durationsOnly = process.argv.includes('--durations-only');
   let usedKaggle = false;
   if (!durationsOnly) {
-    // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU F5-TTS batch
     const kaggleResult = await runKaggleXtts(workDir, storiesPath, ctx.audioDir, ctx.session, isRetry);
+    if (kaggleResult === 'kaggle_running') {
+      console.warn('⏳ Kaggle F5-TTS is still RUNNING; leaving it untouched without triggering Colab.');
+      fs.writeFileSync(path.join(workDir, '.kaggle_status'), 'kaggle_running', 'utf8');
+      return;
+    }
     if (kaggleResult === 'timed_out') {
       console.warn('⚠️ Skipping audio metadata update because Kaggle F5-TTS timed out while QUEUED.');
+      fs.writeFileSync(path.join(workDir, '.kaggle_status'), 'timed_out', 'utf8');
       return;
     }
     usedKaggle = kaggleResult === true;

@@ -24,7 +24,8 @@ if (fs.existsSync(envPath)) {
 const NTFY_TOPIC = (process.env.NTFY_TOPIC || '').trim();
 const TELEGRAM_BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const TELEGRAM_CHAT_ID = (process.env.TELEGRAM_CHAT_ID || '').trim();
-const REVIEW_PIN = (process.env.REVIEW_PIN || '2468').trim();
+const REVIEW_PIN = (process.env.REVIEW_PIN || '').trim();
+const ADMIN_FIREBASE_UID = (process.env.ADMIN_FIREBASE_UID || '').trim();
 
 const reviewJsonPath = path.join(WORK_DIR, 'review_data.json');
 const finalJsonPath = path.join(WORK_DIR, 'selected_final.json');
@@ -327,7 +328,14 @@ function parseCookies(cookieHeader = '') {
 }
 
 function isAuthorized(req, urlObj) {
-  if (!REVIEW_PIN) return true;
+  if (ADMIN_FIREBASE_UID) {
+    const hUid = String(req.headers['x-admin-uid'] || '').trim();
+    if (hUid && hUid !== ADMIN_FIREBASE_UID) return false;
+  }
+  if (!REVIEW_PIN) {
+    const addr = String(req.socket?.remoteAddress || '');
+    return addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
+  }
   const qPin = urlObj.searchParams.get('pin');
   const hPin = req.headers['x-review-pin'];
   const cPin = parseCookies(req.headers.cookie || '').ny_pin;
@@ -886,10 +894,9 @@ function syncDraftFromGitHub(requestedSession = '') {
 
 function buildClickableReviewUrl() {
   const base = (process.env.REVIEW_BASE_URL || '').trim().replace(/\/+$/, '');
-  const pinPart = REVIEW_PIN ? `?pin=${encodeURIComponent(REVIEW_PIN)}` : '';
-  if (!base) return `${REVIEW_URL}${pinPart}`;
-  if (base.includes('.html')) return `${base}${pinPart}`;
-  return `${base}/review.html${pinPart}`;
+  if (!base) return REVIEW_URL;
+  if (base.includes('.html')) return base;
+  return `${base}/review.html`;
 }
 
 function notifyDraftReadyTelegram(synced) {
