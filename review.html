@@ -947,12 +947,17 @@ window.__REVIEW_DATA__ = null;
         if (activeFilter !== 'all' && stStatus !== activeFilter) return;
         const card = document.createElement('div');
         card.className = 'story-card';
+        const srcUrl = String(story.sourceUrl || story.canonical_url || story.url || story.source_url || '').trim();
+        const srcLinkHtml = /^https?:\/\//i.test(srcUrl)
+          ? `<a href="${srcUrl}" target="_blank" rel="noopener noreferrer" class="badge" style="background:#0f766e;color:#fff;text-decoration:none;">🔗 सोर्स वेरीफाई करें</a>`
+          : '';
         card.innerHTML = `
           <div class="story-head">
             <div class="story-title">${sIdx + 1}. ${story.headline}</div>
             <div class="badges">
               <span class="badge type">${story.story_type}</span>
               <span class="badge">${story.category || 'खबर'}</span>
+              ${srcLinkHtml}
             </div>
           </div>
           <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>

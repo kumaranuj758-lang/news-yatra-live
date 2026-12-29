@@ -121,11 +121,12 @@ class TestIndicF5Core(unittest.TestCase):
         try:
             MockModel = type("MockIndicF5", (), {"__module__": mod_name})
             m = MockModel()
-            patched = indicf5_core.patch_model_infer_process(m, 16, speed=0.88)
+            self.assertEqual(indicf5_core.DEFAULT_TTS_SPEED, 0.94)
+            patched = indicf5_core.patch_model_infer_process(m, 16, speed=0.94)
             self.assertTrue(patched)
             mock_mod.infer_process("text", ref_audio="a.wav")
             self.assertEqual(captured.get("nfe_step"), 16)
-            self.assertEqual(captured.get("speed"), 0.88)
+            self.assertEqual(captured.get("speed"), 0.94)
         finally:
             sys.modules.pop(mod_name, None)
 
@@ -135,6 +136,7 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("equalizer=f=125", af)
         self.assertIn("acompressor=", af)
         self.assertIn("loudnorm=", af)
+        self.assertIn("silenceremove=stop_periods=-1:stop_duration=0.22:stop_threshold=-42dB", af)
         self.assertNotIn("atempo=", af)
         af_atempo = indicf5_core.build_anchor_master_filter(atempo=1.07, apply_atempo=True)
         self.assertIn("atempo=1.07", af_atempo)
@@ -497,6 +499,9 @@ class TestIndicF5Core(unittest.TestCase):
         rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
         self.assertIn("ऑडियो बन रहा है", rev_html)
         self.assertIn("Batch: ${bid}", rev_html)
+        self.assertIn("सोर्स वेरीफाई करें", rev_html)
+        img_py = (ROOT / "image_selector.py").read_text(encoding="utf-8")
+        self.assertIn('"sourceUrl":', img_py)
 
         fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
         self.assertIn("Deploy audio_pending placeholder to GitHub Pages", fetch_yml)

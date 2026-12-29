@@ -10,7 +10,7 @@ from pathlib import Path
 
 INDICF5_COMMIT = "13f7c4d627cc10111aea8fe9c0039462cacacdc7"
 INDICF5_MODEL_ID = "ai4bharat/IndicF5"
-DEFAULT_TTS_SPEED = float(os.getenv("TTS_SPEED", "0.88") or "0.88")
+DEFAULT_TTS_SPEED = float(os.getenv("TTS_SPEED", "0.94") or "0.94")
 
 EMOTION_MAP = {
     "normal": "anchor_normal.wav",
@@ -348,6 +348,7 @@ def build_anchor_master_filter(atempo: float = 1.0, apply_atempo: bool = False) 
         "acompressor=threshold=-18dB:ratio=3:attack=10:release=120:makeup=2",
         "loudnorm=I=-16:TP=-1.5:LRA=11",
         "alimiter=limit=0.95",
+        "silenceremove=stop_periods=-1:stop_duration=0.22:stop_threshold=-42dB",
         "apad=pad_dur=0.50",
     ]
     if apply_atempo and abs(float(atempo) - 1.0) > 1e-3:
