@@ -489,7 +489,7 @@ class TestIndicF5Core(unittest.TestCase):
         assert.ok(vfIdx !== -1);
         const vf = args[vfIdx + 1];
         assert.ok(vf.includes('textfile=runtime/ticker_live.txt:reload=1'));
-        assert.ok(vf.includes('%{localtime\\:%I\\:%M %p IST}:x=220:y=120'));
+        assert.ok(vf.includes('%{localtime\\:%I\\:%M %p IST}\':x=220:y=120'));
         assert.ok(vf.includes('drawbox=x=240:y=h-60:w=iw-240:h=60:color=0x061838@1:t=fill'));
         assert.ok(args.includes('-c:a') && args[args.indexOf('-c:a') + 1] === 'copy');
         // Missing fonts must automatically fall back to -c copy instead of crashing FFmpeg
