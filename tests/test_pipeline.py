@@ -505,6 +505,65 @@ class TestIndicF5Core(unittest.TestCase):
         audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
         self.assertIn("?v=${BATCH_ID}", audio_yml)
 
+    def test_strict_news_dedup_and_audio_id_lock(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { canonicalizeUrl, isDuplicateAgainstSeen, recordSeenNews, loadSeenNews } = require('./fetch-news');
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-seen-'));
+        const seenPath = path.join(tmp, 'seen_news.json');
+        recordSeenNews([
+          {
+            sourceUrl: 'https://example.com/news/rahul-gandhi-jharkhand?utm_source=rss',
+            headline: 'राहुल गांधी ने झारखंड कांग्रेस मंत्रियों का रिपोर्ट कार्ड मांगा'
+          }
+        ], seenPath, '2026-12-29');
+        const entries = loadSeenNews(seenPath);
+        assert.strictEqual(entries.length, 1);
+        // (a1) Same canonical URL with different tracking params -> strictly rejected
+        const dupUrl = isDuplicateAgainstSeen({
+          sourceUrl: 'https://example.com/news/rahul-gandhi-jharkhand?fbclid=xyz123',
+          headline: 'बिल्कुल अलग हेडलाइन'
+        }, entries);
+        assert.strictEqual(dupUrl.duplicate, true);
+        // (a2) Rewritten headline of same Rahul Gandhi Jharkhand Congress report card event -> strictly rejected (Jaccard >= 0.60)
+        const dupRewritten = isDuplicateAgainstSeen({
+          sourceUrl: 'https://another-site.in/jharkhand-congress',
+          headline: 'झारखंड कांग्रेस मंत्रियों से राहुल गांधी ने मांगा रिपोर्ट कार्ड'
+        }, entries);
+        assert.strictEqual(dupRewritten.duplicate, true);
+        // Unrelated story -> allowed
+        const fresh = isDuplicateAgainstSeen({
+          sourceUrl: 'https://example.com/weather-ranchi',
+          headline: 'रांची में कल सुबह हल्का कोहरा और ठंड बढ़ने के आसार'
+        }, entries);
+        assert.strictEqual(fresh.duplicate, false);
+        fs.rmSync(tmp, { recursive: true, force: true });
+        console.log('STRICT_NEWS_DEDUP_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("STRICT_NEWS_DEDUP_OK", res.stdout)
+
+        # (b) Audio ID lock rejects older batch_id or already-used story_id
+        used = {"audio_lock_ids": ["b_old__s1"], "story_ids": ["s_used"], "sha256s": ["abc123"]}
+        ok_old, _ = hf_audio_sync.verify_audio_batch_lock({"batch_id": "b_old", "items": {}}, "b_new", used)
+        self.assertFalse(ok_old)
+        ok_used_sid, _ = hf_audio_sync.verify_audio_batch_lock(
+            {"batch_id": "b_new", "items": {"story_01.mp3": {"story_id": "s_used", "audio_lock_id": "b_new__s_used", "sha256": "zzz"}}},
+            "b_new",
+            used,
+        )
+        self.assertFalse(ok_used_sid)
+        ok_fresh, _ = hf_audio_sync.verify_audio_batch_lock(
+            {"batch_id": "b_new", "items": {"story_01.mp3": {"story_id": "s_fresh", "audio_lock_id": "b_new__s_fresh", "sha256": "fff"}}},
+            "b_new",
+            used,
+        )
+        self.assertTrue(ok_fresh)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

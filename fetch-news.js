@@ -1058,6 +1058,120 @@ async function downloadVerifiedImages(urls, imagesDir, storyId, usedImageUrls, u
   return localPaths;
 }
 
+const SEEN_NEWS_PATH = path.join(__dirname, 'data', 'seen_news.json');
+const SEEN_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const STOPWORDS = new Set([
+  'के', 'की', 'का', 'को', 'में', 'से', 'पर', 'और', 'है', 'हैं', 'था', 'थे', 'थी', 'ने', 'भी', 'तक', 'लिए',
+  'एक', 'यह', 'वह', 'कि', 'जो', 'इस', 'उस', 'कर', 'हुए', 'हुई', 'हुआ', 'गया', 'गई', 'गए', 'किया', 'दिया',
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'news', 'latest', 'update', 'jharkhand', 'india'
+]);
+
+function canonicalizeUrl(rawUrl = '') {
+  const s = String(rawUrl || '').trim();
+  if (!s) return '';
+  try {
+    const u = new URL(s);
+    u.hash = '';
+    for (const k of [...u.searchParams.keys()]) {
+      if (/^(utm_|fbclid|gclid|ref|oc|rss|ved|usg|si|spm)/i.test(k)) {
+        u.searchParams.delete(k);
+      }
+    }
+    u.hostname = u.hostname.toLowerCase();
+    return u.toString().replace(/\/+$/, '');
+  } catch {
+    return s.split('#')[0].replace(/\/+$/, '');
+  }
+}
+
+function normalizeTitleTokens(title = '') {
+  const cleaned = stripPublisher(String(title || ''))
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]/gu, ' ');
+  return Array.from(
+    new Set(
+      cleaned
+        .split(/\s+/)
+        .map((t) => t.trim())
+        .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
+    )
+  ).sort();
+}
+
+function jaccardSimilarity(tokensA = [], tokensB = []) {
+  const setA = new Set(tokensA);
+  const setB = new Set(tokensB);
+  if (!setA.size || !setB.size) return 0;
+  let inter = 0;
+  for (const t of setA) {
+    if (setB.has(t)) inter++;
+  }
+  const union = setA.size + setB.size - inter;
+  return union > 0 ? inter / union : 0;
+}
+
+function computeStoryId(canonicalUrl = '', headline = '', istDate = '') {
+  const basis = canonicalUrl || String(headline || '').trim();
+  const digest = crypto.createHash('sha1').update(basis).digest('hex').slice(0, 12);
+  return istDate ? `${istDate}_${digest}` : digest;
+}
+
+function loadSeenNews(filePath = SEEN_NEWS_PATH, nowMs = Date.now()) {
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw.entries) ? raw.entries : []);
+    return list.filter((e) => {
+      const ts = Date.parse(e?.fetched_at || '');
+      return !Number.isFinite(ts) || (nowMs - ts) <= SEEN_WINDOW_MS;
+    });
+  } catch {
+    return [];
+  }
+}
+
+function isDuplicateAgainstSeen(candidate, seenEntries = [], nowMs = Date.now(), threshold = 0.60) {
+  const canon = canonicalizeUrl(candidate?.sourceUrl || candidate?.canonical_url || '');
+  const tokens = normalizeTitleTokens(candidate?.headline || '');
+  for (const entry of seenEntries || []) {
+    if (canon && entry.canonical_url && canon === entry.canonical_url) {
+      return { duplicate: true, reason: 'canonical_url', matchId: entry.story_id || '' };
+    }
+    const ts = Date.parse(entry?.fetched_at || '');
+    if (Number.isFinite(ts) && (nowMs - ts) > SEEN_WINDOW_MS) continue;
+    const entryTokens = Array.isArray(entry.title_fingerprint)
+      ? entry.title_fingerprint
+      : normalizeTitleTokens(entry.headline || '');
+    const sim = jaccardSimilarity(tokens, entryTokens);
+    if (sim >= threshold) {
+      return { duplicate: true, reason: `jaccard=${sim.toFixed(2)}`, matchId: entry.story_id || '' };
+    }
+  }
+  return { duplicate: false, reason: '', matchId: '' };
+}
+
+function recordSeenNews(selectedStories = [], filePath = SEEN_NEWS_PATH, istDate = '') {
+  const existing = loadSeenNews(filePath);
+  const byId = new Map(existing.map((e) => [e.story_id, e]));
+  const nowIso = new Date().toISOString();
+  for (const st of selectedStories || []) {
+    const canon = canonicalizeUrl(st.sourceUrl || st.canonical_url || '');
+    const headline = String(st.headline || '').trim();
+    if (!canon && !headline) continue;
+    const sid = st.story_id || computeStoryId(canon, headline, istDate);
+    if (byId.has(sid)) continue;
+    byId.set(sid, {
+      story_id: sid,
+      canonical_url: canon,
+      title_fingerprint: normalizeTitleTokens(headline),
+      headline,
+      fetched_at: nowIso
+    });
+  }
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify({ updatedAt: nowIso, entries: Array.from(byId.values()) }, null, 2) + '\n', 'utf8');
+}
+
 async function main() {
   const workDir = __dirname;
   // Clean Cache First (MANDATORY)
@@ -1132,21 +1246,29 @@ async function main() {
   const orderedResults = [...freshItems, ...olderItems];
   console.log(`RSS items: ${results.length} total (${freshItems.length} within last 18h, ${olderItems.length} older fallback).`);
 
+  const seenNewsEntries = loadSeenNews();
   const seen = new Set();
   const unique = [];
   for (const item of orderedResults) {
-    const urlKey = (item.sourceUrl || '').trim();
+    const urlKey = canonicalizeUrl(item.sourceUrl || '');
     const norm = item.headline.trim().toLowerCase().slice(0, 60);
     if (!norm || seen.has(norm)) continue;
     if (urlKey && prevUrls.has(urlKey)) continue;
     if (prevNorms.has(norm)) continue;
     if (prevHeadlines.some((h) => isSimilarTopic(h, item.headline))) continue;
     if (unique.some((u) => isSimilarTopic(u.headline, item.headline))) continue;
+    const seenCheck = isDuplicateAgainstSeen({ sourceUrl: urlKey, headline: item.headline }, seenNewsEntries);
+    if (seenCheck.duplicate) {
+      console.log(`[Strict Dedup] Skipped previously seen story (${seenCheck.reason}, id=${seenCheck.matchId}): ${item.headline.slice(0, 60)}`);
+      continue;
+    }
 
     const fullPreview = `${item.headline} ${item.description || ''}`;
     if (item.categoryKey === 'national_central' && !isImportantCentralNews(fullPreview)) continue;
     if (item.categoryKey === 'entertainment_trends' && !isIndiaRelevantEntertainment(fullPreview)) continue;
 
+    item.canonical_url = urlKey;
+    item.story_id = computeStoryId(urlKey, item.headline, earlyCtx.istDate);
     seen.add(norm);
     unique.push(item);
     const maxStories = Math.max(1, Number(process.env.MAX_STORIES || 50));
@@ -1763,6 +1885,7 @@ function shouldIncludeMorningSpecial(env = process.env) {
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'shorts.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, shorts }, null, 2) + '\n', 'utf8');
+  recordSeenNews(finalStories, SEEN_NEWS_PATH, ctx.istDate);
   console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots + ${shorts.length} Pan-India shorts -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
   console.log(`[LLM Summary] Stories processed: ${finalStories.length} (+ ${shorts.length} shorts) | Total LLM calls: ${totalLlmCalls} (Gemini: ${geminiLlmCalls}, Groq: ${groqLlmCalls})`);
   await notifyTelegram(
@@ -1775,7 +1898,19 @@ function shouldIncludeMorningSpecial(env = process.env) {
   }
 }
 
-main().catch((err) => {
-  console.error(err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error(err);
+    process.exit(1);
+  });
+}
+
+module.exports = {
+  canonicalizeUrl,
+  normalizeTitleTokens,
+  jaccardSimilarity,
+  computeStoryId,
+  loadSeenNews,
+  isDuplicateAgainstSeen,
+  recordSeenNews
+};

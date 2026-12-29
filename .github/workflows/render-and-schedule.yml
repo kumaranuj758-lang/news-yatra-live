@@ -328,13 +328,18 @@ jobs:
           rm -f "${{ steps.meta.outputs.run_dir }}"/live_*.mp4
           echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG and removed local live_*.mp4 copies."
 
-      - name: Push slot metadata to Firestore live_queue & mark slots ready
+      - name: Push slot metadata to Firestore live_queue & mark audio IDs used
         if: steps.slots.outputs.slot_count != '0'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           node firebase-sync.js --push-live-queue --queue-json=live_queue.json
           node firebase-sync.js --push-rendered --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
+          if [ -n "$HF_TOKEN" ]; then
+            pip install -q --upgrade huggingface_hub
+            python3 hf_audio_sync.py mark-audio-used --stories stories.json --audio-dir "${{ steps.meta.outputs.run_dir }}/audio" || true
+          fi
           node -e "
             const fs = require('fs');
             const { execFileSync } = require('child_process');

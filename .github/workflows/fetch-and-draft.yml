@@ -116,7 +116,11 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
+          if [ -n "$HF_TOKEN" ]; then
+            python3 hf_audio_sync.py pull-state --local-path data/seen_news.json --remote-path state/seen_news.json || true
+          fi
           node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} --skip-images
           python3 image_selector.py --review-all
 
@@ -129,6 +133,7 @@ jobs:
           pip install --upgrade huggingface_hub
           if [ -n "$HF_TOKEN" ] && [ -f stories.json ]; then
             python3 hf_audio_sync.py push-pending --stories stories.json --session=${{ steps.cycle.outputs.session }}
+            python3 hf_audio_sync.py push-state --local-path data/seen_news.json --remote-path state/seen_news.json || true
           else
             echo "WARNING: HF_TOKEN or stories.json missing; skipping HF upload."
           fi

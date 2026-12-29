@@ -114,6 +114,99 @@ def pull_pending(stories_path: str, session: str, explicit_date: str = ""):
     print(f"Pulled {target_file} from {repo_id} (batch_id={data.get('batch_id')}, istDate={data.get('istDate')}, {len(data.get('stories') or [])} stories, {len(data.get('shorts') or [])} shorts, session={session})")
 
 
+def load_used_audio_ids(path: Path) -> dict:
+    if not path.is_file():
+        return {"audio_lock_ids": [], "story_ids": [], "sha256s": []}
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        return {
+            "audio_lock_ids": list(data.get("audio_lock_ids") or []),
+            "story_ids": list(data.get("story_ids") or []),
+            "sha256s": list(data.get("sha256s") or []),
+        }
+    except Exception:
+        return {"audio_lock_ids": [], "story_ids": [], "sha256s": []}
+
+
+def verify_audio_batch_lock(meta: dict, expected_batch_id: str, used_ids: dict) -> tuple[bool, str]:
+    actual_batch = str(meta.get("batch_id") or "")
+    if expected_batch_id and actual_batch != expected_batch_id:
+        return False, f"batch_id mismatch: got {actual_batch}, expected {expected_batch_id}"
+    used_locks = set(used_ids.get("audio_lock_ids") or [])
+    used_stories = set(used_ids.get("story_ids") or [])
+    used_hashes = set(used_ids.get("sha256s") or [])
+    items = meta.get("items") or {}
+    for fname, info in items.items():
+        if not isinstance(info, dict):
+            continue
+        lock_id = str(info.get("audio_lock_id") or "")
+        sid = str(info.get("story_id") or "")
+        sha = str(info.get("sha256") or "")
+        if lock_id and lock_id in used_locks:
+            return False, f"{fname} audio_lock_id={lock_id} already exists in used_audio_ids.json"
+        if sid and sid in used_stories:
+            return False, f"{fname} story_id={sid} already exists in used_audio_ids.json"
+        if sha and sha in used_hashes:
+            return False, f"{fname} sha256={sha[:12]} already exists in used_audio_ids.json"
+    return True, "ok"
+
+
+def mark_audio_used(stories_path: str, audio_dir: str, used_path: str = "data/used_audio_ids.json"):
+    import hashlib
+    sp = Path(stories_path)
+    sdata = json.loads(sp.read_text(encoding="utf-8")) if sp.is_file() else {}
+    batch_id = str(sdata.get("batch_id") or "")
+    up = Path(used_path)
+    up.parent.mkdir(parents=True, exist_ok=True)
+    used = load_used_audio_ids(up)
+    locks, sids, shas = set(used["audio_lock_ids"]), set(used["story_ids"]), set(used["sha256s"])
+    meta_file = Path(audio_dir) / "_batch_meta.json"
+    if meta_file.is_file():
+        meta = json.loads(meta_file.read_text(encoding="utf-8"))
+        for info in (meta.get("items") or {}).values():
+            if info.get("audio_lock_id"):
+                locks.add(str(info["audio_lock_id"]))
+            if info.get("story_id"):
+                sids.add(str(info["story_id"]))
+            if info.get("sha256"):
+                shas.add(str(info["sha256"]))
+    else:
+        for idx, st in enumerate(sdata.get("stories") or [], 1):
+            mp3 = Path(audio_dir) / f"story_{idx:02d}.mp3"
+            if mp3.is_file():
+                sid = str(st.get("story_id") or st.get("id") or f"story_{idx:02d}")
+                if batch_id:
+                    locks.add(f"{batch_id}__{sid}")
+                sids.add(sid)
+                shas.add(hashlib.sha256(mp3.read_bytes()).hexdigest())
+    out = {"updatedAt": datetime.now(timezone.utc).isoformat(), "audio_lock_ids": sorted(locks), "story_ids": sorted(sids), "sha256s": sorted(shas)}
+    up.write_text(json.dumps(out, indent=2), encoding="utf-8")
+    try:
+        api, repo_id, _ = get_api_and_repo()
+        api.upload_file(path_or_fileobj=str(up), path_in_repo="state/used_audio_ids.json", repo_id=repo_id, repo_type="dataset")
+    except Exception:
+        pass
+    print(f"Updated {used_path} ({len(locks)} audio locks, {len(sids)} story_ids).")
+
+
+def sync_state(direction: str, local_path: str = "data/seen_news.json", remote_path: str = "state/seen_news.json"):
+    from huggingface_hub import hf_hub_download
+    api, repo_id, token = get_api_and_repo()
+    lp = Path(local_path)
+    if direction == "pull":
+        try:
+            dl = hf_hub_download(repo_id=repo_id, filename=remote_path, repo_type="dataset", token=token)
+            lp.parent.mkdir(parents=True, exist_ok=True)
+            lp.write_bytes(Path(dl).read_bytes())
+            print(f"Pulled {remote_path} -> {local_path}")
+        except Exception as exc:
+            print(f"State pull skipped ({remote_path}): {exc}")
+    else:
+        if lp.is_file():
+            api.upload_file(path_or_fileobj=str(lp), path_in_repo=remote_path, repo_id=repo_id, repo_type="dataset")
+            print(f"Pushed {local_path} -> {remote_path}")
+
+
 def pull_completed(stories_path: str, audio_dir: str):
     from huggingface_hub import hf_hub_download
     api, repo_id, token = get_api_and_repo()
@@ -166,6 +259,19 @@ def pull_completed(stories_path: str, audio_dir: str):
         print(f"HF completedCount={meta.get('completedCount')} < expected {expected_count}; waiting for full batch.")
         return 1
 
+    used_path = Path("data/used_audio_ids.json")
+    if "state/used_audio_ids.json" in files:
+        try:
+            udl = hf_hub_download(repo_id=repo_id, filename="state/used_audio_ids.json", repo_type="dataset", token=token)
+            used_path.parent.mkdir(parents=True, exist_ok=True)
+            used_path.write_bytes(Path(udl).read_bytes())
+        except Exception:
+            pass
+    ok_lock, lock_reason = verify_audio_batch_lock(meta, expected_batch_id, load_used_audio_ids(used_path))
+    if not ok_lock:
+        print(f"❌ Audio ID Lock REJECTED batch: {lock_reason}")
+        return 1
+
     out_dir = Path(audio_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     mp3_files = [f for f in files if f.startswith(chosen_prefix) and f.endswith(".mp3")]
@@ -185,13 +291,15 @@ def pull_completed(stories_path: str, audio_dir: str):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed", "list-pending", "set-lock", "clear-lock"])
+    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed", "list-pending", "set-lock", "clear-lock", "mark-audio-used", "pull-state", "push-state"])
     parser.add_argument("--stories", default="stories.json")
     parser.add_argument("--session", default="daily")
     parser.add_argument("--date", default="")
     parser.add_argument("--audio-dir", default="audio")
     parser.add_argument("--owner", default="kaggle")
     parser.add_argument("--batch-id", default="")
+    parser.add_argument("--local-path", default="data/seen_news.json")
+    parser.add_argument("--remote-path", default="state/seen_news.json")
     args = parser.parse_args()
     if args.action == "push-pending":
         push_pending(args.stories, args.session)
@@ -203,6 +311,12 @@ def main():
         set_lock(args.owner, args.batch_id, args.date)
     elif args.action == "clear-lock":
         clear_lock(args.date)
+    elif args.action == "mark-audio-used":
+        mark_audio_used(args.stories, args.audio_dir)
+    elif args.action == "pull-state":
+        sync_state("pull", args.local_path, args.remote_path)
+    elif args.action == "push-state":
+        sync_state("push", args.local_path, args.remote_path)
     else:
         raise SystemExit(pull_completed(args.stories, args.audio_dir))
 

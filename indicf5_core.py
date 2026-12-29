@@ -475,11 +475,23 @@ def run_batch_synthesis(
     succeeded: list[str] = []
     skipped_existing: list[str] = []
     failed_items: list[dict] = []
+    item_locks: dict[str, dict] = {}
+
+    def _record_lock(fname: str, st: dict, mp3_file: Path):
+        import hashlib
+        sid = str(st.get("story_id") or st.get("id") or fname)
+        sha = hashlib.sha256(mp3_file.read_bytes()).hexdigest() if mp3_file.is_file() else ""
+        item_locks[fname] = {
+            "story_id": sid,
+            "audio_lock_id": f"{batch_id}__{sid}",
+            "sha256": sha,
+        }
 
     for idx, (mp3_name, story) in enumerate(synth_queue, 1):
         mp3_out = out_dir / mp3_name
         if mp3_name not in regen_set and mp3_out.is_file() and mp3_out.stat().st_size > 5120:
             skipped_existing.append(mp3_name)
+            _record_lock(mp3_name, story, mp3_out)
             print(f"[{idx}/{len(synth_queue)}] Skipping already completed {mp3_name}")
             continue
 
@@ -541,6 +553,7 @@ def run_batch_synthesis(
             joined_wav.unlink(missing_ok=True)
             dur_s = get_audio_duration(mp3_out)
             succeeded.append(mp3_name)
+            _record_lock(mp3_name, story, mp3_out)
             print(f"[{idx}/{len(synth_queue)}] Generated {mp3_name} ({dur_s:.2f}s, emotion={emotion}, ref={raw_ref.name})")
 
             if hf_api and hf_repo_id and batch_id:
@@ -567,6 +580,7 @@ def run_batch_synthesis(
         "source": source_label,
         "expectedCount": len(synth_queue),
         "completedCount": len(succeeded) + len(skipped_existing),
+        "items": item_locks,
         "failedItems": failed_items,
     }
     (out_dir / "_batch_meta.json").write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")
