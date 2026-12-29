@@ -1627,6 +1627,13 @@ ${JSON.stringify(picked.map((p, i) => ({ idx: i, headline: p.headline, details: 
   return fallbackShorts;
 }
 
+function shouldIncludeMorningSpecial(env = process.env) {
+  const raw = String(env.INCLUDE_MORNING_SPECIAL ?? '').trim().toLowerCase();
+  if (raw === 'false' || raw === '0' || raw === 'no') return false;
+  if (raw === 'true' || raw === '1' || raw === 'yes') return true;
+  return Number(env.MAX_STORIES || 50) > 5;
+}
+
   const ctx = resolveRunContext(workDir, process.argv, 'fetch');
   fs.mkdirSync(ctx.runDir, { recursive: true });
   const sessionKey = ctx.session;
@@ -1635,7 +1642,9 @@ ${JSON.stringify(picked.map((p, i) => ({ idx: i, headline: p.headline, details: 
     .slice(0, 8)
     .map((r) => r.headline)
     .join(' | ');
-  const specialStories = await buildMorningSpecialStories(ctx.istDate, morningRssCtx);
+  const specialStories = shouldIncludeMorningSpecial()
+    ? await buildMorningSpecialStories(ctx.istDate, morningRssCtx)
+    : [];
   const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories);
 
   const masterSeo = await generateYouTubeSeo(finalStories, sessionKey, ctx.sessionTitle, ctx.istDate);
