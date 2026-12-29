@@ -432,6 +432,30 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("STRICT_SLOT_AND_MIDNIGHT_FALLBACK_OK", res.stdout)
 
+    def test_build_video_inner_bumper_overlay_coordinates(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { buildInnerBumperFfmpegArgs } = require('./build-video');
+        const args = buildInnerBumperFfmpegArgs(
+          'bg.png',
+          'bumper.mp4',
+          'intro-music.mp3',
+          { x: 642, y: 170, w: 1230, h: 676 },
+          'out-bumper.mp4'
+        );
+        const fcIdx = args.indexOf('-filter_complex');
+        assert.ok(fcIdx !== -1);
+        const fc = args[fcIdx + 1];
+        assert.ok(fc.includes('scale=1230:676:'));
+        assert.ok(fc.includes('overlay=642:170:shortest=1'));
+        assert.ok(!fc.includes('scale=1920:1080'));
+        assert.ok(fc.includes('sidechaincompress='));
+        console.log('INNER_BUMPER_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("INNER_BUMPER_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
