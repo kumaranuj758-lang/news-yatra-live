@@ -652,10 +652,18 @@ class TestIndicF5Core(unittest.TestCase):
             self.assertTrue((audio_dir / "story_01.mp3").is_file())
             self.assertTrue((audio_dir / "short_01.mp3").is_file())
 
-            # Empty/missing batch_id in completed/latest/_batch_meta.json must fall back cleanly when valid MP3s exist
+            # Empty/missing batch_id & completedCount=None in completed/latest/_batch_meta.json
+            # must fall back cleanly and accept available MP3s even if expected_count is higher (e.g. 2 < 3)
+            legacy_stories = tpath / "legacy_stories.json"
+            legacy_stories.write_text(json.dumps({
+                "istDate": "2026-12-30",
+                "batch_id": "2026-12-30_daily_new",
+                "stories": [{"id": "s1"}, {"id": "s2"}],
+                "shorts": [{"id": "short_01"}],
+            }), encoding="utf-8")
             legacy_dir = tpath / "legacy_audio"
             legacy_meta = tpath / "legacy_meta.json"
-            legacy_meta.write_text(json.dumps({"batch_id": "", "istDate": "2026-12-30", "completedCount": 2}), encoding="utf-8")
+            legacy_meta.write_text(json.dumps({"batch_id": "", "istDate": "2026-12-30", "completedCount": None}), encoding="utf-8")
             legacy_files = [
                 "completed/latest/_batch_meta.json",
                 "completed/latest/story_01.mp3",
@@ -674,7 +682,7 @@ class TestIndicF5Core(unittest.TestCase):
             fake_hf.hf_hub_download = fake_download_legacy
             with mock.patch.dict(sys.modules, {"huggingface_hub": fake_hf}), \
                  mock.patch.object(hf_audio_sync, "get_api_and_repo", return_value=(fake_api, "u/news-yatra-voice", "tok")):
-                rc_legacy = hf_audio_sync.pull_completed(str(stories_file), str(legacy_dir))
+                rc_legacy = hf_audio_sync.pull_completed(str(legacy_stories), str(legacy_dir))
             self.assertEqual(rc_legacy, 0)
             self.assertTrue((legacy_dir / "story_01.mp3").is_file())
 

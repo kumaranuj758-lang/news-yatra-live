@@ -589,8 +589,8 @@ def run_batch_synthesis(
         "model": INDICF5_MODEL_ID,
         "indicf5_commit": INDICF5_COMMIT,
         "source": source_label,
-        "expectedCount": len(synth_queue),
-        "completedCount": len(succeeded) + len(skipped_existing),
+        "expectedCount": int(len(synth_queue)),
+        "completedCount": int(len(succeeded) + len(skipped_existing)),
         "items": item_locks,
         "failedItems": failed_items,
     }

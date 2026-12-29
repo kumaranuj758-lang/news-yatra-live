@@ -291,12 +291,27 @@ def pull_completed(stories_path: str, audio_dir: str):
         print(f"No matching _batch_meta.json found on HF for batch_id={expected_batch_id or 'any'} date={expected_date or 'latest'}.")
         return 1
 
+    mp3_files = sorted([
+        f for f in files
+        if f.startswith(chosen_prefix)
+        and f.endswith(".mp3")
+        and (Path(f).name.startswith("story_") or Path(f).name.startswith("short_"))
+    ])
+    if not mp3_files:
+        print(f"No story_*.mp3 or short_*.mp3 files found in {chosen_prefix} on HF.")
+        return 1
+
     if meta.get("failedItems"):
         print(f"HF completed audio ({chosen_prefix}) has failedItems={meta.get('failedItems')}; not accepting incomplete batch.")
         return 1
-    if expected_count and int(meta.get("completedCount") or 0) < expected_count:
-        print(f"HF completedCount={meta.get('completedCount')} < expected {expected_count} in {chosen_prefix}; waiting for full batch.")
-        return 1
+    raw_completed = meta.get("completedCount")
+    completed_count = len(mp3_files) if raw_completed is None else int(raw_completed)
+    if expected_count and completed_count < expected_count:
+        if chosen_prefix == "completed/latest/":
+            print(f"Fallback {chosen_prefix}: accepting {len(mp3_files)} available valid MP3s (completedCount={completed_count}, expected={expected_count}).")
+        else:
+            print(f"HF completedCount={completed_count} < expected {expected_count} in {chosen_prefix}; waiting for full batch.")
+            return 1
 
     used_path = Path("data/used_audio_ids.json")
     if "state/used_audio_ids.json" in files:
@@ -313,16 +328,7 @@ def pull_completed(stories_path: str, audio_dir: str):
 
     out_dir = Path(audio_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    mp3_files = sorted([
-        f for f in files
-        if f.startswith(chosen_prefix)
-        and f.endswith(".mp3")
-        and (Path(f).name.startswith("story_") or Path(f).name.startswith("short_"))
-    ])
     print(f"HF matched prefix={chosen_prefix} (batch_id={meta.get('batch_id')}): found {len(mp3_files)} MP3s: {[Path(f).name for f in mp3_files]}")
-    if not mp3_files:
-        print(f"No story_*.mp3 or short_*.mp3 files found in {chosen_prefix} on HF.")
-        return 1
 
     count = 0
     for rf in mp3_files:
