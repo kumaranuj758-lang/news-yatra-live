@@ -589,6 +589,69 @@ class TestIndicF5Core(unittest.TestCase):
         )
         self.assertTrue(ok_same)
 
+    def test_hf_pull_completed_matches_batch_id_and_downloads_mp3s(self):
+        import types
+        import hf_audio_sync
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tpath = Path(tmp)
+            stories_file = tpath / "stories.json"
+            stories_file.write_text(json.dumps({
+                "istDate": "2026-12-30",
+                "batch_id": "2026-12-30_daily_new",
+                "stories": [{"id": "s1"}],
+                "shorts": [{"id": "short_01"}],
+            }), encoding="utf-8")
+            audio_dir = tpath / "output" / "2026-12-30_daily" / "audio"
+
+            stale_meta = tpath / "stale_meta.json"
+            stale_meta.write_text(json.dumps({"batch_id": "2026-12-30_daily_old", "istDate": "2026-12-30", "completedCount": 2}), encoding="utf-8")
+            good_meta = tpath / "good_meta.json"
+            good_meta.write_text(json.dumps({
+                "batch_id": "2026-12-30_daily_new",
+                "istDate": "2026-12-30",
+                "completedCount": 2,
+                "failedItems": [],
+                "items": {
+                    "story_01.mp3": {"story_id": "s1", "audio_lock_id": "2026-12-30_daily_new__s1", "sha256": "aaa"},
+                    "short_01.mp3": {"story_id": "short_01", "audio_lock_id": "2026-12-30_daily_new__short_01", "sha256": "bbb"},
+                },
+            }), encoding="utf-8")
+            s1_mp3 = tpath / "dl_story_01.mp3"
+            s1_mp3.write_bytes(b"MP3DATA" * 1000)
+            sh1_mp3 = tpath / "dl_short_01.mp3"
+            sh1_mp3.write_bytes(b"MP3SHORT" * 1000)
+
+            repo_files = [
+                "completed/2026-12-30/_batch_meta.json",
+                "completed/2026-12-30_daily_new/_batch_meta.json",
+                "completed/2026-12-30_daily_new/story_01.mp3",
+                "completed/2026-12-30_daily_new/short_01.mp3",
+                "completed/2026-12-30_daily_new/extra.txt",
+            ]
+            fake_api = mock.Mock()
+            fake_api.list_repo_files.return_value = repo_files
+
+            def fake_download(repo_id, filename, repo_type, token):
+                mapping = {
+                    "completed/2026-12-30/_batch_meta.json": str(stale_meta),
+                    "completed/2026-12-30_daily_new/_batch_meta.json": str(good_meta),
+                    "completed/2026-12-30_daily_new/story_01.mp3": str(s1_mp3),
+                    "completed/2026-12-30_daily_new/short_01.mp3": str(sh1_mp3),
+                }
+                return mapping[filename]
+
+            fake_hf = types.ModuleType("huggingface_hub")
+            fake_hf.hf_hub_download = fake_download
+            with mock.patch.dict(sys.modules, {"huggingface_hub": fake_hf}), \
+                 mock.patch.object(hf_audio_sync, "get_api_and_repo", return_value=(fake_api, "u/news-yatra-voice", "tok")):
+                rc = hf_audio_sync.pull_completed(str(stories_file), str(audio_dir))
+
+            self.assertEqual(rc, 0)
+            self.assertTrue((audio_dir / "story_01.mp3").is_file())
+            self.assertTrue((audio_dir / "short_01.mp3").is_file())
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -234,34 +234,42 @@ def pull_completed(stories_path: str, audio_dir: str):
         return 1
 
     candidates = []
-    if expected_date:
-        candidates.append(f"completed/{expected_date}/")
     if expected_batch_id:
         candidates.append(f"completed/{expected_batch_id}/")
+    if expected_date:
+        candidates.append(f"completed/{expected_date}/")
     candidates.append("completed/latest/")
 
+    print(f"HF pull-completed: repo={repo_id}, expected_batch_id={expected_batch_id or '(none)'}, expected_date={expected_date or '(none)'}, expected_count={expected_count}, audio_dir={audio_dir}")
     chosen_prefix = ""
+    meta = None
     for pref in candidates:
-        if f"{pref}_batch_meta.json" in files:
-            chosen_prefix = pref
-            break
-    if not chosen_prefix:
-        print(f"No _batch_meta.json found on HF for date={expected_date or 'latest'}.")
+        meta_path = f"{pref}_batch_meta.json"
+        if meta_path not in files:
+            continue
+        meta_local = hf_hub_download(repo_id=repo_id, filename=meta_path, repo_type="dataset", token=token)
+        cand_meta = json.loads(Path(meta_local).read_text(encoding="utf-8"))
+        cand_bid = str(cand_meta.get("batch_id") or "")
+        cand_date = str(cand_meta.get("istDate") or "")
+        if expected_batch_id and cand_bid != expected_batch_id:
+            print(f"Skipping {pref}: batch_id={cand_bid} != expected {expected_batch_id}")
+            continue
+        if expected_date and cand_date and cand_date != expected_date:
+            print(f"Skipping {pref}: istDate={cand_date} != expected {expected_date}")
+            continue
+        chosen_prefix = pref
+        meta = cand_meta
+        break
+
+    if not chosen_prefix or meta is None:
+        print(f"No matching _batch_meta.json found on HF for batch_id={expected_batch_id or 'any'} date={expected_date or 'latest'}.")
         return 1
 
-    meta_local = hf_hub_download(repo_id=repo_id, filename=f"{chosen_prefix}_batch_meta.json", repo_type="dataset", token=token)
-    meta = json.loads(Path(meta_local).read_text(encoding="utf-8"))
-    if expected_batch_id and meta.get("batch_id") != expected_batch_id:
-        print(f"HF completed audio batch_id={meta.get('batch_id')} != expected {expected_batch_id}; rejecting stale audio.")
-        return 1
-    if expected_date and meta.get("istDate") and meta.get("istDate") != expected_date:
-        print(f"HF completed audio is from {meta.get('istDate')}, expected {expected_date}; skipping.")
-        return 1
     if meta.get("failedItems"):
-        print(f"HF completed audio has failedItems={meta.get('failedItems')}; not accepting incomplete batch.")
+        print(f"HF completed audio ({chosen_prefix}) has failedItems={meta.get('failedItems')}; not accepting incomplete batch.")
         return 1
     if expected_count and int(meta.get("completedCount") or 0) < expected_count:
-        print(f"HF completedCount={meta.get('completedCount')} < expected {expected_count}; waiting for full batch.")
+        print(f"HF completedCount={meta.get('completedCount')} < expected {expected_count} in {chosen_prefix}; waiting for full batch.")
         return 1
 
     used_path = Path("data/used_audio_ids.json")
@@ -279,9 +287,15 @@ def pull_completed(stories_path: str, audio_dir: str):
 
     out_dir = Path(audio_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
-    mp3_files = [f for f in files if f.startswith(chosen_prefix) and f.endswith(".mp3")]
+    mp3_files = sorted([
+        f for f in files
+        if f.startswith(chosen_prefix)
+        and f.endswith(".mp3")
+        and (Path(f).name.startswith("story_") or Path(f).name.startswith("short_"))
+    ])
+    print(f"HF matched prefix={chosen_prefix} (batch_id={meta.get('batch_id')}): found {len(mp3_files)} MP3s: {[Path(f).name for f in mp3_files]}")
     if not mp3_files:
-        print(f"No MP3 files found in {chosen_prefix} on HF.")
+        print(f"No story_*.mp3 or short_*.mp3 files found in {chosen_prefix} on HF.")
         return 1
 
     count = 0
@@ -289,6 +303,7 @@ def pull_completed(stories_path: str, audio_dir: str):
         dl = hf_hub_download(repo_id=repo_id, filename=rf, repo_type="dataset", token=token)
         dest = out_dir / Path(rf).name
         dest.write_bytes(Path(dl).read_bytes())
+        print(f"  Downloaded {rf} -> {dest} ({dest.stat().st_size} bytes)")
         count += 1
     print(f"HF_AUDIO_PULLED={count} from {repo_id}/{chosen_prefix} -> {out_dir}")
     return 0
