@@ -301,15 +301,126 @@ async function ensureVerifiedAsset(slot, cacheDir = CACHE_DIR, verifyFn = verify
 const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 const PREFETCH_LEAD_SEC = 10 * 60; // 10 minutes before boundary
 const EARLY_EXIT_RETRY_MS = 15 * 1000; // 15s minimum wait if FFmpeg exits early
+const RUNTIME_DIR = path.join(WORK_DIR, 'runtime');
+const TICKER_LIVE_PATH = path.join(RUNTIME_DIR, 'ticker_live.txt');
+const TICKER_REFRESH_MS = Math.min(30, Math.max(15, Number(process.env.TICKER_REFRESH_MIN || 20))) * 60 * 1000;
+
+function sanitizeTickerText(str = '') {
+  return String(str || '')
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+    .replace(/<[^>]+>/g, ' ')
+    .replace(/[:'%\\\r\n]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .slice(0, 110);
+}
+
+function writeLiveTickerAtomic(headlines = [], tickerPath = TICKER_LIVE_PATH) {
+  fs.mkdirSync(path.dirname(tickerPath), { recursive: true });
+  const cleanList = (headlines || []).map((h) => sanitizeTickerText(h)).filter((h) => h.length >= 10).slice(0, 10);
+  const line = cleanList.length ? cleanList.join('  •  ') : 'News Yatra — ताज़ा बड़ी खबरें';
+  const tmpPath = `${tickerPath}.tmp`;
+  fs.writeFileSync(tmpPath, `${line}\n`, 'utf8');
+  fs.renameSync(tmpPath, tickerPath);
+  return cleanList.length;
+}
+
+async function refreshLiveTicker(tickerPath = TICKER_LIVE_PATH, sourcesPath = path.join(WORK_DIR, 'sources.json')) {
+  const collected = [];
+  if (fs.existsSync(sourcesPath)) {
+    try {
+      const sources = JSON.parse(fs.readFileSync(sourcesPath, 'utf8'));
+      const feeds = [];
+      for (const [k, list] of Object.entries(sources)) {
+        if (k === 'sensitiveKeywords' || !Array.isArray(list)) continue;
+        for (const src of list) {
+          if (src && src.url) feeds.push(src);
+        }
+      }
+      await Promise.all(
+        feeds.slice(0, 18).map(async (src) => {
+          try {
+            const res = await fetch(src.url, {
+              headers: { 'User-Agent': 'Mozilla/5.0' },
+              signal: AbortSignal.timeout(7000)
+            });
+            if (!res.ok) return;
+            const xml = await res.text();
+            for (const m of [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 4)) {
+              const tMatch = m[1].match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+              if (!tMatch) continue;
+              const parts = sanitizeTickerText(tMatch[1]).split(' - ');
+              if (parts.length > 1) parts.pop();
+              const clean = parts.join(' - ').trim();
+              if (clean.length >= 12) collected.push(clean);
+            }
+          } catch {}
+        })
+      );
+    } catch {}
+  }
+
+  const deduped = [];
+  const seen = new Set();
+  for (const h of collected) {
+    const key = h.toLowerCase().slice(0, 45);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    deduped.push(h);
+    if (deduped.length >= 10) break;
+  }
+
+  if (deduped.length > 0) {
+    writeLiveTickerAtomic(deduped, tickerPath);
+    console.log(`[Live Ticker] Updated ${tickerPath} with ${deduped.length} fresh headlines.`);
+    return deduped;
+  }
+  if (!fs.existsSync(tickerPath) || fs.statSync(tickerPath).size === 0) {
+    writeLiveTickerAtomic([], tickerPath);
+  }
+  return [];
+}
 
 /**
- * Zero-transcode FFmpeg -c copy RTMP streamer (safe for Oracle 1/8 OCPU, 1 GB RAM).
+ * Zero-transcode FFmpeg -c copy RTMP streamer (fallback when live overlay is disabled).
  */
 function buildFfmpegCopyArgs(mp4Path, ytKey, fbKey = '') {
   const args = [
     '-hide_banner', '-loglevel', 'warning',
     '-re', '-stream_loop', '-1', '-i', mp4Path,
     '-c', 'copy'
+  ];
+  if (fbKey) {
+    args.push(
+      '-f', 'tee', '-map', '0:v', '-map', '0:a',
+      `[f=flv:onfail=ignore]rtmp://a.rtmp.youtube.com/live2/${ytKey}|[f=flv:onfail=ignore]rtmps://live-api-s.facebook.com:443/rtmp/${fbKey}`
+    );
+  } else {
+    args.push('-f', 'flv', `rtmp://a.rtmp.youtube.com/live2/${ytKey}`);
+  }
+  return args;
+}
+
+/**
+ * Live RTMP FFmpeg args with real-time IST clock (top-right) and scrolling breaking ticker (reload=1).
+ */
+function buildFfmpegLiveOverlayArgs(mp4Path, ytKey, fbKey = '', options = {}) {
+  const tickerFile = (options.tickerPath || 'runtime/ticker_live.txt').replace(/\\/g, '/');
+  const hindiFont = (options.hindiFont || process.env.HINDI_FONT || '/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf').replace(/\\/g, '/');
+  const clockFont = (options.clockFont || process.env.DEJAVU_FONT || '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf').replace(/\\/g, '/');
+
+  const vf = [
+    `drawtext=fontfile=${clockFont}:text='%{localtime\\:%I\\:%M %p IST}':x=w-tw-48:y=42:fontsize=26:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10`,
+    `drawtext=fontfile=${hindiFont}:textfile=${tickerFile}:reload=1:x=w-mod(t*95\\,w+tw):y=h-46:fontsize=26:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=10`
+  ].join(',');
+
+  const args = [
+    '-hide_banner', '-loglevel', 'warning',
+    '-re', '-stream_loop', '-1', '-i', mp4Path,
+    '-vf', vf,
+    '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '24', '-maxrate', '3500k', '-bufsize', '7000k',
+    '-pix_fmt', 'yuv420p', '-g', '60',
+    '-c:a', 'copy'
   ];
   if (fbKey) {
     args.push(
@@ -379,7 +490,10 @@ function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {})
   const ytKey = (process.env.YOUTUBE_STREAM_KEY || '').trim();
   const fbKey = (process.env.FACEBOOK_STREAM_KEY || '').trim();
   if (!ytKey) throw new Error('YOUTUBE_STREAM_KEY is required');
-  const args = buildFfmpegCopyArgs(mp4Path, ytKey, fbKey);
+  const useOverlay = String(process.env.ENABLE_LIVE_OVERLAY || 'true').toLowerCase() !== 'false';
+  const args = useOverlay
+    ? buildFfmpegLiveOverlayArgs(mp4Path, ytKey, fbKey, { tickerPath: 'runtime/ticker_live.txt' })
+    : buildFfmpegCopyArgs(mp4Path, ytKey, fbKey);
   const pollMs = deps.pollMs ?? POLL_INTERVAL_MS;
   const fetchSlotsFn = deps.fetchSlotsFn ?? fetchSlotsFromPublicReleases;
   const prefetchFn = deps.prefetchFn ?? ensureVerifiedAsset;
@@ -392,6 +506,7 @@ function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {})
     let checking = false;
     const child = spawn('ffmpeg', args, {
       cwd: WORK_DIR,
+      env: { ...process.env, TZ: 'Asia/Kolkata' },
       stdio: 'inherit'
     });
 
@@ -454,6 +569,11 @@ function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {})
 
 async function runDaemon() {
   cleanupStrayParts(CACHE_DIR); // clean stray .part files on boot, keep verified .mp4s
+  await refreshLiveTicker(TICKER_LIVE_PATH).catch(() => {});
+  const tickerTimer = setInterval(() => {
+    refreshLiveTicker(TICKER_LIVE_PATH).catch((e) => console.warn('[Live Ticker] Refresh error:', e.message));
+  }, TICKER_REFRESH_MS);
+  process.on('SIGTERM', () => clearInterval(tickerTimer));
   let pendingNext = null;
 
   while (true) {
@@ -529,6 +649,9 @@ module.exports = {
   ensureVerifiedAsset,
   cleanupOldCacheFiles,
   buildFfmpegCopyArgs,
+  buildFfmpegLiveOverlayArgs,
+  writeLiveTickerAtomic,
+  refreshLiveTicker,
   listVerifiedLocalSlots,
   getSafeFallbackVideo,
   evaluateAndPrefetchNext,

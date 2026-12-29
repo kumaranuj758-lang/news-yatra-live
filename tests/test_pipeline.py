@@ -466,6 +466,33 @@ class TestIndicF5Core(unittest.TestCase):
         af = indicf5_core.build_anchor_master_filter()
         self.assertIn("apad=pad_dur=0.50", af)
 
+    def test_vps_live_overlay_ticker_reload_and_ist_clock(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { buildFfmpegLiveOverlayArgs, writeLiveTickerAtomic } = require('./vps-streamer');
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-tkr-'));
+        const tPath = path.join(tmp, 'ticker_live.txt');
+        const count = writeLiveTickerAtomic(['पहली बड़ी खबर झारखंड से', 'दूसरी बड़ी खबर दिल्ली से'], tPath);
+        assert.strictEqual(count, 2);
+        const content = fs.readFileSync(tPath, 'utf8');
+        assert.ok(content.includes('  •  '));
+        const args = buildFfmpegLiveOverlayArgs('/tmp/a.mp4', 'yt-key', '', { tickerPath: 'runtime/ticker_live.txt' });
+        const vfIdx = args.indexOf('-vf');
+        assert.ok(vfIdx !== -1);
+        const vf = args[vfIdx + 1];
+        assert.ok(vf.includes('textfile=runtime/ticker_live.txt:reload=1'));
+        assert.ok(vf.includes('%{localtime\\:%I\\:%M %p IST}'));
+        assert.ok(args.includes('-c:a') && args[args.indexOf('-c:a') + 1] === 'copy');
+        fs.rmSync(tmp, { recursive: true, force: true });
+        console.log('LIVE_OVERLAY_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("LIVE_OVERLAY_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
