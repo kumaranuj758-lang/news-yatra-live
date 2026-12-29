@@ -338,9 +338,14 @@ def build_synth_queue(data: dict) -> list[tuple[str, dict]]:
     shorts = data.get("shorts") or []
     queue: list[tuple[str, dict]] = []
     for idx, st in enumerate(stories, 1):
-        queue.append((f"story_{idx:02d}.mp3", st))
+        sid = str(st.get("story_id") or "").strip()
+        if sid and not sid.isdigit():
+            queue.append((f"{sid}.mp3", st))
+        else:
+            queue.append((f"story_{idx:02d}.mp3", st))
     for s_idx, sh in enumerate(shorts, 1):
-        out_name = str(sh.get("outName") or f"{sh.get('id') or f'short_{s_idx:02d}'}.mp3")
+        sid = str(sh.get("story_id") or sh.get("id") or "").strip()
+        out_name = str(sh.get("outName") or (f"{sid}.mp3" if sid else f"short_{s_idx:02d}.mp3"))
         queue.append((out_name, sh))
     return queue
 
@@ -425,6 +430,8 @@ def run_batch_synthesis(
     from scipy.io import wavfile
     from transformers import AutoModel
 
+    if not str(batch_id or "").strip():
+        raise RuntimeError("run_batch_synthesis: batch_id is strictly required")
     synth_queue = build_synth_queue(stories_data)
     if not synth_queue:
         raise RuntimeError("Synthesis queue is empty (0 stories and 0 shorts).")
@@ -597,25 +604,26 @@ def run_batch_synthesis(
     meta_path = out_dir / "_batch_meta.json"
     meta_path.write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")
 
+    manifest_obj = stories_data.get("manifest")
+    if isinstance(manifest_obj, dict) and isinstance(manifest_obj.get("items"), dict):
+        for fname, info in item_locks.items():
+            sid = str(info.get("story_id") or "")
+            if sid in manifest_obj["items"] and info.get("sha256"):
+                manifest_obj["items"][sid]["audio_hash"] = info["sha256"]
+                manifest_obj["items"][sid]["status"] = "audio_ready"
+        manifest_obj["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        (out_dir / "manifest.json").write_text(json.dumps(manifest_obj, indent=2, ensure_ascii=False), encoding="utf-8")
+
     if should_publish_completed_latest(len(synth_queue), failed_items) and hf_api and hf_repo_id:
-        ist_date = str(stories_data.get("istDate") or "").strip()
-        if batch_id:
-            hf_api.upload_file(
-                path_or_fileobj=str(meta_path),
-                path_in_repo=f"completed/{batch_id}/_batch_meta.json",
-                repo_id=hf_repo_id,
-                repo_type="dataset",
-            )
-        target_dir = f"completed/{ist_date}" if ist_date else f"completed/{batch_id}"
         hf_api.upload_folder(
             folder_path=str(out_dir),
-            path_in_repo=target_dir,
+            path_in_repo=f"completed/{batch_id}",
             repo_id=hf_repo_id,
             repo_type="dataset",
-            delete_patterns=["*.mp3", "_batch_meta.json"],
+            delete_patterns=["*.mp3", "_batch_meta.json", "manifest.json"],
         )
-        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded to {hf_repo_id}/{target_dir} and completed/{batch_id or ist_date}")
+        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded strictly to {hf_repo_id}/completed/{batch_id}")
     elif failed_items:
-        print(f"❌ Upload to completed/<date> BLOCKED: {len(failed_items)} item(s) failed -> {failed_items}")
+        print(f"❌ Upload to completed/{batch_id} BLOCKED: {len(failed_items)} item(s) failed -> {failed_items}")
 
     return meta_out

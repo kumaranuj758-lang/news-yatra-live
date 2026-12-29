@@ -53,7 +53,10 @@ function resolveRunContext(workDir, argv = process.argv, mode = 'render') {
   const dateArg = argv.find((a) => a.startsWith('--date='));
   const istDate = dateArg ? dateArg.split('=')[1].trim() : getISTDateStr();
 
-  const runFolder = `${istDate}_${session}`;
+  const batchArg = argv.find((a) => a.startsWith('--batch-id='));
+  const batchId = batchArg ? batchArg.split('=')[1].trim() : String(process.env.BATCH_ID || '').trim();
+
+  const runFolder = batchId || `${istDate}_${session}`;
   const runDir = path.join(workDir, 'output', runFolder);
   const audioDir = path.join(runDir, 'audio');
   const clipsDir = path.join(runDir, 'clips');
@@ -61,6 +64,7 @@ function resolveRunContext(workDir, argv = process.argv, mode = 'render') {
   const liveMp4 = path.join(runDir, `live_${runFolder}.mp4`);
 
   return {
+    batchId,
     istDate,
     session,
     sessionTitle: SESSIONS[session],

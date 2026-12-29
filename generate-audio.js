@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { resolveRunContext } = require('./ist-helper');
+const { getItemStoryId, computeFileHash, buildManifest } = require('./batch-manifest');
 const { notifyTelegram } = require('./telegram-helper');
 
 const envPath = path.join(__dirname, '.env');
@@ -51,7 +52,10 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   const rawStoriesInit = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
   const batchIstDate = String(rawStoriesInit.istDate || '').trim();
   const prevState = await getKaggleState(session, batchIstDate);
-  let expectedBatchId = String(rawStoriesInit.batch_id || (isRetry && prevState?.batch_id ? prevState.batch_id : `${session}_${Date.now()}`));
+  let expectedBatchId = String(rawStoriesInit.batch_id || '').trim();
+  if (!expectedBatchId) {
+    throw new Error('runKaggleXtts: batch_id is missing in stories.json (strict ID mode)');
+  }
   const prevRetryCount = prevState?.batch_id === expectedBatchId ? Number(prevState?.retryCount || 0) : 0;
   let needPush = !isRetry;
   let completed = false;
@@ -96,7 +100,8 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       if (fs.existsSync(flaggedPath)) {
         const fJson = JSON.parse(fs.readFileSync(flaggedPath, 'utf8'));
         for (const it of fJson.stories || []) {
-          forceRegenFiles.push(`story_${String(Number(it.id)).padStart(2, '0')}.mp3`);
+          const rsid = getItemStoryId(it);
+          if (rsid) forceRegenFiles.push(`${rsid}.mp3`);
         }
       }
     }
@@ -104,15 +109,18 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       batch_id: expectedBatchId,
       istDate: rawStories.istDate || '',
       session: rawStories.session || session,
+      manifest: rawStories.manifest || null,
       forceRegenFiles,
       stories: (rawStories.stories || []).map((s) => ({
         id: s.id,
+        story_id: getItemStoryId(s),
         headline: s.headline || '',
         anchorScript: s.anchorScript || '',
         emotion: s.emotion || 'normal'
       })),
       shorts: (rawStories.shorts || []).map((sh) => ({
         id: sh.id,
+        story_id: getItemStoryId(sh),
         headline: sh.headline || '',
         anchorScript: sh.script || sh.anchorScript || '',
         emotion: sh.emotion || 'normal',
@@ -310,11 +318,12 @@ const MASTERING_FILTER = [
 
 async function main() {
   const workDir = __dirname;
-  const ctx = resolveRunContext(workDir, process.argv, 'render');
-  fs.mkdirSync(ctx.audioDir, { recursive: true });
-
   const storiesPath = path.join(workDir, 'stories.json');
   const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+  const batchId = String(data.batch_id || '').trim();
+  if (!batchId) throw new Error('generate-audio.js: batch_id is missing in stories.json');
+  const ctx = resolveRunContext(workDir, [...process.argv, `--batch-id=${batchId}`], 'render');
+  fs.mkdirSync(ctx.audioDir, { recursive: true });
   const stories = Array.isArray(data.stories) ? data.stories : [];
   if (!stories.length) throw new Error('No stories found in stories.json');
 
@@ -326,11 +335,14 @@ async function main() {
     const flaggedPath = path.join(workDir, 'flagged_stories.json');
     if (fs.existsSync(flaggedPath)) {
       const fJson = JSON.parse(fs.readFileSync(flaggedPath, 'utf8'));
-      for (const item of fJson.stories || []) rejectedIds.add(Number(item.id));
+      for (const item of fJson.stories || []) {
+        const rsid = getItemStoryId(item);
+        if (rsid) rejectedIds.add(rsid);
+      }
     }
     if (rejectedIds.size > 0) {
       for (const rid of rejectedIds) {
-        const p = path.join(ctx.audioDir, `story_${String(rid).padStart(2, '0')}.mp3`);
+        const p = path.join(ctx.audioDir, `${rid}.mp3`);
         if (fs.existsSync(p)) fs.unlinkSync(p);
       }
       console.log(`--only-rejected: cleared audio for story IDs [${Array.from(rejectedIds).join(', ')}] for regeneration.`);
@@ -359,13 +371,17 @@ async function main() {
     usedKaggle = true;
   }
 
+  const manifest = data.manifest && data.manifest.batch_id === batchId ? data.manifest : buildManifest(data);
+
   for (let i = 0; i < stories.length; i++) {
     if (onlyStoryIdx >= 0 && i !== onlyStoryIdx) continue;
     const story = stories[i];
+    const sid = getItemStoryId(story);
+    if (!sid) throw new Error(`Story at index ${i} is missing permanent story_id`);
     const numPad = String(i + 1).padStart(2, '0');
-    const outFile = path.join(ctx.audioDir, `story_${numPad}.mp3`);
+    const outFile = path.join(ctx.audioDir, `${sid}.mp3`);
     const relAudio = path.relative(workDir, outFile).replace(/\\/g, '/');
-    const rawFile = path.join(ctx.audioDir, `_raw_${numPad}.wav`);
+    const rawFile = path.join(ctx.audioDir, `_raw_${sid}.wav`);
 
     const cleanHead = cleanHindiSpeech(story.headline || '');
     const anchorOnly = story.anchorScript ? cleanHindiSpeech(story.anchorScript) : '';
@@ -413,13 +429,19 @@ async function main() {
     story.audioFile = relAudio;
     story.audioMs = exactMs;
     story.duration = Number((exactMs / 1000).toFixed(3));
-    console.log(`Story ${numPad} [${usedLabel}]: ${relAudio} (${exactMs}ms -> slot ${story.duration}s)`);
+    if (manifest.items && manifest.items[sid]) {
+      manifest.items[sid].audio_hash = computeFileHash(outFile);
+      manifest.items[sid].status = 'audio_ready';
+    }
+    console.log(`Story ${numPad} (${sid}) [${usedLabel}]: ${relAudio} (${exactMs}ms -> slot ${story.duration}s)`);
   }
 
   const shortsList = Array.isArray(data.shorts) ? data.shorts : [];
   for (let i = 0; i < shortsList.length; i++) {
     const sh = shortsList[i];
-    const shortName = `${sh.id || `short_${String(i + 1).padStart(2, '0')}`}.mp3`;
+    const shId = getItemStoryId(sh);
+    if (!shId) throw new Error(`Short at index ${i} is missing permanent story_id`);
+    const shortName = `${shId}.mp3`;
     const shortFile = path.join(ctx.audioDir, shortName);
     if (!fs.existsSync(shortFile) || fs.statSync(shortFile).size <= 5120) continue;
     const relAudio = path.relative(workDir, shortFile).replace(/\\/g, '/');
@@ -432,11 +454,19 @@ async function main() {
     sh.audioFile = relAudio;
     sh.audioMs = exactMs;
     sh.duration = Number((exactMs / 1000).toFixed(3));
-    console.log(`Short ${sh.id}: ${relAudio} (${exactMs}ms -> ${sh.duration}s)`);
+    if (manifest.items && manifest.items[shId]) {
+      manifest.items[shId].audio_hash = computeFileHash(shortFile);
+      manifest.items[shId].status = 'audio_ready';
+    }
+    console.log(`Short ${shId}: ${relAudio} (${exactMs}ms -> ${sh.duration}s)`);
   }
 
+  manifest.updatedAt = new Date().toISOString();
+  data.manifest = manifest;
   fs.writeFileSync(storiesPath, JSON.stringify(data, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(workDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(data, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(ctx.runDir, 'manifest.json'), JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   const reviewPath = path.join(workDir, 'review_data.json');
   if (fs.existsSync(reviewPath)) {

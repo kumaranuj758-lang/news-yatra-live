@@ -514,10 +514,10 @@ class TestIndicF5Core(unittest.TestCase):
 
         fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
         self.assertIn("Deploy audio_pending placeholder to GitHub Pages", fetch_yml)
-        self.assertIn("?v=${BATCH_ID}", fetch_yml)
+        self.assertIn("v=${BATCH_ID}", fetch_yml)
 
         audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
-        self.assertIn("?v=${BATCH_ID}", audio_yml)
+        self.assertIn("v=${BATCH_ID}", audio_yml)
         self.assertIn("Waiting for Google Colab audio... attempt", audio_yml)
         render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
         self.assertIn("Waiting for Google Colab audio... attempt", render_yml)
@@ -590,6 +590,7 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertTrue(ok_same)
 
     def test_hf_pull_completed_matches_batch_id_and_downloads_mp3s(self):
+        import hashlib
         import types
         import hf_audio_sync
         from unittest import mock
@@ -597,16 +598,33 @@ class TestIndicF5Core(unittest.TestCase):
         with tempfile.TemporaryDirectory() as tmp:
             tpath = Path(tmp)
             stories_file = tpath / "stories.json"
+            s1_mp3 = tpath / "dl_s1.mp3"
+            s1_mp3.write_bytes(b"MP3DATA" * 1000)
+            sh1_mp3 = tpath / "dl_sh1.mp3"
+            sh1_mp3.write_bytes(b"MP3SHORT" * 1000)
+            sha1_s1 = hashlib.sha256(s1_mp3.read_bytes()).hexdigest()
+            sha1_sh1 = hashlib.sha256(sh1_mp3.read_bytes()).hexdigest()
+
+            story_obj = {"story_id": "st_aaaaaaaaaaaa", "headline": "पहली खबर", "anchorScript": "यह पहली खबर है।"}
+            short_obj = {"story_id": "sh_bbbbbbbbbbbb", "id": "sh_bbbbbbbbbbbb", "headline": "शॉर्ट", "script": "यह शॉर्ट है।"}
+            manifest = {
+                "batch_id": "2026-12-30_daily_new",
+                "session": "daily",
+                "items": {
+                    "st_aaaaaaaaaaaa": {"story_id": "st_aaaaaaaaaaaa", "kind": "story", "script_hash": hf_audio_sync.compute_script_hash(story_obj), "audio_hash": sha1_s1, "status": "audio_ready"},
+                    "sh_bbbbbbbbbbbb": {"story_id": "sh_bbbbbbbbbbbb", "kind": "short", "script_hash": hf_audio_sync.compute_script_hash(short_obj), "audio_hash": sha1_sh1, "status": "audio_ready"},
+                },
+            }
             stories_file.write_text(json.dumps({
                 "istDate": "2026-12-30",
+                "session": "daily",
                 "batch_id": "2026-12-30_daily_new",
-                "stories": [{"id": "s1"}],
-                "shorts": [{"id": "short_01"}],
+                "stories": [story_obj],
+                "shorts": [short_obj],
+                "manifest": manifest,
             }), encoding="utf-8")
-            audio_dir = tpath / "output" / "2026-12-30_daily" / "audio"
+            audio_dir = tpath / "output" / "2026-12-30_daily_new" / "audio"
 
-            stale_meta = tpath / "stale_meta.json"
-            stale_meta.write_text(json.dumps({"batch_id": "2026-12-30_daily_old", "istDate": "2026-12-30", "completedCount": 2}), encoding="utf-8")
             good_meta = tpath / "good_meta.json"
             good_meta.write_text(json.dumps({
                 "batch_id": "2026-12-30_daily_new",
@@ -614,31 +632,24 @@ class TestIndicF5Core(unittest.TestCase):
                 "completedCount": 2,
                 "failedItems": [],
                 "items": {
-                    "story_01.mp3": {"story_id": "s1", "audio_lock_id": "2026-12-30_daily_new__s1", "sha256": "aaa"},
-                    "short_01.mp3": {"story_id": "short_01", "audio_lock_id": "2026-12-30_daily_new__short_01", "sha256": "bbb"},
+                    "st_aaaaaaaaaaaa.mp3": {"story_id": "st_aaaaaaaaaaaa", "audio_lock_id": "2026-12-30_daily_new__st_aaaaaaaaaaaa", "sha256": sha1_s1},
+                    "sh_bbbbbbbbbbbb.mp3": {"story_id": "sh_bbbbbbbbbbbb", "audio_lock_id": "2026-12-30_daily_new__sh_bbbbbbbbbbbb", "sha256": sha1_sh1},
                 },
             }), encoding="utf-8")
-            s1_mp3 = tpath / "dl_story_01.mp3"
-            s1_mp3.write_bytes(b"MP3DATA" * 1000)
-            sh1_mp3 = tpath / "dl_short_01.mp3"
-            sh1_mp3.write_bytes(b"MP3SHORT" * 1000)
 
             repo_files = [
-                "completed/2026-12-30/_batch_meta.json",
                 "completed/2026-12-30_daily_new/_batch_meta.json",
-                "completed/2026-12-30_daily_new/story_01.mp3",
-                "completed/2026-12-30_daily_new/short_01.mp3",
-                "completed/2026-12-30_daily_new/extra.txt",
+                "completed/2026-12-30_daily_new/st_aaaaaaaaaaaa.mp3",
+                "completed/2026-12-30_daily_new/sh_bbbbbbbbbbbb.mp3",
             ]
             fake_api = mock.Mock()
             fake_api.list_repo_files.return_value = repo_files
 
             def fake_download(repo_id, filename, repo_type, token):
                 mapping = {
-                    "completed/2026-12-30/_batch_meta.json": str(stale_meta),
                     "completed/2026-12-30_daily_new/_batch_meta.json": str(good_meta),
-                    "completed/2026-12-30_daily_new/story_01.mp3": str(s1_mp3),
-                    "completed/2026-12-30_daily_new/short_01.mp3": str(sh1_mp3),
+                    "completed/2026-12-30_daily_new/st_aaaaaaaaaaaa.mp3": str(s1_mp3),
+                    "completed/2026-12-30_daily_new/sh_bbbbbbbbbbbb.mp3": str(sh1_mp3),
                 }
                 return mapping[filename]
 
@@ -649,42 +660,110 @@ class TestIndicF5Core(unittest.TestCase):
                 rc = hf_audio_sync.pull_completed(str(stories_file), str(audio_dir))
 
             self.assertEqual(rc, 0)
-            self.assertTrue((audio_dir / "story_01.mp3").is_file())
-            self.assertTrue((audio_dir / "short_01.mp3").is_file())
+            self.assertTrue((audio_dir / "st_aaaaaaaaaaaa.mp3").is_file())
+            self.assertTrue((audio_dir / "sh_bbbbbbbbbbbb.mp3").is_file())
 
-            # Empty/missing batch_id & completedCount=None in completed/latest/_batch_meta.json
-            # must fall back cleanly and accept available MP3s even if expected_count is higher (e.g. 2 < 3)
-            legacy_stories = tpath / "legacy_stories.json"
-            legacy_stories.write_text(json.dumps({
-                "istDate": "2026-12-30",
-                "batch_id": "2026-12-30_daily_new",
-                "stories": [{"id": "s1"}, {"id": "s2"}],
-                "shorts": [{"id": "short_01"}],
-            }), encoding="utf-8")
-            legacy_dir = tpath / "legacy_audio"
-            legacy_meta = tpath / "legacy_meta.json"
-            legacy_meta.write_text(json.dumps({"batch_id": "", "istDate": "2026-12-30", "completedCount": None}), encoding="utf-8")
-            legacy_files = [
+            # Strict ID mode: completed/latest/ fallback must NOT be used when completed/<batch_id>/ is absent
+            fake_api.list_repo_files.return_value = [
                 "completed/latest/_batch_meta.json",
-                "completed/latest/story_01.mp3",
-                "completed/latest/short_01.mp3",
+                "completed/latest/st_aaaaaaaaaaaa.mp3",
+                "completed/latest/sh_bbbbbbbbbbbb.mp3",
             ]
-            fake_api.list_repo_files.return_value = legacy_files
-
-            def fake_download_legacy(repo_id, filename, repo_type, token):
-                mapping = {
-                    "completed/latest/_batch_meta.json": str(legacy_meta),
-                    "completed/latest/story_01.mp3": str(s1_mp3),
-                    "completed/latest/short_01.mp3": str(sh1_mp3),
-                }
-                return mapping[filename]
-
-            fake_hf.hf_hub_download = fake_download_legacy
             with mock.patch.dict(sys.modules, {"huggingface_hub": fake_hf}), \
                  mock.patch.object(hf_audio_sync, "get_api_and_repo", return_value=(fake_api, "u/news-yatra-voice", "tok")):
-                rc_legacy = hf_audio_sync.pull_completed(str(legacy_stories), str(legacy_dir))
-            self.assertEqual(rc_legacy, 0)
-            self.assertTrue((legacy_dir / "story_01.mp3").is_file())
+                rc_no_fallback = hf_audio_sync.pull_completed(str(stories_file), str(tpath / "no_fb"))
+            self.assertEqual(rc_no_fallback, 1)
+
+    def test_strict_id_manifest_mismatch_edited_missing_and_two_sessions(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { makeStoryId, buildManifest, computeFileHash, verifyBatchIntegrity } = require('./batch-manifest');
+        const { resolveRunContext } = require('./ist-helper');
+        const { pickVpsVideo } = require('./vps-streamer');
+
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-strict-id-'));
+        const batchMorning = '2026-12-30_morning_1001';
+        const batchEvening = '2026-12-30_evening_1002';
+
+        // 5) Two sessions on the same date have isolated batch_ids, folders, and story_ids
+        const ctxM = resolveRunContext(tmp, ['node', 'x.js', '--session=morning', '--date=2026-12-30', '--batch-id=' + batchMorning], 'fetch');
+        const ctxE = resolveRunContext(tmp, ['node', 'x.js', '--session=evening', '--date=2026-12-30', '--batch-id=' + batchEvening], 'fetch');
+        assert.notStrictEqual(ctxM.audioDir, ctxE.audioDir);
+        const sid1 = makeStoryId('story', 'https://example.com/a', batchMorning, 0);
+        const sid2 = makeStoryId('story', 'https://example.com/a', batchEvening, 0);
+        assert.notStrictEqual(sid1, sid2);
+
+        fs.mkdirSync(ctxM.audioDir, { recursive: true });
+        const mp3Path = path.join(ctxM.audioDir, sid1 + '.mp3');
+        fs.writeFileSync(mp3Path, Buffer.alloc(6000, 1));
+        const audioHash = computeFileHash(mp3Path);
+
+        const story1 = { story_id: sid1, slotKey: 'slot01', headline: 'ताज़ा खबर', anchorScript: 'आज की बड़ी खबर।' };
+        const data = { batch_id: batchMorning, istDate: '2026-12-30', session: 'morning', stories: [story1], shorts: [] };
+        const manifest = buildManifest(data);
+        manifest.items[sid1].audio_hash = audioHash;
+        manifest.items[sid1].status = 'audio_ready';
+        const approvals = {
+          slotApprovals: { slot01: { status: 'approved', batch_id: batchMorning } },
+          storyApprovals: { [sid1]: { status: 'approved', batch_id: batchMorning, script_hash: manifest.items[sid1].script_hash } }
+        };
+
+        // Valid baseline passes
+        assert.strictEqual(verifyBatchIntegrity(data, ctxM.audioDir, manifest, {
+          expectedBatchId: batchMorning, expectedSession: 'morning', requireAudio: true, requireApproval: true, approvals
+        }).ok, true);
+
+        // 1) Wrong batch_id rejected
+        const wrongBatch = verifyBatchIntegrity(data, ctxM.audioDir, manifest, {
+          expectedBatchId: batchEvening, expectedSession: 'morning', requireAudio: true
+        });
+        assert.strictEqual(wrongBatch.ok, false);
+        assert.ok(wrongBatch.mismatchIds.some((x) => x.includes('batch_id')));
+
+        // 2) Old/wrong audio hash rejected
+        const oldAudioPath = path.join(ctxM.audioDir, sid1 + '.mp3');
+        fs.writeFileSync(oldAudioPath, Buffer.alloc(6000, 9));
+        const oldAudio = verifyBatchIntegrity(data, ctxM.audioDir, manifest, {
+          expectedBatchId: batchMorning, expectedSession: 'morning', requireAudio: true
+        });
+        assert.strictEqual(oldAudio.ok, false);
+        assert.ok(oldAudio.mismatchIds.includes('audio_hash:' + sid1));
+        fs.writeFileSync(mp3Path, Buffer.alloc(6000, 1));
+
+        // 3) Edited script invalidates audio and approval
+        const editedData = JSON.parse(JSON.stringify(data));
+        editedData.stories[0].anchorScript = 'बदली हुई स्क्रिप्ट।';
+        const editedRes = verifyBatchIntegrity(editedData, ctxM.audioDir, manifest, {
+          expectedBatchId: batchMorning, expectedSession: 'morning', requireAudio: true, requireApproval: true, approvals
+        });
+        assert.strictEqual(editedRes.ok, false);
+        assert.ok(editedRes.editedIds.includes(sid1));
+
+        // 4) One missing file fails with exact missing ID
+        fs.unlinkSync(mp3Path);
+        const missingRes = verifyBatchIntegrity(data, ctxM.audioDir, manifest, {
+          expectedBatchId: batchMorning, expectedSession: 'morning', requireAudio: true
+        });
+        assert.strictEqual(missingRes.ok, false);
+        assert.ok(missingRes.missingIds.includes('audio:' + sid1 + '.mp3'));
+
+        // 6) VPS streamer never streams unapproved video
+        const now = new Date('2026-12-30T02:00:00Z'); // 07:30 IST
+        const unapprovedPick = pickVpsVideo([
+          { id: 'v1', istDate: '2026-12-30', slotKey: 'slot01', startHr: 6, endHr: 9, assetName: 'live_v1.mp4', batch_id: batchMorning, story_ids: [sid1], approved: false },
+          { id: 'v2', istDate: '2026-12-30', slotKey: 'slot01', startHr: 6, endHr: 9, assetName: 'live_v2.mp4' }
+        ], now, { requireApproval: true, allowSafeFallback: false });
+        assert.strictEqual(unapprovedPick, null);
+
+        fs.rmSync(tmp, { recursive: true, force: true });
+        console.log('STRICT_ID_ALL_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("STRICT_ID_ALL_OK", res.stdout)
 
 
 if __name__ == "__main__":

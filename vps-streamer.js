@@ -23,6 +23,27 @@ function getIstNowParts(now = new Date()) {
  * e.g. live_2026-12-29_slot01_06-09.mp4 or live_2026-12-29_slot00_morning_special_05-06.mp4
  */
 function parseLiveAssetFilename(assetName, downloadUrl = '', expectedSize = 0, releaseTag = '') {
+  const mBatch = String(assetName || '').match(/^live_(\d{4}-\d{2}-\d{2}_[a-z]+_\d+)_(slot\d+.*)_(\d{2})-(\d{2})\.mp4$/i);
+  if (mBatch) {
+    const batchId = mBatch[1];
+    const [istDate, session] = batchId.split('_');
+    const sHr = Number(mBatch[3]);
+    let eHr = Number(mBatch[4]);
+    if (eHr === 0 && sHr >= 21) eHr = 24;
+    return {
+      id: `${batchId}_${mBatch[2]}_${mBatch[3]}-${mBatch[4]}`,
+      batch_id: batchId,
+      session,
+      istDate,
+      slotKey: mBatch[2],
+      startHr: sHr,
+      endHr: eHr,
+      assetName,
+      downloadUrl,
+      expectedSize: Number(expectedSize || 0),
+      releaseTag
+    };
+  }
   const m = String(assetName || '').match(/^live_(\d{4}-\d{2}-\d{2})_(slot\d+[^_]*)_(\d{2})-(\d{2})\.mp4$/i);
   if (!m) {
     // Also handle multi-word slotKey like slot00_morning_special
@@ -96,10 +117,24 @@ function getSafeFallbackVideo(cacheDir = CACHE_DIR, workDir = WORK_DIR) {
  * - Missed slots NEVER shift into the next slot; if the current slot isn't ready, falls back to repeat_last / safe_fallback.
  * - Between 00:00 and 04:59 IST: repeats yesterday's last video (or safe fallback) so there is never a black screen.
  */
+function isSlotApprovedForStream(slot, requireApproval = false) {
+  if (!slot) return false;
+  if (slot.approved === false) return false;
+  if (!requireApproval) return true;
+  if (slot.isLegacy && !slot.batch_id && process.env.ALLOW_LEGACY_RELEASES !== 'false') {
+    return true;
+  }
+  if (!String(slot.batch_id || '').trim()) return false;
+  if (!Array.isArray(slot.story_ids) || slot.story_ids.length === 0) return false;
+  return slot.approved === true;
+}
+
 function pickVpsVideo(slots, now = new Date(), options = {}) {
   const { istDate, istHour } = getIstNowParts(now);
+  const requireApproval = Boolean(options.requireApproval);
   const valid = (slots || []).filter((s) => {
     if (!s || !s.assetName) return false;
+    if (!isSlotApprovedForStream(s, requireApproval)) return false;
     const d = getSlotDateStr(s);
     if (!d || d > istDate) return false;
     const { sHr } = parseSlotStartEnd(s);
@@ -189,9 +224,35 @@ async function fetchSlotsFromPublicReleases(repo = DEFAULT_REPO) {
   const slots = [];
   for (const rel of releases || []) {
     if (rel.draft) continue;
+    let queueMetaByAsset = new Map();
+    const qAsset = (rel.assets || []).find((a) => a.name === 'live_queue.json' && a.browser_download_url);
+    if (qAsset) {
+      try {
+        const qRes = await fetch(qAsset.browser_download_url, { signal: AbortSignal.timeout(10000) });
+        if (qRes.ok) {
+          const qItems = await qRes.json();
+          if (Array.isArray(qItems)) {
+            for (const qi of qItems) {
+              if (qi && qi.assetName) queueMetaByAsset.set(qi.assetName, qi);
+            }
+          }
+        }
+      } catch {}
+    }
     for (const asset of rel.assets || []) {
       const parsed = parseLiveAssetFilename(asset.name, asset.browser_download_url, asset.size, rel.tag_name);
-      if (parsed) slots.push(parsed);
+      if (parsed) {
+        const qm = queueMetaByAsset.get(asset.name);
+        if (qm) {
+          parsed.batch_id = qm.batch_id || parsed.batch_id || '';
+          parsed.session = qm.session || parsed.session || '';
+          parsed.story_ids = Array.isArray(qm.story_ids) ? qm.story_ids : [];
+          parsed.approved = qm.approved === true;
+        } else if (!qAsset && !parsed.batch_id) {
+          parsed.isLegacy = true;
+        }
+        slots.push(parsed);
+      }
     }
   }
   return slots;
@@ -602,7 +663,7 @@ async function runDaemon() {
         if (!slots.length) {
           slots = listVerifiedLocalSlots(CACHE_DIR);
         }
-        chosen = pickVpsVideo(slots, new Date(), { allowSafeFallback: true });
+        chosen = pickVpsVideo(slots, new Date(), { allowSafeFallback: true, requireApproval: true });
         if (!chosen) {
           console.log('[Oracle Streamer] No eligible past/current video or bumper.mp4 yet; waiting 60s...');
           await new Promise((r) => setTimeout(r, 60000));

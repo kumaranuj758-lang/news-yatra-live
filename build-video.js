@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
 const { resolveRunContext, formatIST } = require('./ist-helper');
+const { verifyBatchIntegrity, getItemStoryId } = require('./batch-manifest');
 
 const envPath = path.join(__dirname, '.env');
 if (fs.existsSync(envPath)) {
@@ -306,6 +307,19 @@ async function main() {
   fs.mkdirSync(tempDir, { recursive: true });
 
   const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+  const batchId = String(data.batch_id || '').trim();
+  if (!batchId) {
+    throw new Error('build-video.js: batch_id is missing in stories.json (strict ID mode)');
+  }
+  const batchArgPresent = process.argv.some((a) => a.startsWith('--batch-id='));
+  if (!batchArgPresent) {
+    const idCtx = resolveRunContext(workDir, [...process.argv, `--batch-id=${batchId}`], 'render');
+    ctx.batchId = idCtx.batchId;
+    ctx.runFolder = idCtx.runFolder;
+    ctx.runDir = idCtx.runDir;
+    ctx.audioDir = idCtx.audioDir;
+    ctx.clipsDir = idCtx.clipsDir;
+  }
   const shortIdArg = process.argv.find((a) => a.startsWith('--short-id='));
   const shortIdFilter = shortIdArg ? shortIdArg.split('=')[1].trim() : '';
   const allStories = templateMode === 'shorts'
@@ -316,9 +330,9 @@ async function main() {
   const finalPath = path.join(workDir, 'selected_final.json');
   if (fs.existsSync(finalPath)) {
     const finalData = JSON.parse(fs.readFileSync(finalPath, 'utf8'));
-    const byId = new Map((finalData.stories || []).map((s) => [s.id, s.images]));
+    const bySid = new Map((finalData.stories || []).map((s) => [getItemStoryId(s) || s.id, s.images]));
     for (const st of allStories) {
-      const approvedImgs = byId.get(st.id);
+      const approvedImgs = bySid.get(getItemStoryId(st) || st.id);
       if (Array.isArray(approvedImgs) && approvedImgs.length) st.images = approvedImgs;
     }
     console.log('Loaded approved image selections from selected_final.json');
@@ -335,11 +349,36 @@ async function main() {
   const startIdx = Math.max(0, Number(startArg ? startArg.split('=')[1] : 0) || 0);
   const limitCount = limitArg ? Math.max(1, Number(limitArg.split('=')[1]) || 0) : 0;
   const stories = shortIdFilter
-    ? allStories.filter((s) => s.id === shortIdFilter)
+    ? allStories.filter((s) => (getItemStoryId(s) || s.id) === shortIdFilter)
     : (slotKeyFilter
       ? allStories.filter((s) => s.slotKey === slotKeyFilter)
       : (limitCount > 0 ? allStories.slice(startIdx, startIdx + limitCount) : allStories.slice(startIdx)));
   if (!stories.length) throw new Error(`No stories in slice shortId=${shortIdFilter || 'none'} slotKey=${slotKeyFilter || 'none'} start=${startIdx} limit=${limitCount}`);
+
+  const manifestPath = [path.join(ctx.runDir, 'manifest.json'), path.join(workDir, 'manifest.json')].find((p) => fs.existsSync(p));
+  const manifestObj = manifestPath ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : data.manifest;
+  const requireApproval = process.argv.includes('--require-approval');
+  const approvalsPath = [path.join(workDir, 'approvals.json'), path.join(ctx.runDir, 'approvals.json')].find((p) => fs.existsSync(p));
+  const approvalsObj = approvalsPath ? JSON.parse(fs.readFileSync(approvalsPath, 'utf8')) : null;
+  const targetStoryIds = stories.map((s) => getItemStoryId(s)).filter(Boolean);
+  const integrity = verifyBatchIntegrity(data, ctx.audioDir, manifestObj, {
+    expectedBatchId: batchId,
+    expectedSession: sessionKey,
+    requireAudio: true,
+    requireApproval,
+    approvals: approvalsObj,
+    targetStoryIds
+  });
+  if (!integrity.ok) {
+    throw new Error(
+      `ID/Hash verification failed for batch_id=${batchId}: ` +
+      `missing=[${integrity.missingIds.join(',')}] ` +
+      `mismatch=[${integrity.mismatchIds.join(',')}] ` +
+      `edited=[${integrity.editedIds.join(',')}] ` +
+      `unapproved=[${integrity.unapprovedIds.join(',')}] | ` +
+      integrity.errors.join('; ')
+    );
+  }
   if (slotLabelArg || slotKeyFilter) {
     console.log(`Rendering slot [${slotKeyFilter || resolvedSlotLabel}]: ${stories.length} items (theme=${themeColor || 'default'})`);
   }
@@ -426,12 +465,9 @@ async function main() {
     // 2) हर खबर का अलग-अलग क्लिप (ठीक उसके ऑडियो की लंबाई जितना)
     for (let i = 0; i < stories.length; i++) {
       const s = stories[i];
-      const storyNum = Number(s.id || (startIdx + i + 1));
-      const numPad = Number.isFinite(storyNum) ? String(storyNum).padStart(2, '0') : '';
+      const sid = getItemStoryId(s);
       const relAudioPath = s.audioFile ? path.resolve(workDir, s.audioFile) : '';
-      const defaultAudioName = templateMode === 'shorts'
-        ? `${s.id || `short_${String(i + 1).padStart(2, '0')}`}.mp3`
-        : `story_${numPad}.mp3`;
+      const defaultAudioName = `${sid}.mp3`;
       const runAudioCandidate = path.join(ctx.audioDir, defaultAudioName);
       const voPath = (relAudioPath && fs.existsSync(relAudioPath))
         ? relAudioPath
@@ -506,7 +542,7 @@ async function main() {
         `clip-${String(i + 1).padStart(2, '0')}`
       );
 
-      const storyMp4 = path.join(ctx.clipsDir, `story_${String(i + 1).padStart(2, '0')}.mp4`);
+      const storyMp4 = path.join(ctx.clipsDir, `${sid || `story_${String(i + 1).padStart(2, '0')}`}.mp4`);
       const BGM_LEVELS = { aggressive: 0.14, normal: 0.10, emotional: 0.06 };
       const emotionKey = String(s.emotion || 'normal').trim().toLowerCase();
       const bgmVol = BGM_LEVELS[emotionKey] || BGM_LEVELS.normal;

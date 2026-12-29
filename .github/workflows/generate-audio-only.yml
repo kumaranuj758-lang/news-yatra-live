@@ -39,6 +39,11 @@ on:
         required: false
         default: ""
         type: string
+      batch_id:
+        description: "Exact batch_id to process (required when multiple batches exist)"
+        required: false
+        default: ""
+        type: string
       force_send_colab:
         description: "Always send Telegram Colab link even if already notified for this batch"
         required: false
@@ -85,15 +90,26 @@ jobs:
           TTS_MODE="${{ inputs.tts_mode || 'auto' }}"
           IS_RETRY="${{ inputs.retry || 'false' }}"
           BATCH_DATE="${{ inputs.target_date || '' }}"
+          BATCH_ID="${{ inputs.batch_id || '' }}"
           ONLY_REJECTED="false"
           SHOULD_RUN="true"
-          if [ -z "$BATCH_DATE" ]; then
+          if [ -z "$BATCH_DATE" ] || [ -z "$BATCH_ID" ]; then
             PENDING_JSON=$(node firebase-sync.js --list-pending-dates --session="$SESSION" 2>/dev/null | tail -n 1 || echo "[]")
-            BATCH_DATE=$(node -e "try{const a=JSON.parse(process.argv[1]); if(a.length) console.log(a[a.length-1].istDate||'');}catch{}" "$PENDING_JSON")
+            if [ -z "$BATCH_DATE" ]; then
+              BATCH_DATE=$(node -e "try{const a=JSON.parse(process.argv[1]); if(a.length) console.log(a[a.length-1].istDate||'');}catch{}" "$PENDING_JSON")
+            fi
+            if [ -z "$BATCH_ID" ]; then
+              BATCH_ID=$(node -e "try{const a=JSON.parse(process.argv[1]); if(a.length) console.log(a[a.length-1].batch_id||'');}catch{}" "$PENDING_JSON")
+            fi
           fi
-          if [ -z "$BATCH_DATE" ] && [ -n "$HF_TOKEN" ]; then
+          if [ -z "$BATCH_ID" ] && [ -n "$HF_TOKEN" ]; then
             HF_PENDING=$(python3 hf_audio_sync.py list-pending 2>/dev/null | tail -n 1 || echo "[]")
-            BATCH_DATE=$(node -e "try{const a=JSON.parse(process.argv[1]); if(a.length) console.log(a[a.length-1].istDate||'');}catch{}" "$HF_PENDING")
+            if [ -z "$BATCH_DATE" ]; then
+              BATCH_DATE=$(node -e "try{const a=JSON.parse(process.argv[1]); if(a.length) console.log(a[a.length-1].istDate||'');}catch{}" "$HF_PENDING")
+            fi
+            if [ -z "$BATCH_ID" ]; then
+              BATCH_ID=$(node -e "try{const a=JSON.parse(process.argv[1]); if(a.length) console.log(a[a.length-1].batch_id||'');}catch{}" "$HF_PENDING")
+            fi
           fi
           if [ -z "$BATCH_DATE" ]; then
             BATCH_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
@@ -112,6 +128,7 @@ jobs:
           fi
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
           echo "batch_date=$BATCH_DATE" >> "$GITHUB_OUTPUT"
+          echo "batch_id=$BATCH_ID" >> "$GITHUB_OUTPUT"
           echo "tts_mode=$TTS_MODE" >> "$GITHUB_OUTPUT"
           echo "is_retry=$IS_RETRY" >> "$GITHUB_OUTPUT"
           echo "only_rejected=$ONLY_REJECTED" >> "$GITHUB_OUTPUT"
@@ -136,7 +153,11 @@ jobs:
             gh run download "$RUN_ID" -n "$ART_NAME" -D . || true
           fi
           if [ ! -f stories.json ] && [ -n "$HF_TOKEN" ]; then
-            python3 hf_audio_sync.py pull-pending --stories stories.json --session "$SESSION" --date "$BATCH_DATE"
+            if [ -z "${{ steps.gate.outputs.batch_id }}" ]; then
+              echo "ERROR: batch_id is required for strict HF pull-pending."
+              exit 1
+            fi
+            python3 hf_audio_sync.py pull-pending --stories stories.json --session "$SESSION" --batch-id "${{ steps.gate.outputs.batch_id }}"
           fi
           if [ ! -f stories.json ]; then
             echo "ERROR: stories.json not found in artifacts or Hugging Face."
@@ -152,14 +173,15 @@ jobs:
           pip install --upgrade huggingface_hub
           IST_DATE=$(node -e "try{console.log(require('./stories.json').istDate||'')}catch{}" || echo "${{ steps.gate.outputs.batch_date }}")
           if [ -z "$IST_DATE" ]; then IST_DATE="${{ steps.gate.outputs.batch_date }}"; fi
-          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
-          AUDIO_DIR="output/${IST_DATE}_${{ steps.gate.outputs.session }}/audio"
-          echo "Checking HF completed audio: batch_id=${BATCH_ID:-none}, istDate=$IST_DATE, audio_dir=$AUDIO_DIR"
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}" || echo "${{ steps.gate.outputs.batch_id }}")
+          if [ -z "$BATCH_ID" ]; then echo "ERROR: batch_id missing in stories.json"; exit 1; fi
+          AUDIO_DIR="output/${BATCH_ID}/audio"
+          echo "Checking HF completed audio: batch_id=${BATCH_ID}, istDate=$IST_DATE, audio_dir=$AUDIO_DIR"
           if [ -z "$HF_TOKEN" ]; then
             echo "Skipping HF completed pull: HF_TOKEN is not set."
             echo "hf_ready=false" >> "$GITHUB_OUTPUT"
-          elif python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR"; then
-            node generate-audio.js --session=${{ steps.gate.outputs.session }} --date="$IST_DATE" --durations-only
+          elif python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR" --batch-id "$BATCH_ID"; then
+            node generate-audio.js --session=${{ steps.gate.outputs.session }} --date="$IST_DATE" --batch-id="$BATCH_ID" --durations-only
             echo "hf_ready=true" >> "$GITHUB_OUTPUT"
           else
             echo "HF completed audio not ready yet for batch_id=${BATCH_ID:-none}."
@@ -194,37 +216,41 @@ jobs:
             if [ "${{ steps.gate.outputs.only_rejected }}" = "true" ]; then
               REJECTED_FLAG="--only-rejected"
             fi
-            node generate-audio.js --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }} --poll-minutes=90 --poll-interval=120 $FALLBACK_FLAG $RETRY_FLAG $REJECTED_FLAG
+            node generate-audio.js --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }} --batch-id="$BATCH_ID" --poll-minutes=90 --poll-interval=120 $FALLBACK_FLAG $RETRY_FLAG $REJECTED_FLAG
             K_STATUS=""
             if [ -f .kaggle_status ]; then K_STATUS=$(cat .kaggle_status); fi
             if [ -n "$HF_TOKEN" ] && [ "$K_STATUS" != "kaggle_running" ] && [ "$K_STATUS" != "timed_out" ]; then
-              python3 hf_audio_sync.py clear-lock --date "${{ steps.gate.outputs.batch_date }}" || true
+              python3 hf_audio_sync.py clear-lock --batch-id "$BATCH_ID" || true
             fi
           else
             echo "Skipping Kaggle IndicF5: KAGGLE_USERNAME / KAGGLE_KEY not set."
           fi
 
-      - name: Verify ALL expected story_*.mp3 & short_*.mp3 files exist and are valid
+      - name: Verify ALL expected IDs, hashes & MP3s before review
         if: steps.gate.outputs.should_run == 'true'
         id: audio_check
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           node -e "
             const fs = require('fs');
             const path = require('path');
+            const { verifyBatchIntegrity } = require('./batch-manifest');
             const data = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
-            const istDate = data.istDate || new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+            const batchId = String(data.batch_id || '');
             const session = '${{ steps.gate.outputs.session }}';
-            const audioDir = path.join('output', istDate + '_' + session, 'audio');
-            const expected = [];
-            (data.stories || []).forEach((_, i) => expected.push('story_' + String(i + 1).padStart(2, '0') + '.mp3'));
-            (data.shorts || []).forEach((sh, i) => expected.push((sh.id || ('short_' + String(i + 1).padStart(2, '0'))) + '.mp3'));
-            const missing = expected.filter((f) => {
-              const p = path.join(audioDir, f);
-              return !fs.existsSync(p) || fs.statSync(p).size <= 5120;
+            const audioDir = path.join('output', batchId, 'audio');
+            const mPath = [path.join('output', batchId, 'manifest.json'), 'manifest.json'].find((p) => fs.existsSync(p));
+            const manifest = mPath ? JSON.parse(fs.readFileSync(mPath, 'utf8')) : data.manifest;
+            const res = verifyBatchIntegrity(data, audioDir, manifest, {
+              expectedBatchId: batchId,
+              expectedSession: session,
+              requireAudio: true
             });
-            console.log('Expected MP3s:', expected.length, '| Missing/invalid:', missing.length);
-            if (missing.length) console.log('Missing sample:', missing.slice(0, 10));
-            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'has_audio=' + (expected.length > 0 && missing.length === 0 ? 'true' : 'false') + '\n');
+            console.log('Pre-review ID/hash check:', JSON.stringify(res));
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'has_audio=' + (res.ok ? 'true' : 'false') + '\n');
+            fs.appendFileSync(process.env.GITHUB_OUTPUT, 'verify_errors=' + encodeURIComponent(JSON.stringify({ missing: res.missingIds, mismatch: res.mismatchIds, edited: res.editedIds })) + '\n');
           "
 
       - name: Send Google Colab link to Telegram (once per batch, or always on manual colab/force_send)
@@ -254,10 +280,10 @@ jobs:
             echo "colab_sent=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/${{ github.ref_name }}/colab_f5_tts.ipynb"
-          PAGE_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?v=${BATCH_ID}"
+          COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/${{ github.ref_name }}/colab_f5_tts.ipynb?batch_id=${BATCH_ID}&session=${{ steps.gate.outputs.session }}"
+          PAGE_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?batch_id=${BATCH_ID}&session=${{ steps.gate.outputs.session }}&v=${BATCH_ID}"
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "🚀 News Yatra [%s | %s]: Audio needed (batch=%s, tts_mode=%s).\n\nOpen Google Colab T4 GPU and click Runtime -> Run all (manual click required):\n%s\n\n🔗 Review Status: %s" "${{ steps.gate.outputs.batch_date }}" "${{ steps.gate.outputs.session }}" "$BATCH_ID" "${{ steps.gate.outputs.tts_mode }}" "$COLAB_URL" "$PAGE_URL")
+            MSG=$(printf "🚀 News Yatra [%s | %s]: Audio needed.\n\nPaste this EXACT batch_id into Cell 2 (EXPECTED_BATCH_ID) of Colab:\n%s\n\nOpen Google Colab T4 GPU and click Runtime -> Run all:\n%s\n\n🔗 Review Status: %s" "${{ steps.gate.outputs.batch_date }}" "${{ steps.gate.outputs.session }}" "$BATCH_ID" "$COLAB_URL" "$PAGE_URL")
             node -e "(async()=>{const r=await fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})});const t=await r.text();console.log('Telegram Colab send status:',r.status,t);if(!r.ok)process.exit(1);})()" "$MSG"
             node firebase-sync.js --mark-colab-notified --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }} --batch-id="$BATCH_ID" || true
           else
@@ -279,12 +305,13 @@ jobs:
           fi
           IST_DATE=$(node -e "try{console.log(require('./stories.json').istDate||'')}catch{}" || echo "${{ steps.gate.outputs.batch_date }}")
           if [ -z "$IST_DATE" ]; then IST_DATE="${{ steps.gate.outputs.batch_date }}"; fi
-          AUDIO_DIR="output/${IST_DATE}_${{ steps.gate.outputs.session }}/audio"
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}" || echo "${{ steps.gate.outputs.batch_id }}")
+          AUDIO_DIR="output/${BATCH_ID}/audio"
           MAX_ATTEMPTS=30
           for i in $(seq 1 $MAX_ATTEMPTS); do
-            echo "Waiting for Google Colab audio... attempt ${i}/${MAX_ATTEMPTS}"
-            if python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR"; then
-              node generate-audio.js --session=${{ steps.gate.outputs.session }} --date="$IST_DATE" --durations-only
+            echo "Waiting for Google Colab audio... attempt ${i}/${MAX_ATTEMPTS} (batch_id=$BATCH_ID)"
+            if python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR" --batch-id "$BATCH_ID"; then
+              node generate-audio.js --session=${{ steps.gate.outputs.session }} --date="$IST_DATE" --batch-id="$BATCH_ID" --durations-only
               echo "has_audio=true" >> "$GITHUB_OUTPUT"
               exit 0
             fi
@@ -309,10 +336,11 @@ jobs:
           name: news-yatra-drafts-${{ steps.gate.outputs.batch_date }}-${{ steps.gate.outputs.session }}
           path: |
             stories.json
+            manifest.json
             review_data.json
             images/review_candidates/
-            output/*/audio/story_*.mp3
-            output/*/audio/short_*.mp3
+            output/*/audio/*.mp3
+            output/*/manifest.json
             output/*/stories.json
             output/*/shorts.json
           retention-days: 7
@@ -379,7 +407,7 @@ jobs:
             exit 0
           fi
           BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
-          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?v=${BATCH_ID}"
+          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?batch_id=${BATCH_ID}&session=${{ steps.gate.outputs.session }}&v=${BATCH_ID}"
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
           echo "Sending Telegram approval link: batch_id=${BATCH_ID:-none}, stories=$COUNT, url=$TARGET_URL"
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then

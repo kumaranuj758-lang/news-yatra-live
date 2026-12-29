@@ -1,5 +1,6 @@
 const fs = require('fs');
 const path = require('path');
+const { computeScriptHash, getItemStoryId } = require('./batch-manifest');
 
 const WORK_DIR = __dirname;
 const VALID_SESSIONS = new Set(['daily', 'morning', 'afternoon', 'evening']);
@@ -22,9 +23,15 @@ function resolveBatchDate(explicitDate = '') {
   return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 }
 
+function getTestBranchPrefix() {
+  const ref = String(process.env.GITHUB_REF_NAME || '').trim();
+  if (!ref || ref === 'main') return '';
+  return 'test_' + ref.replace(/[^A-Za-z0-9._-]+/g, '_') + '_';
+}
+
 function getBulletinDocId(session, istDate = '') {
   const d = resolveBatchDate(istDate);
-  return `${d}_${session}`;
+  return `${getTestBranchPrefix()}${d}_${session}`;
 }
 
 function getArgValue(prefix, fallback = '') {
@@ -69,7 +76,9 @@ function initFirebase() {
 function buildCompactStories(stories = []) {
   return stories.map((s) => ({
     id: s.id,
+    story_id: getItemStoryId(s) || String(s.id || ''),
     slotKey: s.slotKey || s.slot_key || '',
+    script_hash: computeScriptHash(s),
     headline: s.headline,
     category: s.category || '',
     story_type: s.story_type || 'general_issue',
@@ -104,7 +113,7 @@ async function pushDraft(fb, session, statusOverride = '') {
     istDate,
     batch_id: batchId,
     status: docStatus,
-    reviewUrl: `https://kumaranuj758-lang.github.io/news-yatra-live/batches/${istDate}/review.html`,
+    reviewUrl: `https://kumaranuj758-lang.github.io/news-yatra-live/batches/${istDate}/review.html?batch_id=${encodeURIComponent(batchId)}&session=${encodeURIComponent(session)}`,
     ytTitle: reviewData.ytTitle || '',
     ytDescription: reviewData.ytDescription || '',
     ytTags: reviewData.ytTags || '',
@@ -187,24 +196,36 @@ async function pullApproved(fb, session, explicitDate = '') {
   const data = doc.data() || {};
   console.log(`Firestore ${docId} status:`, data.status || 'unknown');
   const merged = data.selectedFinal && Array.isArray(data.selectedFinal.stories) ? { ...data.selectedFinal } : { stories: [] };
+  merged.batch_id = data.batch_id || merged.batch_id || '';
+  merged.session = data.session || session;
   if (data.slotApprovals && typeof data.slotApprovals === 'object') {
     merged.slotApprovals = data.slotApprovals;
-    const byId = new Map((merged.stories || []).map((s) => [s.id, s]));
+    const byId = new Map((merged.stories || []).map((s) => [getItemStoryId(s) || s.id, s]));
     for (const [sk, sa] of Object.entries(data.slotApprovals)) {
       if (sa && Array.isArray(sa.stories)) {
         for (const st of sa.stories) {
-          byId.set(st.id, { ...st, slotKey: sk });
+          byId.set(getItemStoryId(st) || st.id, { ...st, slotKey: sk });
         }
       }
     }
     merged.stories = Array.from(byId.values());
   }
+  if (data.storyApprovals && typeof data.storyApprovals === 'object') {
+    merged.storyApprovals = data.storyApprovals;
+  }
   if (data.shortApprovals && typeof data.shortApprovals === 'object') {
     merged.shortApprovals = data.shortApprovals;
   }
-  if ((merged.stories && merged.stories.length) || merged.slotApprovals || merged.shortApprovals) {
+  if ((merged.stories && merged.stories.length) || merged.slotApprovals || merged.shortApprovals || merged.storyApprovals) {
     fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(merged, null, 2), 'utf8');
-    console.log(`Wrote selected_final.json from Firestore (${(merged.stories || []).length} stories, slotApprovals=${Object.keys(merged.slotApprovals || {}).length}, shortApprovals=${Object.keys(merged.shortApprovals || {}).length}).`);
+    fs.writeFileSync(path.join(WORK_DIR, 'approvals.json'), JSON.stringify({
+      batch_id: merged.batch_id,
+      session: merged.session,
+      slotApprovals: merged.slotApprovals || {},
+      storyApprovals: merged.storyApprovals || {},
+      shortApprovals: merged.shortApprovals || {}
+    }, null, 2), 'utf8');
+    console.log(`Wrote selected_final.json & approvals.json from Firestore (batch_id=${merged.batch_id}, ${(merged.stories || []).length} stories, slotApprovals=${Object.keys(merged.slotApprovals || {}).length}, shortApprovals=${Object.keys(merged.shortApprovals || {}).length}).`);
   }
 }
 
@@ -298,6 +319,11 @@ async function pushRendered(fb, session, uploadZipUrl = '', explicitDate = '') {
 
 async function pushLiveQueue(fb, queueJsonPath) {
   const { db, admin } = fb;
+  const ref = String(process.env.GITHUB_REF_NAME || '').trim();
+  if (ref && ref !== 'main' && process.env.ALLOW_TEST_LIVE_QUEUE !== 'true') {
+    console.log(`Skipping live_queue write on test branch (${ref}) so production VPS stream stays isolated.`);
+    return;
+  }
   const slots = JSON.parse(fs.readFileSync(queueJsonPath, 'utf8'));
   if (!Array.isArray(slots) || !slots.length) {
     console.log('No slots to push to live_queue.');

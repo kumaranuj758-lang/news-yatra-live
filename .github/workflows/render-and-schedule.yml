@@ -29,6 +29,11 @@ on:
         required: false
         default: ""
         type: string
+      batch_id:
+        description: "Exact batch_id to render (blank = read from stories.json)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   actions: write
@@ -92,29 +97,48 @@ jobs:
           run-id: ${{ steps.draft_run.outputs.run_id }}
           github-token: ${{ github.token }}
 
-      - name: Resolve batch IST date, folder & filenames (from stories.json.istDate)
+      - name: Resolve batch_id, IST date, folder & filenames (strict ID mode)
         id: meta
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           IST_DATE=$(node -e "try{console.log(require('./stories.json').istDate||'')}catch{}" || true)
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}" || true)
+          REQ_BATCH_ID="${{ inputs.batch_id || '' }}"
+          if [ -z "$BATCH_ID" ]; then
+            echo "ERROR: stories.json is missing required batch_id."
+            exit 1
+          fi
+          if [ -n "$REQ_BATCH_ID" ] && [ "$REQ_BATCH_ID" != "$BATCH_ID" ]; then
+            MSG="❌ News Yatra Render BLOCKED: batch_id mismatch! Input=$REQ_BATCH_ID != stories.json=$BATCH_ID"
+            echo "$MSG"
+            if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
+              node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
+            fi
+            exit 1
+          fi
           if [ -z "$IST_DATE" ]; then
             IST_DATE="${{ inputs.batch_date || '' }}"
           fi
           if [ -z "$IST_DATE" ]; then
             IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
           fi
-          SESSION="${{ inputs.session || 'daily' }}"
+          SESSION=$(node -e "try{console.log(require('./stories.json').session||'')}catch{}" || echo "${{ inputs.session || 'daily' }}")
           SESSION_CAP="$(tr '[:lower:]' '[:upper:]' <<< ${SESSION:0:1})${SESSION:1}"
-          RUN_DIR="output/${IST_DATE}_${SESSION}"
-          LIVE_FILE="${RUN_DIR}/live_${IST_DATE}_${SESSION}.mp4"
-          UPLOAD_FILE="${RUN_DIR}/upload_${IST_DATE}_${SESSION}.mp4"
+          RUN_DIR="output/${BATCH_ID}"
+          LIVE_FILE="${RUN_DIR}/live_${BATCH_ID}.mp4"
+          UPLOAD_FILE="${RUN_DIR}/upload_${BATCH_ID}.mp4"
           mkdir -p "${RUN_DIR}/audio" "${RUN_DIR}/clips"
+          echo "batch_id=$BATCH_ID" >> "$GITHUB_OUTPUT"
+          echo "session=$SESSION" >> "$GITHUB_OUTPUT"
           echo "ist_date=$IST_DATE" >> "$GITHUB_OUTPUT"
           echo "session_cap=$SESSION_CAP" >> "$GITHUB_OUTPUT"
           echo "run_dir=$RUN_DIR" >> "$GITHUB_OUTPUT"
           echo "live_file=$LIVE_FILE" >> "$GITHUB_OUTPUT"
           echo "upload_file=$UPLOAD_FILE" >> "$GITHUB_OUTPUT"
-          echo "live_name=live_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
-          echo "upload_name=upload_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
+          echo "live_name=live_${BATCH_ID}.mp4" >> "$GITHUB_OUTPUT"
+          echo "upload_name=upload_${BATCH_ID}.mp4" >> "$GITHUB_OUTPUT"
 
       - name: Pull approved selections from Firestore
         env:
@@ -153,6 +177,63 @@ jobs:
           fi
           ls -lh "$RUN_AUDIO"/story_*.mp3 2>/dev/null || ls -lh audio/story*.mp3
 
+      - name: Verify every ID, script_hash, audio_hash & approval before render
+        env:
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const { verifyBatchIntegrity, getItemStoryId } = require('./batch-manifest');
+            const batchId = '${{ steps.meta.outputs.batch_id }}';
+            const session = '${{ steps.meta.outputs.session }}';
+            const runDir = '${{ steps.meta.outputs.run_dir }}';
+            const sPath = fs.existsSync(path.join(runDir, 'stories.json')) ? path.join(runDir, 'stories.json') : 'stories.json';
+            const sData = JSON.parse(fs.readFileSync(sPath, 'utf8'));
+            const mPath = [path.join(runDir, 'manifest.json'), 'manifest.json'].find((p) => fs.existsSync(p));
+            const manifest = mPath ? JSON.parse(fs.readFileSync(mPath, 'utf8')) : sData.manifest;
+            const appObj = fs.existsSync('approvals.json') ? JSON.parse(fs.readFileSync('approvals.json', 'utf8')) : null;
+            const slotApprovals = appObj?.slotApprovals || {};
+            const targetIds = (sData.stories || [])
+              .filter((st) => slotApprovals[st.slotKey]?.status === 'approved')
+              .map((st) => getItemStoryId(st))
+              .filter(Boolean);
+            if (!targetIds.length) {
+              console.log('No approved story_ids yet; skipping pre-render hash check.');
+              process.exit(0);
+            }
+            const res = verifyBatchIntegrity(sData, path.join(runDir, 'audio'), manifest, {
+              expectedBatchId: batchId,
+              expectedSession: session,
+              requireAudio: true,
+              requireApproval: Boolean(appObj),
+              approvals: appObj,
+              targetStoryIds: targetIds
+            });
+            if (!res.ok) {
+              const msg = '❌ News Yatra Render BLOCKED (ID/Hash Mismatch)\n' +
+                'batch_id: ' + batchId + ' | session: ' + session + '\n' +
+                'missing: ' + (res.missingIds.join(', ') || 'none') + '\n' +
+                'mismatch: ' + (res.mismatchIds.join(', ') || 'none') + '\n' +
+                'edited: ' + (res.editedIds.join(', ') || 'none') + '\n' +
+                'unapproved: ' + (res.unapprovedIds.join(', ') || 'none');
+              console.error(msg);
+              (async () => {
+                if (process.env.TELEGRAM_BOT_TOKEN && process.env.TELEGRAM_CHAT_ID) {
+                  await fetch('https://api.telegram.org/bot' + process.env.TELEGRAM_BOT_TOKEN + '/sendMessage', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ chat_id: process.env.TELEGRAM_CHAT_ID, text: msg })
+                  }).catch(() => {});
+                }
+                process.exit(1);
+              })();
+            } else {
+              console.log('Pre-render ID/hash verification PASSED for', targetIds.length, 'approved stories.');
+            }
+          "
+
       - name: Render newly approved slot videos (Live + Upload) selectively
         id: slots
         env:
@@ -162,8 +243,10 @@ jobs:
             const fs = require('fs');
             const path = require('path');
             const { execFileSync } = require('child_process');
+            const { getItemStoryId } = require('./batch-manifest');
             const istDate = '${{ steps.meta.outputs.ist_date }}';
-            const session = '${{ inputs.session || 'daily' }}';
+            const batchId = '${{ steps.meta.outputs.batch_id }}';
+            const session = '${{ steps.meta.outputs.session }}';
             const reqSlot = '${{ inputs.slot_key || 'all_approved' }}';
             const runDir = '${{ steps.meta.outputs.run_dir }}';
             const releaseTag = 'batch-' + istDate;
@@ -189,7 +272,7 @@ jobs:
               const pad = (n) => String(n).padStart(2, '0');
               const sHr = Number(m.startHr ?? (6 + idx * 3));
               const eHr = Number(m.endHr ?? (sHr + 3));
-              const slotId = istDate + '_' + m.slotKey + '_' + pad(sHr % 24) + '-' + pad(eHr % 24);
+              const slotId = batchId + '_' + m.slotKey + '_' + pad(sHr % 24) + '-' + pad(eHr % 24);
               const liveFile = path.join(runDir, 'live_' + slotId + '.mp4');
               const uploadFile = path.join(runDir, 'upload_' + slotId + '.mp4');
               const label = m.title + ' (' + (m.windowLabel || '') + ')';
@@ -199,7 +282,7 @@ jobs:
               } catch {}
 
               console.log('=== Selective Render ' + slotId + ' (slotKey=' + m.slotKey + ', theme=' + (m.themeColor || '') + ') ===');
-              const slotArgs = ['build-video.js', '--session=' + session, '--date=' + istDate, '--slot-label=' + label, '--theme-color=' + (m.themeColor || '#1d4ed8')];
+              const slotArgs = ['build-video.js', '--session=' + session, '--date=' + istDate, '--batch-id=' + batchId, '--require-approval', '--slot-label=' + label, '--theme-color=' + (m.themeColor || '#1d4ed8')];
               if (Array.isArray(sData.slotsManifest) && sData.slotsManifest.length) {
                 slotArgs.push('--slot-key=' + m.slotKey);
               }
@@ -214,14 +297,22 @@ jobs:
               }
 
               const sa = slotApprovals[m.slotKey] || {};
+              const slotStoryIds = (sData.stories || [])
+                .filter((st) => st.slotKey === m.slotKey)
+                .map((st) => getItemStoryId(st))
+                .filter(Boolean);
               queueItems.push({
                 id: slotId,
+                batch_id: batchId,
+                session,
                 slotKey: m.slotKey,
                 slotNumber: idx + 1,
                 startHr: sHr,
                 endHr: eHr,
                 windowLabel: m.windowLabel || label,
-                storyCount: m.storyCount || 0,
+                story_ids: slotStoryIds,
+                storyCount: slotStoryIds.length || m.storyCount || 0,
+                approved: true,
                 releaseTag,
                 assetName: 'live_' + slotId + '.mp4',
                 uploadAssetName: 'upload_' + slotId + '.mp4',
@@ -324,7 +415,7 @@ jobs:
         run: |
           TAG="${{ steps.slots.outputs.release_tag }}"
           gh release view "$TAG" || gh release create "$TAG" --title "News Yatra Batch ${{ steps.meta.outputs.ist_date }}" --notes "Unique-ID 3-hour rotation slot videos"
-          gh release upload "$TAG" "${{ steps.meta.outputs.run_dir }}"/live_*.mp4 "${{ steps.meta.outputs.run_dir }}"/upload_*.mp4 "${{ steps.bundle.outputs.zip_name }}" --clobber
+          gh release upload "$TAG" "${{ steps.meta.outputs.run_dir }}"/live_*.mp4 "${{ steps.meta.outputs.run_dir }}"/upload_*.mp4 "${{ steps.bundle.outputs.zip_name }}" live_queue.json --clobber
           rm -f "${{ steps.meta.outputs.run_dir }}"/live_*.mp4
           echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG and removed local live_*.mp4 copies."
 

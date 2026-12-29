@@ -3,6 +3,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
 const { resolveRunContext } = require('./ist-helper');
+const { makeStoryId, buildManifest, getItemStoryId } = require('./batch-manifest');
 const { notifyTelegram } = require('./telegram-helper');
 
 // Load .env if present
@@ -1830,9 +1831,11 @@ function shouldIncludeMorningSpecial(env = process.env) {
   return Number(env.MAX_STORIES || 50) > 5;
 }
 
-  const ctx = resolveRunContext(workDir, process.argv, 'fetch');
+  const baseCtx = resolveRunContext(workDir, process.argv, 'fetch');
+  const sessionKey = baseCtx.session;
+  const batchId = `${baseCtx.istDate}_${sessionKey}_${Date.now()}`;
+  const ctx = resolveRunContext(workDir, [...process.argv, `--batch-id=${batchId}`], 'fetch');
   fs.mkdirSync(ctx.runDir, { recursive: true });
-  const sessionKey = ctx.session;
   const morningRssCtx = results
     .filter((r) => r.categoryKey === 'morning_special' || r.categoryKey === 'markets_weather')
     .slice(0, 8)
@@ -1842,6 +1845,10 @@ function shouldIncludeMorningSpecial(env = process.env) {
     ? await buildMorningSpecialStories(ctx.istDate, morningRssCtx)
     : [];
   const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories);
+  finalStories.forEach((st, idx) => {
+    const existing = getItemStoryId(st);
+    st.story_id = existing || makeStoryId('story', st.canonical_url || st.source_url || st.headline, batchId, idx);
+  });
 
   const masterSeo = await generateYouTubeSeo(finalStories, sessionKey, ctx.sessionTitle, ctx.istDate);
   const slotsManifest = [];
@@ -1857,7 +1864,8 @@ function shouldIncludeMorningSpecial(env = process.env) {
       themeColor: meta.themeColor,
       startHr: meta.startHr,
       endHr: meta.endHr,
-      storyIds: slotStories.map((s) => s.id),
+      storyIds: slotStories.map((s) => s.story_id),
+      story_ids: slotStories.map((s) => s.story_id),
       storyCount: slotStories.length,
       status: 'pending',
       ytTitle: `${slotTop} | ${meta.title}`.slice(0, 92),
@@ -1868,7 +1876,11 @@ function shouldIncludeMorningSpecial(env = process.env) {
 
   const seoMeta = masterSeo;
   const shorts = await buildPanIndiaShorts(orderedResults, finalStories, ctx.istDate);
-  const batchId = `${ctx.istDate}_${sessionKey}_${Date.now()}`;
+  shorts.forEach((sh, idx) => {
+    const permanentId = makeStoryId('short', sh.headline || sh.script, batchId, idx);
+    sh.story_id = permanentId;
+    sh.id = permanentId;
+  });
   const out = {
     batch_id: batchId,
     istDate: ctx.istDate,
@@ -1882,12 +1894,15 @@ function shouldIncludeMorningSpecial(env = process.env) {
     stories: finalStories,
     shorts
   };
+  out.manifest = buildManifest(out);
 
   const storiesPath = path.join(workDir, 'stories.json');
   fs.writeFileSync(storiesPath, JSON.stringify(out, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(workDir, 'manifest.json'), JSON.stringify(out.manifest, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'stories.json'), JSON.stringify(out, null, 2) + '\n', 'utf8');
-  fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
-  fs.writeFileSync(path.join(ctx.runDir, 'shorts.json'), JSON.stringify({ istDate: ctx.istDate, session: sessionKey, shorts }, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(ctx.runDir, 'manifest.json'), JSON.stringify(out.manifest, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ batch_id: batchId, istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(ctx.runDir, 'shorts.json'), JSON.stringify({ batch_id: batchId, istDate: ctx.istDate, session: sessionKey, shorts }, null, 2) + '\n', 'utf8');
   recordSeenNews(finalStories, SEEN_NEWS_PATH, ctx.istDate);
   console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots + ${shorts.length} Pan-India shorts -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
   console.log(`[LLM Summary] Stories processed: ${finalStories.length} (+ ${shorts.length} shorts) | Total LLM calls: ${totalLlmCalls} (Gemini: ${geminiLlmCalls}, Groq: ${groqLlmCalls})`);

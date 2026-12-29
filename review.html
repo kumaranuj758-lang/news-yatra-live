@@ -786,8 +786,18 @@ window.__REVIEW_DATA__ = null;
     }
 
     async function setShortApproval(shortId, status) {
-      shortApprovalsState[shortId] = { status, updated_at: new Date().toISOString() };
-      const sh = shortsListState.find((x) => x.id === shortId);
+      const sh = shortsListState.find((x) => (x.story_id || x.id) === shortId);
+      const bid = String(reviewData?.batch_id || '');
+      const sess = getActiveSession();
+      const sHash = sh?.script_hash || reviewData?.manifest?.items?.[shortId]?.script_hash || '';
+      shortApprovalsState[shortId] = {
+        status,
+        batch_id: bid,
+        session: sess,
+        story_id: shortId,
+        script_hash: sHash,
+        updated_at: new Date().toISOString()
+      };
       if (sh) sh.approved = (status === 'approved');
       renderShortsReview();
       const statusEl = document.getElementById('build-status');
@@ -850,8 +860,12 @@ window.__REVIEW_DATA__ = null;
         ytTitle: manifestEntry.ytTitle || reviewData?.ytTitle || '',
         ytDescription: manifestEntry.ytDescription || reviewData?.ytDescription || '',
         ytTags: manifestEntry.ytTags || reviewData?.ytTags || '',
+        batch_id: String(reviewData?.batch_id || ''),
+        session: getActiveSession(),
         stories: slotStories.map((s) => ({
           id: s.id,
+          story_id: s.story_id || String(s.id || ''),
+          script_hash: s.script_hash || reviewData?.manifest?.items?.[s.story_id || s.id]?.script_hash || '',
           slotKey,
           headline: s.headline,
           story_type: s.story_type,
@@ -1291,6 +1305,8 @@ window.__REVIEW_DATA__ = null;
           computedSlotApprovals[m.slotKey] = {
             ...(computedSlotApprovals[m.slotKey] || {}),
             status: 'approved',
+            batch_id: String(reviewData?.batch_id || ''),
+            session: getActiveSession(),
             slotKey: m.slotKey,
             approved_at: new Date().toISOString(),
             ytTitle: m.ytTitle || reviewData?.ytTitle || '',
@@ -1302,6 +1318,8 @@ window.__REVIEW_DATA__ = null;
       slotApprovalsState = computedSlotApprovals;
       renderSlotsControlBar();
       const finalPayload = {
+        batch_id: String(reviewData?.batch_id || ''),
+        session: getActiveSession(),
         approved_at: new Date().toISOString(),
         voiceEngine,
         scheduledTime: schedInfo.slot,
@@ -1314,6 +1332,8 @@ window.__REVIEW_DATA__ = null;
         shortApprovals: shortApprovalsState,
         stories: (reviewData.stories || []).map((s) => ({
           id: s.id,
+          story_id: s.story_id || String(s.id || ''),
+          script_hash: s.script_hash || reviewData?.manifest?.items?.[s.story_id || s.id]?.script_hash || '',
           slotKey: s.slotKey || 'slot01',
           headline: s.headline,
           story_type: s.story_type,
