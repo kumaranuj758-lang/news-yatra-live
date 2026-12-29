@@ -35,7 +35,7 @@ def convert_symbols_to_hindi(text: str) -> str:
     return out
 
 
-def chunk_hindi(text: str, max_chars: int = 165) -> list[str]:
+def chunk_hindi(text: str, max_chars: int = 165, min_chars: int = 40) -> list[str]:
     clean = convert_symbols_to_hindi(text or "")
     clean = re.sub(r"\[[^\]]{1,80}\]", " ", clean)
     clean = re.sub(r"\b(emotion|script)\s*[:=]\s*(normal|aggressive|emotional)?\s*,?", " ", clean, flags=re.IGNORECASE)
@@ -67,7 +67,13 @@ def chunk_hindi(text: str, max_chars: int = 165) -> list[str]:
                     buf = cand
             if buf:
                 out.append(buf)
-    return out or ["ताजा बड़ी खबर।"]
+    merged: list[str] = []
+    for seg in out:
+        if merged and (len(seg) < min_chars or len(merged[-1]) < min_chars) and (len(merged[-1]) + 1 + len(seg) <= max_chars):
+            merged[-1] = f"{merged[-1]} {seg}"
+        else:
+            merged.append(seg)
+    return merged or ["ताजा बड़ी खबर।"]
 
 
 def get_audio_duration(file_path: Path) -> float:
@@ -172,6 +178,7 @@ def run_batch_synthesis(
     hf_repo_id: str = "",
     max_runtime_sec: int = 8 * 3600,
     source_label: str = "gpu",
+    nfe_step: int = 16,
 ) -> dict:
     import numpy as np
     import torch
@@ -254,7 +261,10 @@ def run_batch_synthesis(
             target_sr = 24000
 
             for c_i, chk in enumerate(chunks):
-                audio_out = model(chk, ref_audio_path=str(ref_wav), ref_text=ref_text)
+                try:
+                    audio_out = model(chk, ref_audio_path=str(ref_wav), ref_text=ref_text, nfe_step=nfe_step)
+                except TypeError:
+                    audio_out = model(chk, ref_audio_path=str(ref_wav), ref_text=ref_text)
                 if isinstance(audio_out, tuple):
                     arr, sr = audio_out[0], int(audio_out[1])
                     target_sr = sr

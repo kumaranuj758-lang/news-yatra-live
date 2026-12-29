@@ -19,6 +19,11 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertNotIn("₹", joined)
         self.assertNotIn("%", joined)
 
+    def test_chunk_hindi_merges_short_chunks(self):
+        chunks = indicf5_core.chunk_hindi("नमस्कार! आज बड़ी खबर सामने आई है और देश की अर्थव्यवस्था मजबूत हुई है।")
+        self.assertEqual(len(chunks), 1)
+        self.assertIn("नमस्कार!", chunks[0])
+
     def test_upload_guard_blocks_empty_or_failed(self):
         self.assertFalse(indicf5_core.should_publish_completed_latest(0, []))
         self.assertFalse(indicf5_core.should_publish_completed_latest(2, [{"file": "story_02.mp3", "error": "boom"}]))
