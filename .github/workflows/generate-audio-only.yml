@@ -237,8 +237,9 @@ jobs:
             exit 0
           fi
           COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/${{ github.ref_name }}/colab_f5_tts.ipynb"
+          PAGE_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?v=${BATCH_ID}"
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "🚀 News Yatra [%s | %s]: Audio needed (batch=%s, tts_mode=%s).\n\nOpen Google Colab T4 GPU and click Runtime -> Run all (manual click required):\n%s" "${{ steps.gate.outputs.batch_date }}" "${{ steps.gate.outputs.session }}" "$BATCH_ID" "${{ steps.gate.outputs.tts_mode }}" "$COLAB_URL")
+            MSG=$(printf "🚀 News Yatra [%s | %s]: Audio needed (batch=%s, tts_mode=%s).\n\nOpen Google Colab T4 GPU and click Runtime -> Run all (manual click required):\n%s\n\n🔗 Review Status: %s" "${{ steps.gate.outputs.batch_date }}" "${{ steps.gate.outputs.session }}" "$BATCH_ID" "${{ steps.gate.outputs.tts_mode }}" "$COLAB_URL" "$PAGE_URL")
             node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
             node firebase-sync.js --mark-colab-notified --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }} --batch-id="$BATCH_ID" || true
           fi
@@ -280,8 +281,12 @@ jobs:
             node -e "
               const fs = require('fs');
               const d = JSON.parse(fs.readFileSync('review_data.json', 'utf8'));
+              const s = fs.existsSync('stories.json') ? JSON.parse(fs.readFileSync('stories.json', 'utf8')) : {};
+              d.status = 'ready_for_review';
               d.session = '${{ steps.gate.outputs.session }}';
               d.istDate = '${BATCH_DATE}';
+              d.batch_id = d.batch_id || s.batch_id || '';
+              d.draftedAt = d.draftedAt || (new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true }) + ' IST');
               d.firebaseProjectId = 'news-yatra-live';
               fs.writeFileSync('public-review/review_data.json', JSON.stringify(d, null, 2));
               fs.writeFileSync('public-review/batches/${BATCH_DATE}/review_data.json', JSON.stringify(d, null, 2));
@@ -314,7 +319,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           set +x
-          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html"
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
+          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?v=${BATCH_ID}"
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
             MSG=$(printf "⏰ News Yatra (%s): %s stories के Photos + Audio तैयार हैं!\n\n🔗 Review & Approve Link: %s\n\n⚠️ जब तक आप Review पेज पर Approve नहीं करेंगे, कोई वीडियो Render या Publish नहीं होगा।" "${{ steps.gate.outputs.session }}" "$COUNT" "$TARGET_URL")

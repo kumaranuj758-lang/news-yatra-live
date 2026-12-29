@@ -493,6 +493,18 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("LIVE_OVERLAY_OK", res.stdout)
 
+    def test_review_freshness_and_telegram_cache_buster(self):
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("ऑडियो बन रहा है", rev_html)
+        self.assertIn("Batch: ${bid}", rev_html)
+
+        fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
+        self.assertIn("Deploy audio_pending placeholder to GitHub Pages", fetch_yml)
+        self.assertIn("?v=${BATCH_ID}", fetch_yml)
+
+        audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
+        self.assertIn("?v=${BATCH_ID}", audio_yml)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
