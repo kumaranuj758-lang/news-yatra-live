@@ -10,6 +10,7 @@ from pathlib import Path
 
 INDICF5_COMMIT = "13f7c4d627cc10111aea8fe9c0039462cacacdc7"
 INDICF5_MODEL_ID = "ai4bharat/IndicF5"
+DEFAULT_TTS_SPEED = float(os.getenv("TTS_SPEED", "0.88") or "0.88")
 
 EMOTION_MAP = {
     "normal": "anchor_normal.wav",
@@ -39,6 +40,7 @@ def convert_symbols_to_hindi(text: str) -> str:
 def chunk_hindi(text: str, max_chars: int = 165, min_chars: int = 40) -> list[str]:
     clean = convert_symbols_to_hindi(text or "")
     clean = re.sub(r"\[[^\]]{1,80}\]", " ", clean)
+    clean = re.sub(r"(?:^|[\s|—:-]+)खास\s+रिपोर्ट\s*[:|—-]*", " ", clean)
     clean = re.sub(r"\b(emotion|script)\s*[:=]\s*(normal|aggressive|emotional)?\s*,?", " ", clean, flags=re.IGNORECASE)
     clean = re.sub(r"\bemotion\s+(normal|aggressive|emotional)\s*,?\s*script\b\s*[:,-]?", " ", clean, flags=re.IGNORECASE)
     clean = re.sub(r"\b[a-z-]+(?:\s+[a-z-]+)?\s+यानी\s+", "", clean, flags=re.IGNORECASE)
@@ -167,8 +169,23 @@ def should_publish_completed_latest(queue_len: int, failed_items: list[dict]) ->
     return queue_len > 0 and len(failed_items) == 0
 
 
-def patch_model_infer_process(model, nfe_step: int) -> bool:
-    """Wrap infer_process in both model's own module and f5_tts.infer.utils_infer so nfe_step reaches infer_process."""
+def build_anchor_master_filter(atempo: float = 1.0, apply_atempo: bool = False) -> str:
+    """Broadcast-quality news-anchor FFmpeg mastering chain (60Hz cleanup, 125Hz warmth, compression, loudnorm)."""
+    filters = [
+        "highpass=f=60",
+        "equalizer=f=125:t=q:w=1.2:g=2.5",
+        "acompressor=threshold=-18dB:ratio=3:attack=10:release=120:makeup=2",
+        "loudnorm=I=-16:TP=-1.5:LRA=11",
+        "alimiter=limit=0.95",
+        "apad=pad_dur=0.25",
+    ]
+    if apply_atempo and abs(float(atempo) - 1.0) > 1e-3:
+        filters.insert(0, f"atempo={float(atempo)}")
+    return ",".join(filters)
+
+
+def patch_model_infer_process(model, nfe_step: int, speed: float | None = None) -> bool:
+    """Wrap infer_process in both model's own module and f5_tts.infer.utils_infer so nfe_step and speed reach infer_process."""
     import functools
     import sys
 
@@ -185,17 +202,19 @@ def patch_model_infer_process(model, nfe_step: int) -> bool:
         orig_fn = getattr(mod, "infer_process", None)
         if not callable(orig_fn):
             continue
-        if getattr(orig_fn, "_ny_patched_nfe", None) == nfe_step:
+        if getattr(orig_fn, "_ny_patched_sig", None) == (nfe_step, speed):
             patched = True
             continue
         base_fn = getattr(orig_fn, "_ny_orig_fn", orig_fn)
 
         @functools.wraps(base_fn)
-        def _wrapped_infer(*args, _orig=base_fn, _nfe=nfe_step, **kwargs):
+        def _wrapped_infer(*args, _orig=base_fn, _nfe=nfe_step, _speed=speed, **kwargs):
             kwargs.setdefault("nfe_step", _nfe)
+            if _speed is not None:
+                kwargs.setdefault("speed", _speed)
             return _orig(*args, **kwargs)
 
-        _wrapped_infer._ny_patched_nfe = nfe_step
+        _wrapped_infer._ny_patched_sig = (nfe_step, speed)
         _wrapped_infer._ny_orig_fn = base_fn
         setattr(mod, "infer_process", _wrapped_infer)
         patched = True
@@ -215,6 +234,8 @@ def run_batch_synthesis(
     max_runtime_sec: int = 8 * 3600,
     source_label: str = "gpu",
     nfe_step: int = 16,
+    speed: float | None = None,
+    apply_atempo: bool | None = None,
     force_regen_files: set[str] | None = None,
 ) -> dict:
     import numpy as np
@@ -271,9 +292,13 @@ def run_batch_synthesis(
     )
     if device.startswith("cuda") and hasattr(model, "to"):
         model = model.to(device)
-    patched_infer = patch_model_infer_process(model, nfe_step)
-    supports_nfe_step = "nfe_step" in inspect.signature(model.__call__).parameters
-    print(f"[IndicF5] nfe_step={nfe_step} (direct_sig={supports_nfe_step}, infer_process_patched={patched_infer})")
+    tts_speed = float(speed if speed is not None else (os.getenv("TTS_SPEED", str(DEFAULT_TTS_SPEED)) or DEFAULT_TTS_SPEED))
+    use_atempo = bool(apply_atempo) if apply_atempo is not None else (os.getenv("APPLY_ATEMPO", "").strip() in {"1", "true", "yes"})
+    patched_infer = patch_model_infer_process(model, nfe_step, speed=tts_speed)
+    call_params = inspect.signature(model.__call__).parameters
+    supports_nfe_step = "nfe_step" in call_params
+    supports_speed = "speed" in call_params
+    print(f"[IndicF5] nfe_step={nfe_step}, speed={tts_speed}, apply_atempo={use_atempo} (direct_nfe={supports_nfe_step}, direct_speed={supports_speed}, infer_process_patched={patched_infer})")
 
     start_ts = time.time()
     succeeded: list[str] = []
@@ -307,10 +332,12 @@ def run_batch_synthesis(
             target_sr = 24000
 
             for c_i, chk in enumerate(chunks):
+                call_kwargs = {"ref_audio_path": str(ref_wav), "ref_text": ref_text}
                 if supports_nfe_step:
-                    audio_out = model(chk, ref_audio_path=str(ref_wav), ref_text=ref_text, nfe_step=nfe_step)
-                else:
-                    audio_out = model(chk, ref_audio_path=str(ref_wav), ref_text=ref_text)
+                    call_kwargs["nfe_step"] = nfe_step
+                if supports_speed:
+                    call_kwargs["speed"] = tts_speed
+                audio_out = model(chk, **call_kwargs)
                 if isinstance(audio_out, tuple):
                     arr, sr = audio_out[0], int(audio_out[1])
                     target_sr = sr
@@ -333,7 +360,7 @@ def run_batch_synthesis(
             wavfile.write(str(joined_wav), target_sr, (concat_arr * 32767.0).astype(np.int16))
             del parts, concat_arr
 
-            af = f"atempo={prof['atempo']},highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=11,alimiter=limit=0.95,apad=pad_dur=0.25"
+            af = build_anchor_master_filter(atempo=prof["atempo"], apply_atempo=use_atempo)
             subprocess.run(
                 ["ffmpeg", "-y", "-i", str(joined_wav), "-af", af, "-ar", "44100", "-ac", "2", "-b:a", "128k", str(mp3_out)],
                 check=True,
