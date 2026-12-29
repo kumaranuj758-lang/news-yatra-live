@@ -64,12 +64,39 @@ Every `.wav` clip should be clean Hindi speech under 10 seconds with an **exact*
 
 ---
 
-## Running the Standalone VPS / PC Streamer
+## Running the 24x7 Streamer on Oracle Always Free VM (Ubuntu 22.04/24.04)
 
-1. Ensure Node.js 22+, `ffmpeg`, `gh` CLI (authenticated), and Devanagari fonts (`fonts-noto-core`) are installed.
-2. Export `FIREBASE_SERVICE_ACCOUNT`, `YOUTUBE_STREAM_KEY` (and optionally `FACEBOOK_STREAM_KEY`).
-3. Start the streamer:
-   ```bash
-   node vps-streamer.js
-   ```
-   It runs `ticker-updater.js --watch` (approved headlines only), picks the video matching current IST date + hour, and repeats the latest past video overnight or when no new slot is ready.
+`vps-streamer.js` is built for low-RAM/low-CPU VMs (**1/8 OCPU, 1 GB RAM**):
+- Uses `ffmpeg -c copy` only (zero re-encoding, zero live `drawtext`).
+- Pulls `live_*.mp4` directly from public GitHub Releases (no Firebase key or `gh` CLI login needed).
+- Downloads to `.part`, verifies size + `ffprobe`, atomically renames, and deletes old cached `.mp4` files only after the new file is verified.
+- Never run GitHub Actions `live-24x7.yml` at the same time as the Oracle VM streamer.
+
+### Step-by-Step Ubuntu Setup Commands
+
+```bash
+# 1. Install Node.js 22 & FFmpeg
+sudo apt-get update && sudo apt-get install -y curl ffmpeg
+curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
+sudo apt-get install -y nodejs
+
+# 2. Copy streamer file into /opt/news-yatra
+sudo mkdir -p /opt/news-yatra/vps_cache
+sudo curl -fsSL https://raw.githubusercontent.com/kumaranuj758-lang/news-yatra-live/fix/safety-voice-reliability/vps-streamer.js -o /opt/news-yatra/vps-streamer.js
+
+# 3. Create environment file (stream key only)
+sudo tee /etc/news-yatra-streamer.env > /dev/null <<'EOF'
+YOUTUBE_STREAM_KEY=YOUR_YOUTUBE_STREAM_KEY
+# FACEBOOK_STREAM_KEY=OPTIONAL_FB_STREAM_KEY
+GITHUB_REPOSITORY=kumaranuj758-lang/news-yatra-live
+EOF
+sudo chmod 600 /etc/news-yatra-streamer.env
+
+# 4. Install & enable systemd service (auto-starts on reboot)
+sudo curl -fsSL https://raw.githubusercontent.com/kumaranuj758-lang/news-yatra-live/fix/safety-voice-reliability/deploy/news-yatra-streamer.service -o /etc/systemd/system/news-yatra-streamer.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now news-yatra-streamer
+
+# 5. Check live logs
+sudo journalctl -u news-yatra-streamer -f
+```

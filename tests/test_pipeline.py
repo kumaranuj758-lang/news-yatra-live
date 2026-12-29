@@ -209,6 +209,47 @@ class TestIndicF5Core(unittest.TestCase):
         rev_srv = (ROOT / "review-server.js").read_text(encoding="utf-8")
         self.assertIn("pushApproved(fb, activeSession, finalData, batchIstDate)", rev_srv)
 
+    def test_oracle_vm_stream_ready_and_copy_streamer(self):
+        import subprocess
+        build_js = (ROOT / "build-video.js").read_text(encoding="utf-8")
+        self.assertIn("'-g', '60', '-keyint_min', '60', '-sc_threshold', '0'", build_js)
+        self.assertTrue((ROOT / "deploy/news-yatra-streamer.service").is_file())
+        svc = (ROOT / "deploy/news-yatra-streamer.service").read_text(encoding="utf-8")
+        self.assertIn("Restart=always", svc)
+
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { parseLiveAssetFilename, buildFfmpegCopyArgs, cleanupOldCacheFiles, listVerifiedLocalSlots } = require('./vps-streamer');
+        const p1 = parseLiveAssetFilename('live_2026-12-29_slot01_06-09.mp4', 'https://example.com/a.mp4', 123456);
+        assert.strictEqual(p1.istDate, '2026-12-29');
+        assert.strictEqual(p1.startHr, 6);
+        assert.strictEqual(p1.endHr, 9);
+        const p0 = parseLiveAssetFilename('live_2026-12-29_slot00_morning_special_05-06.mp4');
+        assert.strictEqual(p0.slotKey, 'slot00_morning_special');
+        assert.strictEqual(p0.startHr, 5);
+        assert.strictEqual(p0.endHr, 6);
+        const ffArgs = buildFfmpegCopyArgs('/tmp/a.mp4', 'yt-key', '');
+        assert.ok(ffArgs.includes('-c') && ffArgs.includes('copy'));
+        assert.ok(!ffArgs.includes('drawtext') && !ffArgs.includes('libx264'));
+        // Incomplete .part files are ignored and cleaned; old verified file is kept unless new file replaces it
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-vps-'));
+        fs.writeFileSync(path.join(tmp, 'live_2026-12-28_slot06_21-00.mp4'), Buffer.alloc(150000));
+        fs.writeFileSync(path.join(tmp, 'live_2026-12-29_slot01_06-09.mp4.part'), Buffer.alloc(200000));
+        const local = listVerifiedLocalSlots(tmp);
+        assert.strictEqual(local.length, 1);
+        assert.strictEqual(local[0].assetName, 'live_2026-12-28_slot06_21-00.mp4');
+        cleanupOldCacheFiles(['live_2026-12-29_slot01_06-09.mp4'], tmp);
+        assert.strictEqual(fs.existsSync(path.join(tmp, 'live_2026-12-29_slot01_06-09.mp4.part')), false);
+        assert.strictEqual(fs.existsSync(path.join(tmp, 'live_2026-12-28_slot06_21-00.mp4')), false);
+        fs.rmSync(tmp, { recursive: true, force: true });
+        console.log('ORACLE_STREAMER_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("ORACLE_STREAMER_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

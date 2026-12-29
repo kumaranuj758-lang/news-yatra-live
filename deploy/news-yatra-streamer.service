@@ -1,0 +1,17 @@
+[Unit]
+Description=News Yatra 24x7 Oracle VM FFmpeg -c copy Streamer
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/news-yatra
+EnvironmentFile=/etc/news-yatra-streamer.env
+ExecStart=/usr/bin/node /opt/news-yatra/vps-streamer.js
+Restart=always
+RestartSec=5
+StandardOutput=journal
+StandardError=journal
+
+[Install]
+WantedBy=multi-user.target
