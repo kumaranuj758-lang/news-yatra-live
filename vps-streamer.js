@@ -235,9 +235,10 @@ function cleanupOldCacheFiles(keepNames = [], cacheDir = CACHE_DIR) {
 }
 
 /**
- * Download to .part, verify size + ffprobe duration, atomically rename, and ONLY THEN delete old cache files.
+ * Download to .part, verify size + ffprobe duration, atomically rename, and ONLY THEN clean old cache files
+ * (never deleting any file in protectedNames, such as the currently playing MP4).
  */
-async function ensureVerifiedAsset(slot, cacheDir = CACHE_DIR, verifyFn = verifyMp4WithFfprobe) {
+async function ensureVerifiedAsset(slot, cacheDir = CACHE_DIR, verifyFn = verifyMp4WithFfprobe, protectedNames = []) {
   fs.mkdirSync(cacheDir, { recursive: true });
   const finalPath = path.join(cacheDir, slot.assetName);
   if (fs.existsSync(finalPath) && verifyFn(finalPath)) {
@@ -249,7 +250,7 @@ async function ensureVerifiedAsset(slot, cacheDir = CACHE_DIR, verifyFn = verify
 
   const partPath = `${finalPath}.part`;
   fs.rmSync(partPath, { force: true });
-  console.log(`[Download] Fetching ${slot.assetName} -> ${partPath}...`);
+  console.log(`[Download] Prefetching ${slot.assetName} -> ${partPath}...`);
   const res = await fetch(slot.downloadUrl, {
     headers: { 'User-Agent': 'NewsYatra-Oracle-Streamer/1.0' },
     signal: AbortSignal.timeout(30 * 60 * 1000)
@@ -270,9 +271,11 @@ async function ensureVerifiedAsset(slot, cacheDir = CACHE_DIR, verifyFn = verify
   }
 
   fs.renameSync(partPath, finalPath);
-  cleanupOldCacheFiles([slot.assetName], cacheDir);
+  cleanupOldCacheFiles([slot.assetName, ...(protectedNames || [])], cacheDir);
   return finalPath;
 }
+
+const POLL_INTERVAL_MS = 5 * 60 * 1000; // 5 minutes
 
 /**
  * Zero-transcode FFmpeg -c copy RTMP streamer (safe for Oracle 1/8 OCPU, 1 GB RAM).
@@ -294,66 +297,131 @@ function buildFfmpegCopyArgs(mp4Path, ytKey, fbKey = '') {
   return args;
 }
 
-function streamVideoOnce(mp4Path, durationSec) {
+/**
+ * Evaluate whether the running stream should prefetch & switch to a different slot,
+ * or keep the current FFmpeg process running untouched.
+ */
+async function evaluateAndPrefetchNext({
+  currentAssetName,
+  now = new Date(),
+  fetchSlotsFn = fetchSlotsFromPublicReleases,
+  prefetchFn = ensureVerifiedAsset
+}) {
+  const slots = await fetchSlotsFn();
+  const nextSlot = pickVpsVideo(slots, now);
+  if (!nextSlot || nextSlot.assetName === currentAssetName) {
+    return { shouldSwitch: false, nextSlot: nextSlot || null, verifiedPath: '' };
+  }
+  // Prefetch & verify while the old FFmpeg stream is STILL running (protect currentAssetName from deletion)
+  const verifiedPath = await prefetchFn(nextSlot, CACHE_DIR, verifyMp4WithFfprobe, [currentAssetName]);
+  return { shouldSwitch: true, nextSlot, verifiedPath };
+}
+
+function streamWithBackgroundCheck(mp4Path, currentSlot, durationSec, deps = {}) {
   const ytKey = (process.env.YOUTUBE_STREAM_KEY || '').trim();
   const fbKey = (process.env.FACEBOOK_STREAM_KEY || '').trim();
   if (!ytKey) throw new Error('YOUTUBE_STREAM_KEY is required');
   const args = buildFfmpegCopyArgs(mp4Path, ytKey, fbKey);
+  const pollMs = deps.pollMs ?? POLL_INTERVAL_MS;
+  const fetchSlotsFn = deps.fetchSlotsFn ?? fetchSlotsFromPublicReleases;
+  const prefetchFn = deps.prefetchFn ?? ensureVerifiedAsset;
 
   return new Promise((resolve) => {
+    let switchedNext = null;
+    let checking = false;
     const child = spawn('ffmpeg', args, {
       cwd: WORK_DIR,
       stdio: 'inherit'
     });
-    const timer = setTimeout(() => {
+
+    const endTimer = setTimeout(() => {
       child.kill('SIGTERM');
     }, durationSec * 1000);
+
+    // Every 5 minutes (especially in repeat mode, and also across boundaries), check for a new slot without stopping stream
+    const pollTimer = setInterval(async () => {
+      if (checking || switchedNext) return;
+      checking = true;
+      try {
+        const res = await evaluateAndPrefetchNext({
+          currentAssetName: currentSlot.assetName,
+          now: new Date(),
+          fetchSlotsFn,
+          prefetchFn
+        });
+        if (res.shouldSwitch && res.nextSlot && res.verifiedPath) {
+          console.log(`[Oracle Streamer] Verified ${res.nextSlot.assetName} in background; switching from ${currentSlot.assetName}...`);
+          switchedNext = { slot: res.nextSlot, mp4Path: res.verifiedPath };
+          child.kill('SIGTERM');
+        }
+      } catch (err) {
+        console.warn('[Oracle Streamer] 5m background check/prefetch failed (keeping current stream):', err.message);
+      } finally {
+        checking = false;
+      }
+    }, pollMs);
+
     child.on('exit', (code) => {
-      clearTimeout(timer);
-      resolve(code ?? 0);
+      clearTimeout(endTimer);
+      clearInterval(pollTimer);
+      resolve({ code: code ?? 0, switchedNext });
     });
   });
 }
 
 async function runDaemon() {
   cleanupStrayParts(CACHE_DIR); // clean stray .part files on boot, keep verified .mp4s
+  let pendingNext = null;
+
   while (true) {
     try {
-      let slots = [];
-      try {
-        slots = await fetchSlotsFromPublicReleases();
-      } catch (e) {
-        console.warn('[Oracle Streamer] Release API error, using local verified cache:', e.message);
-      }
-      if (!slots.length) {
-        slots = listVerifiedLocalSlots(CACHE_DIR);
-      }
-
-      let chosen = pickVpsVideo(slots);
-      if (!chosen) {
-        console.log('[Oracle Streamer] No eligible past/current video yet; waiting 60s...');
-        await new Promise((r) => setTimeout(r, 60000));
-        continue;
-      }
-
+      let chosen;
       let mp4Path;
-      try {
-        mp4Path = await ensureVerifiedAsset(chosen, CACHE_DIR);
-      } catch (dlErr) {
-        console.error('[Oracle Streamer] Download/verify failed, falling back to local verified video:', dlErr.message);
-        const localSlots = listVerifiedLocalSlots(CACHE_DIR);
-        const localChosen = pickVpsVideo(localSlots);
-        if (!localChosen) {
-          await new Promise((r) => setTimeout(r, 30000));
+      let slots = [];
+
+      if (pendingNext) {
+        chosen = pendingNext.slot;
+        mp4Path = pendingNext.mp4Path;
+        pendingNext = null;
+      } else {
+        try {
+          slots = await fetchSlotsFromPublicReleases();
+        } catch (e) {
+          console.warn('[Oracle Streamer] Release API error, using local verified cache:', e.message);
+        }
+        if (!slots.length) {
+          slots = listVerifiedLocalSlots(CACHE_DIR);
+        }
+        chosen = pickVpsVideo(slots);
+        if (!chosen) {
+          console.log('[Oracle Streamer] No eligible past/current video yet; waiting 60s...');
+          await new Promise((r) => setTimeout(r, 60000));
           continue;
         }
-        chosen = localChosen;
-        mp4Path = path.join(CACHE_DIR, localChosen.assetName);
+        try {
+          mp4Path = await ensureVerifiedAsset(chosen, CACHE_DIR);
+        } catch (dlErr) {
+          console.error('[Oracle Streamer] Download/verify failed, falling back to local verified video:', dlErr.message);
+          const localSlots = listVerifiedLocalSlots(CACHE_DIR);
+          const localChosen = pickVpsVideo(localSlots);
+          if (!localChosen) {
+            await new Promise((r) => setTimeout(r, 30000));
+            continue;
+          }
+          chosen = localChosen;
+          mp4Path = path.join(CACHE_DIR, localChosen.assetName);
+        }
       }
+
+      // Now that the new file is active, clean any older non-active MP4s
+      cleanupOldCacheFiles([chosen.assetName], CACHE_DIR);
 
       const dur = secondsUntilNextIstBoundary(new Date(), chosen, slots);
       console.log(`[Oracle Streamer] Streaming -c copy: ${chosen.assetName} (mode=${chosen.mode}) for ${dur}s...`);
-      await streamVideoOnce(mp4Path, dur);
+      const res = await streamWithBackgroundCheck(mp4Path, chosen, dur);
+      if (res && res.switchedNext) {
+        pendingNext = res.switchedNext;
+      }
     } catch (err) {
       console.error('[Oracle Streamer] Loop error:', err.message);
       await new Promise((r) => setTimeout(r, 15000));
@@ -375,5 +443,6 @@ module.exports = {
   ensureVerifiedAsset,
   cleanupOldCacheFiles,
   buildFfmpegCopyArgs,
-  listVerifiedLocalSlots
+  listVerifiedLocalSlots,
+  evaluateAndPrefetchNext
 };

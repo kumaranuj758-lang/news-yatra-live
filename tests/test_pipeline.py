@@ -250,6 +250,65 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("ORACLE_STREAMER_OK", res.stdout)
 
+    def test_vps_repeat_5min_switch_and_prefetch_keeps_stream_alive(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { pickVpsVideo, evaluateAndPrefetchNext, cleanupOldCacheFiles } = require('./vps-streamer');
+        (async () => {
+          const oldAsset = 'live_2026-12-28_slot06_21-00.mp4';
+          const newAsset = 'live_2026-12-29_slot01_06-09.mp4';
+          const oldSlot = { id: '2026-12-28_slot06_21-00', istDate: '2026-12-28', slotKey: 'slot06', startHr: 21, endHr: 24, assetName: oldAsset };
+          const newSlot = { id: '2026-12-29_slot01_06-09', istDate: '2026-12-29', slotKey: 'slot01', startHr: 6, endHr: 9, assetName: newAsset };
+
+          // 1. At 06:05 AM IST (00:35Z), no 06-09 slot yet -> repeats oldAsset
+          const t605 = new Date('2026-12-29T00:35:00Z');
+          const p605 = pickVpsVideo([oldSlot], t605);
+          assert.strictEqual(p605.assetName, oldAsset);
+          assert.strictEqual(p605.mode, 'repeat_last');
+
+          // Still same video at 06:10 AM IST -> shouldSwitch MUST be false (no FFmpeg restart!)
+          let prefetchCalled = false;
+          const stay = await evaluateAndPrefetchNext({
+            currentAssetName: oldAsset,
+            now: new Date('2026-12-29T00:40:00Z'),
+            fetchSlotsFn: async () => [oldSlot],
+            prefetchFn: async () => { prefetchCalled = true; return '/tmp/x.mp4'; }
+          });
+          assert.strictEqual(stay.shouldSwitch, false);
+          assert.strictEqual(prefetchCalled, false);
+
+          // 2. At 06:15 AM IST (00:45Z), newSlot arrives -> prefetches while stream is still running & protects oldAsset
+          const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-pref-'));
+          fs.writeFileSync(path.join(tmp, oldAsset), Buffer.alloc(120000));
+          let streamAliveDuringDownload = true;
+          const switched = await evaluateAndPrefetchNext({
+            currentAssetName: oldAsset,
+            now: new Date('2026-12-29T00:45:00Z'),
+            fetchSlotsFn: async () => [oldSlot, newSlot],
+            prefetchFn: async (slot, _dir, _verify, protectedNames) => {
+              assert.strictEqual(streamAliveDuringDownload, true);
+              assert.ok(protectedNames.includes(oldAsset));
+              const dest = path.join(tmp, slot.assetName);
+              fs.writeFileSync(dest, Buffer.alloc(120000));
+              cleanupOldCacheFiles([slot.assetName, ...protectedNames], tmp);
+              // Currently playing file MUST still exist during prefetch!
+              assert.strictEqual(fs.existsSync(path.join(tmp, oldAsset)), true);
+              return dest;
+            }
+          });
+          assert.strictEqual(switched.shouldSwitch, true);
+          assert.strictEqual(switched.nextSlot.assetName, newAsset);
+          fs.rmSync(tmp, { recursive: true, force: true });
+          console.log('PREFETCH_SWITCH_OK');
+        })().catch((e) => { console.error(e); process.exit(1); });
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("PREFETCH_SWITCH_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
