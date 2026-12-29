@@ -2,8 +2,7 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
     function isAdmin() {
-      // Replace REPLACE_WITH_YOUR_FIREBASE_ADMIN_UID with your exact UID from Firebase Console -> Authentication -> Users
-      return request.auth != null && request.auth.uid == 'REPLACE_WITH_YOUR_FIREBASE_ADMIN_UID';
+      return request.auth != null && request.auth.uid == 'NHkYSoVEhUdmu5HWIlZZRw4WT623';
     }
 
     match /news_yatra_bulletins/{document=**} {
