@@ -1,0 +1,61 @@
+name: Auto Render Watcher (News Yatra)
+# Polls Firestore every 10 minutes for approved batches not yet rendered and dispatches render-and-schedule.yml automatically.
+
+permissions:
+  actions: write
+  contents: read
+
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+    inputs:
+      session:
+        description: "Broadcast cycle (default: daily)"
+        required: false
+        default: "daily"
+        type: choice
+        options:
+          - daily
+          - morning
+          - afternoon
+          - evening
+
+concurrency:
+  group: auto-render-watcher-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  watch-approved:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install firebase-admin
+        run: npm install --no-save firebase-admin
+
+      - name: Check Firestore for approved untriggered batch & dispatch render-and-schedule.yml
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          SESSION="${{ inputs.session || 'daily' }}"
+          FOUND_JSON=$(node firebase-sync.js --find-approved-untriggered --session="$SESSION" 2>/dev/null | tail -n 1 || echo '{"found":false}')
+          echo "Watcher result: $FOUND_JSON"
+          FOUND=$(node -e "try{console.log(JSON.parse(process.argv[1]).found?'true':'false')}catch{console.log('false')}" "$FOUND_JSON")
+          if [ "$FOUND" != "true" ]; then
+            echo "No approved untriggered batch found for branch=${{ github.ref_name }} session=$SESSION."
+            exit 0
+          fi
+          BATCH_ID=$(node -e "console.log(JSON.parse(process.argv[1]).batch_id||'')" "$FOUND_JSON")
+          IST_DATE=$(node -e "console.log(JSON.parse(process.argv[1]).istDate||'')" "$FOUND_JSON")
+          BATCH_SESSION=$(node -e "console.log(JSON.parse(process.argv[1]).session||'daily')" "$FOUND_JSON")
+          echo "Dispatching render-and-schedule.yml: ref=${{ github.ref_name }}, session=$BATCH_SESSION, batch_date=$IST_DATE, batch_id=$BATCH_ID"
+          gh workflow run render-and-schedule.yml --ref "${{ github.ref_name }}" -f session="$BATCH_SESSION" -f batch_date="$IST_DATE" -f batch_id="$BATCH_ID"
+          node firebase-sync.js --mark-render-triggered --session="$BATCH_SESSION" --date="$IST_DATE" --batch-id="$BATCH_ID"

@@ -246,6 +246,46 @@ async function markColabNotified(fb, session, batchId, explicitDate = '') {
   console.log(`Marked colabNotifiedBatchId=${batchId} for ${docId}.`);
 }
 
+async function findApprovedUntriggered(fb, session, explicitDate = '') {
+  const { db } = fb;
+  const pref = getTestBranchPrefix();
+  const snap = await db.collection('news_yatra_bulletins').where('session', '==', session).get();
+  const candidates = [];
+  for (const d of snap.docs) {
+    if (pref && !d.id.startsWith(pref)) continue;
+    if (!pref && d.id.startsWith('test_')) continue;
+    const data = d.data() || {};
+    if (explicitDate && data.istDate !== explicitDate) continue;
+    if (data.status !== 'approved' && data.status !== 'ready_for_render') continue;
+    const bid = String(data.batch_id || '').trim();
+    if (!bid || data.renderTriggeredBatchId === bid) continue;
+    candidates.push({
+      found: true,
+      docId: d.id,
+      batch_id: bid,
+      session: String(data.session || session),
+      istDate: String(data.istDate || '')
+    });
+  }
+  candidates.sort((a, b) => a.istDate.localeCompare(b.istDate));
+  console.log(JSON.stringify(candidates.length ? candidates[candidates.length - 1] : { found: false }));
+}
+
+async function markRenderTriggered(fb, session, batchId, explicitDate = '') {
+  const { db, admin } = fb;
+  if (!batchId) throw new Error('--batch-id is required for --mark-render-triggered');
+  const docId = getBulletinDocId(session, explicitDate);
+  await db.collection('news_yatra_bulletins').doc(docId).set(
+    {
+      status: 'render_triggered',
+      renderTriggeredBatchId: batchId,
+      renderTriggeredAt: admin.firestore.FieldValue.serverTimestamp()
+    },
+    { merge: true }
+  );
+  console.log(`Marked render_triggered for ${docId} (batch_id=${batchId}).`);
+}
+
 async function setSlotStatus(fb, session, slotKey, slotStatus, explicitDate = '') {
   const { db, admin } = fb;
   if (!slotKey || !slotStatus) throw new Error('--slot-key and --slot-status required');
@@ -541,6 +581,10 @@ async function main() {
     await checkColabNotified(fb, session, getArgValue('--batch-id=', ''), explicitDate);
   } else if (process.argv.includes('--mark-colab-notified')) {
     await markColabNotified(fb, session, getArgValue('--batch-id=', ''), explicitDate);
+  } else if (process.argv.includes('--find-approved-untriggered')) {
+    await findApprovedUntriggered(fb, session, explicitDate);
+  } else if (process.argv.includes('--mark-render-triggered')) {
+    await markRenderTriggered(fb, session, getArgValue('--batch-id=', ''), explicitDate);
   } else {
     throw new Error('Specify --push-draft, --push-approved, --pull-approved, --push-rendered, --push-live-queue, --claim-next-slot, or --complete-slot');
   }

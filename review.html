@@ -413,8 +413,6 @@ window.__REVIEW_DATA__ = null;
       return /^\d{4}-\d{2}-\d{2}$/.test(dt) ? `${pref}${dt}_${session}` : `${pref}${session}`;
     }
 
-    const RENDER_TRIGGER_WORKER_URL = 'https://ny-render-trigger.kumaranuj758.workers.dev';
-
     async function patchFirestoreFields(fieldsObj) {
       const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
       const docId = getBulletinDocId();
@@ -1386,33 +1384,7 @@ window.__REVIEW_DATA__ = null;
           const renderSession = getActiveSession();
           const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
           const renderBranch = String(reviewData?.branch || new URLSearchParams(location.search).get('branch') || 'main').trim();
-          let dispatched = false;
-          let dispatchErr = '';
-          try {
-            const dRes = await fetch(RENDER_TRIGGER_WORKER_URL, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                branch: renderBranch,
-                session: renderSession,
-                batch_date: renderBatchDate,
-                batch_id: renderBatchId
-              })
-            });
-            const wData = await dRes.json().catch(() => ({}));
-            if (dRes.ok && wData?.ok === true) {
-              dispatched = true;
-            } else {
-              dispatchErr = wData?.error ? `${dRes.status}: ${wData.error}` : `HTTP ${dRes.status}`;
-            }
-          } catch (e) {
-            dispatchErr = e.message;
-          }
-          if (dispatched) {
-            statusEl.innerHTML = `✅ मंज़ूरी सेव हो गई और <b>render-and-schedule.yml</b> (branch=<code>${renderBranch}</code>, batch_id=<code>${renderBatchId}</code>) अपने-आप ट्रिगर हो गया! <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Actions में देखें</a>`;
-          } else {
-            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई${dispatchErr ? ` (Auto-trigger: ${dispatchErr})` : ''}! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a>`;
-          }
+          statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! Auto-Render Watcher कुछ ही मिनटों में Render अपने-आप शुरू कर देगा। <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">(तुरंत चलाना हो तो: branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a>`;
         } catch (err) {
           statusEl.textContent = 'Firestore Error: ' + err.message;
         } finally {
