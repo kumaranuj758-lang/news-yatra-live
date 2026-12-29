@@ -402,13 +402,19 @@ window.__REVIEW_DATA__ = null;
       return { stringValue: String(val) };
     }
 
+    function getBulletinDocId() {
+      const session = getActiveSession();
+      const dt = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(dt) ? `${dt}_${session}` : session;
+    }
+
     async function patchFirestoreFields(fieldsObj) {
       const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
-      const session = getActiveSession();
+      const docId = getBulletinDocId();
       const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
       if (!idToken) throw new Error('Please sign in with Firebase Admin Auth first.');
       const maskParams = Object.keys(fieldsObj).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
-      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}?${maskParams}`;
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${docId}?${maskParams}`;
       const fsFields = {};
       for (const [k, v] of Object.entries(fieldsObj)) {
         fsFields[k] = toFirestoreValue(v);
@@ -876,10 +882,10 @@ window.__REVIEW_DATA__ = null;
       if (IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
       try {
         const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
-        const session = getActiveSession();
+        const docId = getBulletinDocId();
         const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
         const headers = idToken ? { Authorization: `Bearer ${idToken}` } : {};
-        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}`, { headers });
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${docId}`, { headers });
         if (!res.ok) return;
         const doc = await res.json();
         const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';

@@ -24,6 +24,11 @@ on:
         required: false
         default: true
         type: boolean
+      batch_date:
+        description: "Batch IST date YYYY-MM-DD (blank = use latest draft artifact)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   actions: write
@@ -50,10 +55,57 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Resolve IST date, folder & filenames
+      - name: Install FFmpeg & Hindi fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Install Node dependencies & Playwright Chromium
+        run: |
+          npm install
+          npx playwright install chromium
+
+      - name: Find latest successful fetch-and-draft / audio artifact
+        id: draft_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SESSION="${{ inputs.session || 'daily' }}"
+          BATCH_DATE="${{ inputs.batch_date || '' }}"
+          ART_INFO=""
+          if [ -n "$BATCH_DATE" ]; then
+            ART_INFO=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${BATCH_DATE}-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | "\(.workflow_run.id)|\(.name)"' | head -n 1)
+          fi
+          if [ -z "$ART_INFO" ]; then
+            ART_INFO=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=30" --jq ".artifacts[] | select(.expired == false and (.name | test(\"^news-yatra-drafts-.*-${SESSION}$|^news-yatra-drafts-${SESSION}$\"))) | \"\(.workflow_run.id)|\(.name)\"" | head -n 1)
+          fi
+          RUN_ID="${ART_INFO%%|*}"
+          ART_NAME="${ART_INFO#*|}"
+          if [ -z "$RUN_ID" ] || [ -z "$ART_NAME" ]; then
+            echo "ERROR: No non-expired news-yatra-drafts artifact found for session=${SESSION}."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ART_NAME" >> "$GITHUB_OUTPUT"
+          echo "Found artifact $ART_NAME (run_id=$RUN_ID)"
+
+      - name: Download latest draft artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.draft_run.outputs.artifact_name }}
+          run-id: ${{ steps.draft_run.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Resolve batch IST date, folder & filenames (from stories.json.istDate)
         id: meta
         run: |
-          IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          IST_DATE=$(node -e "try{console.log(require('./stories.json').istDate||'')}catch{}" || true)
+          if [ -z "$IST_DATE" ]; then
+            IST_DATE="${{ inputs.batch_date || '' }}"
+          fi
+          if [ -z "$IST_DATE" ]; then
+            IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          fi
           SESSION="${{ inputs.session || 'daily' }}"
           SESSION_CAP="$(tr '[:lower:]' '[:upper:]' <<< ${SESSION:0:1})${SESSION:1}"
           RUN_DIR="output/${IST_DATE}_${SESSION}"
@@ -68,41 +120,10 @@ jobs:
           echo "live_name=live_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
           echo "upload_name=upload_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
 
-      - name: Install FFmpeg & Hindi fonts
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
-
-      - name: Install Node dependencies & Playwright Chromium
-        run: |
-          npm install
-          npx playwright install chromium
-
-      - name: Find latest successful fetch-and-draft run
-        id: draft_run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SESSION="${{ inputs.session || 'daily' }}"
-          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
-          if [ -z "$RUN_ID" ]; then
-            echo "ERROR: No non-expired news-yatra-drafts-${SESSION} artifact found."
-            exit 1
-          fi
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Found latest news-yatra-drafts-${SESSION} run_id=$RUN_ID"
-
-      - name: Download latest draft artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: news-yatra-drafts-${{ inputs.session || 'daily' }}
-          run-id: ${{ steps.draft_run.outputs.run_id }}
-          github-token: ${{ github.token }}
-
       - name: Pull approved selections from Firestore
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node firebase-sync.js --pull-approved --session=${{ inputs.session || 'daily' }}
+        run: node firebase-sync.js --pull-approved --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }}
 
       - name: Generate F5-TTS audio via Kaggle GPU (only if missing from draft artifact)
         env:
@@ -178,7 +199,7 @@ jobs:
               const label = m.title + ' (' + (m.windowLabel || '') + ')';
 
               try {
-                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=' + session, '--slot-key=' + m.slotKey, '--slot-status=rendering'], { stdio: 'inherit' });
+                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=' + session, '--date=' + istDate, '--slot-key=' + m.slotKey, '--slot-status=rendering'], { stdio: 'inherit' });
               } catch {}
 
               console.log('=== Selective Render ' + slotId + ' (slotKey=' + m.slotKey + ', theme=' + (m.themeColor || '') + ') ===');
@@ -317,14 +338,14 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           node firebase-sync.js --push-live-queue --queue-json=live_queue.json
-          node firebase-sync.js --push-rendered --session=${{ inputs.session || 'daily' }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
+          node firebase-sync.js --push-rendered --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
           node -e "
             const fs = require('fs');
             const { execFileSync } = require('child_process');
             const items = JSON.parse(fs.readFileSync('live_queue.json', 'utf8'));
             for (const it of items) {
               if (it.slotKey) {
-                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=${{ inputs.session || 'daily' }}', '--slot-key=' + it.slotKey, '--slot-status=ready'], { stdio: 'inherit' });
+                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=${{ inputs.session || 'daily' }}', '--date=${{ steps.meta.outputs.ist_date }}', '--slot-key=' + it.slotKey, '--slot-status=ready'], { stdio: 'inherit' });
               }
             }
           "

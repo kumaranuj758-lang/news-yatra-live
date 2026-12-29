@@ -146,6 +146,28 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("DATE_TIME_GUARD_OK", res.stdout)
 
+    def test_date_isolation_and_ticker_approved_only(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { getBulletinDocId } = require('./firebase-sync');
+        const { extractApprovedHeadlinesFromDoc } = require('./ticker-updater');
+        assert.strictEqual(getBulletinDocId('daily', '2026-12-30'), '2026-12-30_daily');
+        assert.strictEqual(getBulletinDocId('daily', '2026-12-29'), '2026-12-29_daily');
+        const lines = extractApprovedHeadlinesFromDoc({
+          slotApprovals: { slot01: { status: 'approved' }, slot02: { status: 'rejected' } },
+          stories: [
+            { id: 1, slotKey: 'slot01', headline: 'स्वीकृत खबर की हेडलाइन' },
+            { id: 2, slotKey: 'slot02', headline: 'अस्वीकृत खबर की हेडलाइन', approved: true },
+            { id: 3, slotKey: 'slot03', headline: 'पेंडिंग खबर की हेडलाइन' }
+          ]
+        });
+        assert.deepStrictEqual(lines, ['स्वीकृत खबर की हेडलाइन']);
+        console.log('DATE_ISOLATION_AND_TICKER_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DATE_ISOLATION_AND_TICKER_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

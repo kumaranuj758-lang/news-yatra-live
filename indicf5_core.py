@@ -374,15 +374,17 @@ def run_batch_synthesis(
     (out_dir / "_batch_meta.json").write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")
 
     if should_publish_completed_latest(len(synth_queue), failed_items) and hf_api and hf_repo_id:
+        ist_date = str(stories_data.get("istDate") or "").strip()
+        target_dir = f"completed/{ist_date}" if ist_date else f"completed/{batch_id}"
         hf_api.upload_folder(
             folder_path=str(out_dir),
-            path_in_repo="completed/latest",
+            path_in_repo=target_dir,
             repo_id=hf_repo_id,
             repo_type="dataset",
             delete_patterns=["*.mp3", "_batch_meta.json"],
         )
-        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded to {hf_repo_id}/completed/latest")
+        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded to {hf_repo_id}/{target_dir}")
     elif failed_items:
-        print(f"❌ Upload to completed/latest BLOCKED: {len(failed_items)} item(s) failed -> {failed_items}")
+        print(f"❌ Upload to completed/<date> BLOCKED: {len(failed_items)} item(s) failed -> {failed_items}")
 
     return meta_out

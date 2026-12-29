@@ -39,6 +39,11 @@ on:
         required: false
         default: "12"
         type: string
+      target_date:
+        description: "Batch IST date YYYY-MM-DD (blank = auto: tomorrow if >=16:00 IST else today)"
+        required: false
+        default: ""
+        type: string
 
 concurrency:
   group: fetch-and-draft-scripts
@@ -74,13 +79,22 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           SESSION="${{ inputs.session || 'daily' }}"
+          TARGET_DATE=$(node -e "
+            const req = '${{ inputs.target_date || '' }}'.trim();
+            if (/^\d{4}-\d{2}-\d{2}$/.test(req)) { console.log(req); process.exit(0); }
+            const now = new Date();
+            const istHour = Number(new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(now)) % 24;
+            const target = istHour >= 16 ? new Date(now.getTime() + 86400000) : now;
+            console.log(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(target));
+          ")
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
+          echo "target_date=$TARGET_DATE" >> "$GITHUB_OUTPUT"
           echo "tts_mode=${{ inputs.tts_mode || 'auto' }}" >> "$GITHUB_OUTPUT"
           SHOULD_RUN="true"
           if [ "${{ github.event_name }}" = "schedule" ]; then
-            CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" 2>/dev/null | tail -n 1 || echo "none")
+            CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" --date="$TARGET_DATE" 2>/dev/null | tail -n 1 || echo "none")
             if [ "$CUR_STATUS" = "audio_pending" ] || [ "$CUR_STATUS" = "ready_for_review" ] || [ "$CUR_STATUS" = "approved" ] || [ "$CUR_STATUS" = "rendered" ]; then
-              echo "Today's scripts already drafted (status=$CUR_STATUS) — skipping fetch-news.js to preserve API quota."
+              echo "Batch $TARGET_DATE ($SESSION) already drafted (status=$CUR_STATUS) — skipping fetch-news.js to preserve API quota."
               SHOULD_RUN="false"
             fi
           fi
@@ -103,7 +117,7 @@ jobs:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
-          node fetch-news.js --session=${{ steps.cycle.outputs.session }} --skip-images
+          node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} --skip-images
           python3 image_selector.py --review-all
 
       - name: Upload pending stories.json to Hugging Face & mark audio_pending
@@ -118,13 +132,13 @@ jobs:
           else
             echo "WARNING: HF_TOKEN or stories.json missing; skipping HF upload."
           fi
-          node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.cycle.outputs.session }}
+          node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }}
 
       - name: Upload draft scripts & candidate images artifact
         if: steps.cycle.outputs.should_run == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: news-yatra-drafts-${{ steps.cycle.outputs.session }}
+          name: news-yatra-drafts-${{ steps.cycle.outputs.target_date }}-${{ steps.cycle.outputs.session }}
           path: |
             stories.json
             review_data.json
@@ -146,7 +160,7 @@ jobs:
             MSG=$(printf "📝 News Yatra [%s]: %s drafted & uploaded to Hugging Face (pending/stories.json). Starting audio generation (tts_mode=%s)..." "${{ steps.cycle.outputs.session }}" "$COUNT" "${{ steps.cycle.outputs.tts_mode }}")
             node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
           fi
-          gh workflow run generate-audio-only.yml --ref "${{ github.ref_name }}" -f session=${{ steps.cycle.outputs.session }} -f tts_mode=${{ steps.cycle.outputs.tts_mode }} || true
+          gh workflow run generate-audio-only.yml --ref "${{ github.ref_name }}" -f session=${{ steps.cycle.outputs.session }} -f tts_mode=${{ steps.cycle.outputs.tts_mode }} -f target_date=${{ steps.cycle.outputs.target_date }} || true
 
       - name: Send Telegram failure alert
         if: failure()
