@@ -469,7 +469,7 @@ jobs:
           "
 
       - name: Send Telegram success notification
-        if: success() && steps.slots.outputs.slot_count != '0'
+        if: success()
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
@@ -481,12 +481,28 @@ jobs:
           fi
           IST_DATE="${{ steps.meta.outputs.ist_date }}"
           TAG="${{ steps.slots.outputs.release_tag }}"
+          if [ -z "$TAG" ]; then TAG="batch-${IST_DATE}"; fi
           ZIP_URL="${{ steps.bundle.outputs.zip_url }}"
+          HAS_SHORTS="${{ steps.shorts_audio.outputs.has_shorts }}"
+          RUN_URL="${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"
+          RELEASE_URL="https://github.com/${{ github.repository }}/releases/tag/${TAG}"
           node -e "
             const fs = require('fs');
             const items = fs.existsSync('live_queue.json') ? JSON.parse(fs.readFileSync('live_queue.json', 'utf8')) : [];
-            const links = items.map(it => '• ' + it.id + ': https://github.com/${{ github.repository }}/releases/download/${{ steps.slots.outputs.release_tag }}/' + it.uploadAssetName).join('\n');
-            const msg1 = ('✅ Video Final — News Yatra Batch Render Complete!\n📅 ' + '${{ steps.meta.outputs.ist_date }}' + ' | Slots: ' + items.length + ' | Release: ' + '${{ steps.slots.outputs.release_tag }}' + '\n\n📦 Download All Uploads (.ZIP):\n' + '${{ steps.bundle.outputs.zip_url }}' + '\n\n⬇️ Individual Slots:\n' + links).slice(0, 3800);
+            const istDate = process.argv[1];
+            const tag = process.argv[2];
+            const zipUrl = process.argv[3];
+            const hasShorts = process.argv[4];
+            const runUrl = process.argv[5];
+            const releaseUrl = process.argv[6];
+            const shortsNote = hasShorts === 'true' ? 'Processed' : 'Skipped (no short_*.mp3)';
+            let msg1 = '';
+            if (items.length > 0) {
+              const links = items.map(it => '• ' + it.id + ': https://github.com/${{ github.repository }}/releases/download/' + tag + '/' + it.uploadAssetName).join('\n');
+              msg1 = ('✅ Video Final — News Yatra Batch Render Complete!\n📅 ' + istDate + ' | Slots: ' + items.length + ' | Shorts: ' + shortsNote + '\n🏷️ Release: ' + releaseUrl + (zipUrl ? '\n\n📦 Download All Uploads (.ZIP):\n' + zipUrl : '') + '\n\n⬇️ Individual Slots:\n' + links).slice(0, 3800);
+            } else {
+              msg1 = ('ℹ️ News Yatra Render Check Complete (0 new slots rendered — already rendered or pending approval).\n📅 Batch Date: ' + istDate + ' | Shorts: ' + shortsNote + '\n🏷️ Release: ' + releaseUrl + '\n🔗 Run: ' + runUrl).slice(0, 3800);
+            }
             const first = items[0] || {};
             const t = first.ytTitle || '';
             const desc = (first.ytDescription || '');
@@ -523,7 +539,7 @@ jobs:
               }
               console.log('Telegram notifications sent (chunks).');
             })();
-          "
+          " "$IST_DATE" "$TAG" "$ZIP_URL" "$HAS_SHORTS" "$RUN_URL" "$RELEASE_URL"
 
       - name: Send Telegram failure alert
         if: failure()
