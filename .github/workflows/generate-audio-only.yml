@@ -363,7 +363,10 @@ jobs:
               d.status = 'ready_for_review';
               d.session = '${{ steps.gate.outputs.session }}';
               d.istDate = '${BATCH_DATE}';
+              d.branch = '${{ github.ref_name }}';
               d.batch_id = d.batch_id || s.batch_id || '';
+              const refPrefix = d.branch && d.branch !== 'main' ? ('test_' + d.branch.replace(/[^A-Za-z0-9._-]+/g, '_') + '_') : '';
+              d.firestoreDocId = refPrefix + d.istDate + '_' + d.session;
               d.draftedAt = d.draftedAt || (new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true }) + ' IST');
               d.firebaseProjectId = 'news-yatra-live';
               fs.writeFileSync('public-review/review_data.json', JSON.stringify(d, null, 2));
@@ -404,7 +407,7 @@ jobs:
             exit 0
           fi
           BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
-          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?batch_id=${BATCH_ID}&session=${{ steps.gate.outputs.session }}&v=${BATCH_ID}"
+          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?batch_id=${BATCH_ID}&session=${{ steps.gate.outputs.session }}&branch=${{ github.ref_name }}&v=${BATCH_ID}"
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
           echo "Sending Telegram approval link: batch_id=${BATCH_ID:-none}, stories=$COUNT, url=$TARGET_URL"
           if [ -z "$TELEGRAM_BOT_TOKEN" ] || [ -z "$TELEGRAM_CHAT_ID" ]; then

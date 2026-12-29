@@ -171,7 +171,9 @@ jobs:
               status: 'audio_pending',
               session: process.argv[1],
               istDate: process.argv[2],
+              branch: process.argv[3],
               batch_id: s.batch_id || '',
+              firestoreDocId: (process.argv[3] && process.argv[3] !== 'main' ? 'test_' + process.argv[3].replace(/[^A-Za-z0-9._-]+/g, '_') + '_' : '') + process.argv[2] + '_' + process.argv[1],
               draftedAt: istNow + ' IST',
               firebaseProjectId: 'news-yatra-live',
               stories: [],
@@ -179,7 +181,7 @@ jobs:
             };
             fs.writeFileSync('public-review/review_data.json', JSON.stringify(placeholder, null, 2));
             fs.writeFileSync('public-review/batches/' + process.argv[2] + '/review_data.json', JSON.stringify(placeholder, null, 2));
-          " "$SESSION" "$TARGET_DATE"
+          " "$SESSION" "$TARGET_DATE" "${{ github.ref_name }}"
           touch public-review/.nojekyll
 
       - name: Deploy audio_pending placeholder to GitHub Pages

@@ -875,6 +875,42 @@ class TestIndicF5Core(unittest.TestCase):
             pub_js = (ROOT / "publish-shorts.js").read_text(encoding="utf-8")
             self.assertIn("process.env.GITHUB_REF_NAME !== 'main'", pub_js)
 
+    def test_review_html_branch_doc_id_and_render_dispatch_payload(self):
+        import re
+        import subprocess
+
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        m = re.search(r"function getBulletinDocId\(\)\s*\{.*?\n\s*\}", rev_html, re.S)
+        self.assertIsNotNone(m)
+        fn_code = m.group(0)
+        js = f"""
+        const assert = require('assert');
+        let reviewData = {{ session: 'daily', istDate: '2026-12-30', branch: 'feat/strict-id-pipeline' }};
+        let location = {{ search: '' }};
+        function getActiveSession() {{ return (reviewData.session || 'daily').toLowerCase(); }}
+        {fn_code}
+        assert.strictEqual(getBulletinDocId(), 'test_feat_strict-id-pipeline_2026-12-30_daily');
+        reviewData = {{ session: 'daily', istDate: '2026-12-30', branch: 'main' }};
+        assert.strictEqual(getBulletinDocId(), '2026-12-30_daily');
+        reviewData = {{ firestoreDocId: 'custom_doc_123' }};
+        assert.strictEqual(getBulletinDocId(), 'custom_doc_123');
+        console.log('REVIEW_DOC_ID_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("REVIEW_DOC_ID_OK", res.stdout)
+
+        self.assertIn("actions/workflows/render-and-schedule.yml/dispatches", rev_html)
+        self.assertIn("ref: renderBranch", rev_html)
+        self.assertIn("batch_id: renderBatchId", rev_html)
+        self.assertIn("resetGhDispatchToken", rev_html)
+        self.assertIn("dRes.status === 401 || dRes.status === 403", rev_html)
+        self.assertIn("branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId}", rev_html)
+
+        audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
+        fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
+        self.assertIn("d.firestoreDocId", audio_yml)
+        self.assertIn("firestoreDocId", fetch_yml)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
