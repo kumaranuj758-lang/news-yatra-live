@@ -362,7 +362,7 @@
 
   <script id="inline-review-data">
 window.__REVIEW_DATA__ = null;
-  </script>
+</script>
   <script>
     let reviewData = null;
     let activeFilter = 'all';
@@ -405,15 +405,10 @@ window.__REVIEW_DATA__ = null;
     }
 
     function getBulletinDocId() {
-      if (reviewData?.firestoreDocId) return String(reviewData.firestoreDocId);
       const session = getActiveSession();
       const dt = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
-      const br = String(reviewData?.branch || new URLSearchParams(location.search).get('branch') || '').trim();
-      const pref = br && br !== 'main' ? `test_${br.replace(/[^A-Za-z0-9._-]+/g, '_')}_` : '';
-      return /^\d{4}-\d{2}-\d{2}$/.test(dt) ? `${pref}${dt}_${session}` : `${pref}${session}`;
+      return /^\d{4}-\d{2}-\d{2}$/.test(dt) ? `${dt}_${session}` : session;
     }
-
-    const RENDER_TRIGGER_WORKER_URL = 'https://ny-render-trigger.kumaranuj758.workers.dev';
 
     async function patchFirestoreFields(fieldsObj) {
       const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
@@ -791,18 +786,8 @@ window.__REVIEW_DATA__ = null;
     }
 
     async function setShortApproval(shortId, status) {
-      const sh = shortsListState.find((x) => (x.story_id || x.id) === shortId);
-      const bid = String(reviewData?.batch_id || '');
-      const sess = getActiveSession();
-      const sHash = sh?.script_hash || reviewData?.manifest?.items?.[shortId]?.script_hash || '';
-      shortApprovalsState[shortId] = {
-        status,
-        batch_id: bid,
-        session: sess,
-        story_id: shortId,
-        script_hash: sHash,
-        updated_at: new Date().toISOString()
-      };
+      shortApprovalsState[shortId] = { status, updated_at: new Date().toISOString() };
+      const sh = shortsListState.find((x) => x.id === shortId);
       if (sh) sh.approved = (status === 'approved');
       renderShortsReview();
       const statusEl = document.getElementById('build-status');
@@ -865,12 +850,8 @@ window.__REVIEW_DATA__ = null;
         ytTitle: manifestEntry.ytTitle || reviewData?.ytTitle || '',
         ytDescription: manifestEntry.ytDescription || reviewData?.ytDescription || '',
         ytTags: manifestEntry.ytTags || reviewData?.ytTags || '',
-        batch_id: String(reviewData?.batch_id || ''),
-        session: getActiveSession(),
         stories: slotStories.map((s) => ({
           id: s.id,
-          story_id: s.story_id || String(s.id || ''),
-          script_hash: s.script_hash || reviewData?.manifest?.items?.[s.story_id || s.id]?.script_hash || '',
           slotKey,
           headline: s.headline,
           story_type: s.story_type,
@@ -1310,8 +1291,6 @@ window.__REVIEW_DATA__ = null;
           computedSlotApprovals[m.slotKey] = {
             ...(computedSlotApprovals[m.slotKey] || {}),
             status: 'approved',
-            batch_id: String(reviewData?.batch_id || ''),
-            session: getActiveSession(),
             slotKey: m.slotKey,
             approved_at: new Date().toISOString(),
             ytTitle: m.ytTitle || reviewData?.ytTitle || '',
@@ -1323,8 +1302,6 @@ window.__REVIEW_DATA__ = null;
       slotApprovalsState = computedSlotApprovals;
       renderSlotsControlBar();
       const finalPayload = {
-        batch_id: String(reviewData?.batch_id || ''),
-        session: getActiveSession(),
         approved_at: new Date().toISOString(),
         voiceEngine,
         scheduledTime: schedInfo.slot,
@@ -1337,8 +1314,6 @@ window.__REVIEW_DATA__ = null;
         shortApprovals: shortApprovalsState,
         stories: (reviewData.stories || []).map((s) => ({
           id: s.id,
-          story_id: s.story_id || String(s.id || ''),
-          script_hash: s.script_hash || reviewData?.manifest?.items?.[s.story_id || s.id]?.script_hash || '',
           slotKey: s.slotKey || 'slot01',
           headline: s.headline,
           story_type: s.story_type,
@@ -1384,35 +1359,7 @@ window.__REVIEW_DATA__ = null;
           });
           const renderBatchDate = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
           const renderSession = getActiveSession();
-          const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
-          const renderBranch = String(reviewData?.branch || new URLSearchParams(location.search).get('branch') || 'main').trim();
-          let dispatched = false;
-          let dispatchErr = '';
-          try {
-            const dRes = await fetch(RENDER_TRIGGER_WORKER_URL, {
-              method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({
-                branch: renderBranch,
-                session: renderSession,
-                batch_date: renderBatchDate,
-                batch_id: renderBatchId
-              })
-            });
-            const wData = await dRes.json().catch(() => ({}));
-            if (dRes.ok && wData?.ok === true) {
-              dispatched = true;
-            } else {
-              dispatchErr = wData?.error ? `${dRes.status}: ${wData.error}` : `HTTP ${dRes.status}`;
-            }
-          } catch (e) {
-            dispatchErr = e.message;
-          }
-          if (dispatched) {
-            statusEl.innerHTML = `✅ मंज़ूरी सेव हो गई और <b>render-and-schedule.yml</b> (branch=<code>${renderBranch}</code>, batch_id=<code>${renderBatchId}</code>) अपने-आप ट्रिगर हो गया! <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Actions में देखें</a>`;
-          } else {
-            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई${dispatchErr ? ` (Auto-trigger: ${dispatchErr})` : ''}! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a>`;
-          }
+          statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (session=${renderSession}${renderBatchDate ? `, batch_date=${renderBatchDate}` : ''})</a>`;
         } catch (err) {
           statusEl.textContent = 'Firestore Error: ' + err.message;
         } finally {
