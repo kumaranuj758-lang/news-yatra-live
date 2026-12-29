@@ -195,6 +195,76 @@ async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, 
   return { outWebm, trimStartSec };
 }
 
+function buildInnerBumperFfmpegArgs(bgPngPath, bumperPath, introMusicPath, box, outMp4, durSec = 2.10) {
+  const bw = Math.max(2, Number(box.w || 1230) & ~1);
+  const bh = Math.max(2, Number(box.h || 676) & ~1);
+  const bx = Math.max(0, Math.round(Number(box.x || 642)));
+  const by = Math.max(0, Math.round(Number(box.y || 170)));
+  const hasMusic = Boolean(introMusicPath && fs.existsSync(introMusicPath));
+  const args = [
+    '-y',
+    '-loop', '1', '-t', String(durSec), '-i', bgPngPath,
+    '-ss', '0.05', '-t', String(durSec), '-i', bumperPath
+  ];
+  let filter = `[1:v]scale=${bw}:${bh}:force_original_aspect_ratio=decrease,pad=${bw}:${bh}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[bmp];` +
+    `[0:v][bmp]overlay=${bx}:${by}:shortest=1,format=yuv420p[vout];`;
+  if (hasMusic) {
+    args.push('-stream_loop', '-1', '-t', String(durSec), '-i', introMusicPath);
+    filter += `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},asplit=2[bmp_mix][bmp_sc];` +
+      `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},volume=0.14,afade=t=in:st=0:d=0.15,afade=t=out:st=${Math.max(0, durSec - 0.25)}:d=0.25[bg_m];` +
+      `[bg_m][bmp_sc]sidechaincompress=threshold=0.03:ratio=6:attack=25:release=300[bg_d];` +
+      `[bmp_mix][bg_d]amix=inputs=2:duration=shortest:normalize=0,alimiter=limit=0.95[aout]`;
+  } else {
+    filter += `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},alimiter=limit=0.95[aout]`;
+  }
+  args.push(
+    '-filter_complex', filter,
+    '-map', '[vout]', '-map', '[aout]',
+    '-t', String(durSec),
+    '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
+    '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
+    outMp4
+  );
+  return args;
+}
+
+async function renderInnerBumperClip(browser, htmlPath, sessionTitle, payload, bumperPath, introMusicPath, tempDir, outMp4) {
+  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
+  const bgPng = path.join(tempDir, 'bumper-shell-bg.png');
+  try {
+    const fileUrl = `file:///${htmlPath.replace(/\\/g, '/')}`;
+    await page.goto(fileUrl, { waitUntil: 'load' });
+    await page.evaluate(
+      ({ title, data }) => {
+        if (typeof window.applySessionTitle === 'function') window.applySessionTitle(title);
+        if (typeof window.setStoryData === 'function') window.setStoryData(data);
+        else if (typeof window.loadBulletinData === 'function') window.loadBulletinData(data);
+      },
+      { title: sessionTitle, data: payload }
+    );
+    await page.waitForTimeout(450);
+    const box = await page.evaluate(() => {
+      const el = document.querySelector('.visual-frame') || document.querySelector('.media-card') || document.querySelector('.main-stage');
+      if (!el) return { x: 642, y: 170, w: 1230, h: 676 };
+      const r = el.getBoundingClientRect();
+      return {
+        x: Math.round(r.left),
+        y: Math.round(r.top),
+        w: Math.round(r.width) & ~1,
+        h: Math.round(r.height) & ~1
+      };
+    });
+    await page.screenshot({ path: bgPng });
+    console.log(`Rendering inner-frame bumper at x=${box.x}, y=${box.y}, w=${box.w}, h=${box.h} (outer frame & ticker preserved)...`);
+    const ffArgs = buildInnerBumperFfmpegArgs(bgPng, bumperPath, introMusicPath, box, outMp4);
+    execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
+    return box;
+  } finally {
+    await page.close();
+  }
+}
+
 async function main() {
   const workDir = __dirname;
   const ctx = resolveRunContext(workDir, process.argv, 'render');
@@ -278,76 +348,6 @@ async function main() {
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ headless: true });
   const clipMp4s = [];
-
-function buildInnerBumperFfmpegArgs(bgPngPath, bumperPath, introMusicPath, box, outMp4, durSec = 2.10) {
-  const bw = Math.max(2, Number(box.w || 1230) & ~1);
-  const bh = Math.max(2, Number(box.h || 676) & ~1);
-  const bx = Math.max(0, Math.round(Number(box.x || 642)));
-  const by = Math.max(0, Math.round(Number(box.y || 170)));
-  const hasMusic = Boolean(introMusicPath && fs.existsSync(introMusicPath));
-  const args = [
-    '-y',
-    '-loop', '1', '-t', String(durSec), '-i', bgPngPath,
-    '-ss', '0.05', '-t', String(durSec), '-i', bumperPath
-  ];
-  let filter = `[1:v]scale=${bw}:${bh}:force_original_aspect_ratio=decrease,pad=${bw}:${bh}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p[bmp];` +
-    `[0:v][bmp]overlay=${bx}:${by}:shortest=1,format=yuv420p[vout];`;
-  if (hasMusic) {
-    args.push('-stream_loop', '-1', '-t', String(durSec), '-i', introMusicPath);
-    filter += `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},asplit=2[bmp_mix][bmp_sc];` +
-      `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},volume=0.14,afade=t=in:st=0:d=0.15,afade=t=out:st=${Math.max(0, durSec - 0.25)}:d=0.25[bg_m];` +
-      `[bg_m][bmp_sc]sidechaincompress=threshold=0.03:ratio=6:attack=25:release=300[bg_d];` +
-      `[bmp_mix][bg_d]amix=inputs=2:duration=shortest:normalize=0,alimiter=limit=0.95[aout]`;
-  } else {
-    filter += `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},alimiter=limit=0.95[aout]`;
-  }
-  args.push(
-    '-filter_complex', filter,
-    '-map', '[vout]', '-map', '[aout]',
-    '-t', String(durSec),
-    '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
-    '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k',
-    '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
-    outMp4
-  );
-  return args;
-}
-
-async function renderInnerBumperClip(browser, htmlPath, sessionTitle, payload, bumperPath, introMusicPath, tempDir, outMp4) {
-  const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-  const bgPng = path.join(tempDir, 'bumper-shell-bg.png');
-  try {
-    const fileUrl = `file:///${htmlPath.replace(/\\/g, '/')}`;
-    await page.goto(fileUrl, { waitUntil: 'load' });
-    await page.evaluate(
-      ({ title, data }) => {
-        if (typeof window.applySessionTitle === 'function') window.applySessionTitle(title);
-        if (typeof window.setStoryData === 'function') window.setStoryData(data);
-        else if (typeof window.loadBulletinData === 'function') window.loadBulletinData(data);
-      },
-      { title: sessionTitle, data: payload }
-    );
-    await page.waitForTimeout(450);
-    const box = await page.evaluate(() => {
-      const el = document.querySelector('.visual-frame') || document.querySelector('.media-card') || document.querySelector('.main-stage');
-      if (!el) return { x: 642, y: 170, w: 1230, h: 676 };
-      const r = el.getBoundingClientRect();
-      return {
-        x: Math.round(r.left),
-        y: Math.round(r.top),
-        w: Math.round(r.width) & ~1,
-        h: Math.round(r.height) & ~1
-      };
-    });
-    await page.screenshot({ path: bgPng });
-    console.log(`Rendering inner-frame bumper at x=${box.x}, y=${box.y}, w=${box.w}, h=${box.h} (outer frame & ticker preserved)...`);
-    const ffArgs = buildInnerBumperFfmpegArgs(bgPng, bumperPath, introMusicPath, box, outMp4);
-    execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
-    return box;
-  } finally {
-    await page.close();
-  }
-}
 
   let bumperClipMp4 = '';
 
