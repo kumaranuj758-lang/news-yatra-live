@@ -852,12 +852,18 @@ class TestIndicF5Core(unittest.TestCase):
                 self.assertEqual(indicf5_core.resolve_voice_ref(em, [only_normal_dir]).name, "anchor_normal.wav")
 
             # 4) Colab auto-trigger, duplicate guard, single TTS_SPEED, and test mode non-publish guard
+            import ast
             nb = json.loads((ROOT / "colab_f5_tts.ipynb").read_text(encoding="utf-8"))
+            for c_idx, cell in enumerate(nb.get("cells", [])):
+                if cell.get("cell_type") == "code":
+                    py_lines = [ln for ln in cell.get("source", []) if not ln.lstrip().startswith("!")]
+                    ast.parse("".join(py_lines), filename=f"colab_cell_{c_idx}.py")
             c2 = "".join(nb["cells"][2]["source"])
             c3 = "".join(nb["cells"][3]["source"])
             c4 = "".join(nb["cells"][4]["source"])
             self.assertIn("active_batch.json", c2)
             self.assertIn("BRANCH_NAME = 'feat/strict-id-pipeline'", c2)
+            self.assertIn("importlib.reload(indicf5_core)", c2)
             self.assertIn("DEFAULT_TTS_SPEED", c3)
             self.assertIn("GH_DISPATCH_TOKEN", c4)
             self.assertIn("_workflow_triggered.json", c4)
