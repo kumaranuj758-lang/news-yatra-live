@@ -15,10 +15,23 @@ class TestIndicF5Core(unittest.TestCase):
     def test_chunk_hindi_converts_rupee_and_percent(self):
         chunks = indicf5_core.chunk_hindi("बजट में ₹500 करोड़ का ऐलान हुआ और ब्याज दर 7.5% रही।")
         joined = " ".join(chunks)
-        self.assertIn("500 रुपये करोड़", joined)
-        self.assertIn("7.5 प्रतिशत", joined)
+        self.assertIn("पांच सौ रुपये करोड़", joined)
+        self.assertIn("सात दशमलव पांच प्रतिशत", joined)
         self.assertNotIn("₹", joined)
         self.assertNotIn("%", joined)
+
+    def test_normalize_hindi_dates_ordinals_times_units_and_acronyms(self):
+        sample = "29/12/2026 को सुबह 6:30 AM पर 10वीं कक्षा और UPI से 12 km दूर 42°C तापमान रहा।"
+        joined = " ".join(indicf5_core.chunk_hindi(sample))
+        self.assertIn("उनतीस दिसंबर दो हजार छब्बीस", joined)
+        self.assertIn("छह बजकर तीस मिनट सुबह", joined)
+        self.assertIn("दसवीं", joined)
+        self.assertIn("यूपीआई", joined)
+        self.assertIn("बारह किलोमीटर", joined)
+        self.assertIn("बयालीस डिग्री सेल्सियस", joined)
+        # Ensure no Latin letters or digits remain
+        import re
+        self.assertEqual(re.findall(r"[A-Za-z0-9\u0966-\u096F]+", joined), [])
 
     def test_chunk_hindi_merges_short_chunks(self):
         chunks = indicf5_core.chunk_hindi("नमस्कार! आज बड़ी खबर सामने आई है और देश की अर्थव्यवस्था मजबूत हुई है।")
@@ -38,6 +51,15 @@ class TestIndicF5Core(unittest.TestCase):
             self.assertEqual(indicf5_core.get_ref_transcript(Path("anchor_normal.wav"), texts), "नमस्कार।")
             with self.assertRaises(ValueError):
                 indicf5_core.get_ref_transcript(Path("anchor_aggressive.wav"), texts)
+
+    def test_rejects_ref_clip_over_10_seconds(self):
+        from unittest.mock import patch
+        with tempfile.TemporaryDirectory() as td:
+            wav = Path(td) / "long_ref.wav"
+            wav.write_bytes(b"RIFF0000WAVE")
+            with patch.object(indicf5_core, "get_audio_duration", return_value=12.4):
+                with self.assertRaises(ValueError):
+                    indicf5_core.prepare_ref_clip(wav, "normal", Path(td))
 
     def test_two_story_plus_one_short_queue_e2e_dry(self):
         sample = {

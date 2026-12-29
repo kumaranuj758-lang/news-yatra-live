@@ -425,7 +425,7 @@ async function main() {
       );
 
       const storyMp4 = path.join(ctx.clipsDir, `story_${String(i + 1).padStart(2, '0')}.mp4`);
-      const BGM_LEVELS = { aggressive: 0.16, normal: 0.12, emotional: 0.06 };
+      const BGM_LEVELS = { aggressive: 0.14, normal: 0.10, emotional: 0.06 };
       const emotionKey = String(s.emotion || 'normal').trim().toLowerCase();
       const bgmVol = BGM_LEVELS[emotionKey] || BGM_LEVELS.normal;
       const fadeOutStart = Math.max(0, Number((clipSec - 0.5).toFixed(3)));
@@ -441,7 +441,7 @@ async function main() {
           `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},asplit=2[vo_mix][vo_sc];` +
           `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:1.2,volume=0.55[sfx];` +
           `[3:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=${bgmVol},afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=0.5[bg_shaped];` +
-          `[bg_shaped][vo_sc]sidechaincompress=threshold=0.05:ratio=6:attack=50:release=400[bg_ducked];` +
+          `[bg_shaped][vo_sc]sidechaincompress=threshold=0.025:ratio=8:attack=30:release=450[bg_ducked];` +
           `[vo_mix][sfx][bg_ducked]amix=inputs=3:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`
         );
       } else if (trimmedVoPath && fs.existsSync(trimmedVoPath)) {
@@ -451,7 +451,7 @@ async function main() {
           '-filter_complex',
           `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},asplit=2[vo_mix][vo_sc];` +
           `[2:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${clipSec},volume=${bgmVol},afade=t=in:st=0:d=0.4,afade=t=out:st=${fadeOutStart}:d=0.5[bg_shaped];` +
-          `[bg_shaped][vo_sc]sidechaincompress=threshold=0.05:ratio=6:attack=50:release=400[bg_ducked];` +
+          `[bg_shaped][vo_sc]sidechaincompress=threshold=0.025:ratio=8:attack=30:release=450[bg_ducked];` +
           `[vo_mix][bg_ducked]amix=inputs=2:duration=longest:dropout_transition=0:normalize=0,alimiter=limit=0.95[aout]`
         );
       } else {

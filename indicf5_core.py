@@ -25,15 +25,176 @@ EMOTION_PROFILES = {
 }
 
 
+_HINDI_0_19 = [
+    "शून्य", "एक", "दो", "तीन", "चार", "पांच", "छह", "सात", "आठ", "नौ",
+    "दस", "ग्यारह", "बारह", "तेरह", "चौदह", "पंद्रह", "सोलह", "सत्रह", "अठारह", "उन्नीस",
+]
+_HINDI_20_99 = [
+    "", "", "बीस", "इक्कीस", "बाईस", "तेईस", "चौबीस", "पच्चीस", "छब्बीस", "सत्ताईस", "अट्ठाईस", "उनतीस",
+    "तीस", "इकतीस", "बत्तीस", "तैंतीस", "चौंतीस", "पैंतीस", "छत्तीस", "सैंतीस", "अड़तीस", "उनतालीस",
+    "चालीस", "इकतालीस", "बयालीस", "तैंतालीस", "चवालीस", "पैंतालीस", "छियालीस", "सैंतालीस", "अड़तालीस", "उनचास",
+    "पचास", "इक्यावन", "बावन", "तिरपन", "चौवन", "पचपन", "छप्पन", "सत्तावन", "अट्ठावन", "उनसठ",
+    "साठ", "इकसठ", "बासठ", "तिरसठ", "चौंसठ", "पैंसठ", "छियासठ", "सड़सठ", "अड़सठ", "उनहत्तर",
+    "सत्तर", "इकहत्तर", "बहत्तर", "तिहत्तर", "चौहत्तर", "पचहत्तर", "छिहत्तर", "सतहत्तर", "अठहत्तर", "उनासी",
+    "अस्सी", "इक्यासी", "बयासी", "तिरासी", "चौरासी", "पचासी", "छियासी", "सत्तासी", "अट्ठासी", "नवासी",
+    "नब्बे", "इक्यानवे", "बानवे", "तिरानवे", "चौरानवे", "पचानवे", "छियानवे", "सत्तानवे", "अट्ठानवे", "निन्यानवे",
+]
+_HINDI_MONTHS = {
+    1: "जनवरी", 2: "फरवरी", 3: "मार्च", 4: "अप्रैल", 5: "मई", 6: "जून",
+    7: "जुलाई", 8: "अगस्त", 9: "सितंबर", 10: "अक्टूबर", 11: "नवंबर", 12: "दिसंबर",
+}
+_HINDI_ORDINALS = {
+    1: "पहली", 2: "दूसरी", 3: "तीसरी", 4: "चौथी", 5: "पांचवीं",
+    6: "छठी", 7: "सातवीं", 8: "अठवीं", 9: "नौवीं", 10: "दसवीं",
+    11: "ग्यारहवीं", 12: "बारहवीं",
+}
+_ACRONYM_MAP = {
+    "UPI": "यूपीआई", "RBI": "आरबीआई", "PM": "पीएम", "CM": "सीएम", "AI": "एआई",
+    "BJP": "बीजेपी", "GST": "जीएसटी", "OTP": "ओटीपी", "ATM": "एटीएम", "SIM": "सिम",
+    "SMS": "एसएमएस", "CCTV": "सीसीटीवी", "FIR": "एफआईआर", "IMD": "आईएमडी",
+    "ISRO": "इसरो", "BCCI": "बीसीसीआई", "NH": "एनएच", "MP": "एमपी", "MLA": "एमएलए",
+    "LED": "एलईडी", "GPS": "जीपीएस", "WIFI": "वाईफाई", "APP": "ऐप",
+    "WHATSAPP": "व्हाट्सएप", "INSTAGRAM": "इंस्टाग्राम", "YOUTUBE": "यूट्यूब",
+    "FACEBOOK": "फेसबुक", "LIVE": "लाइव", "BREAKING": "ब्रेकिंग", "NEWS": "न्यूज़",
+    "YATRA": "यात्रा", "CRPF": "सीआरपीएफ", "NDRF": "एनडीआरएफ", "CBSE": "सीबीएसई",
+    "JAC": "जैक", "IIT": "आईआईटी", "NIT": "एनआईटी", "AIIMS": "एम्स",
+    "COVID": "कोविड", "GDP": "जीडीपी", "EMI": "ईएमआई", "KYC": "केवाईसी",
+    "PAN": "पैन", "AADHAAR": "आधार", "EV": "ईवी", "SUV": "एसयूवी",
+    "HIGH": "हाई", "COURT": "कोर्ट", "SUPREME": "सुप्रीम", "POLICE": "पुलिस",
+    "ALERT": "अलर्ट", "UPDATE": "अपडेट", "REPORT": "रिपोर्ट", "DIGITAL": "डिजिटल",
+    "ONLINE": "ऑनलाइन", "OFFLINE": "ऑफलाइन", "BANK": "बैंक", "LOAN": "लोन",
+    "TAX": "टैक्स", "DATA": "डेटा", "SMART": "स्मार्ट", "PHONE": "फोन",
+    "TRAIN": "ट्रेन", "BUS": "बस", "METRO": "मेट्रो", "AIRPORT": "एयरपोर्ट",
+    "HIGHWAY": "हाईवे", "GOLD": "गोल्ड", "SILVER": "सिल्वर", "PETROL": "पेट्रोल",
+    "DIESEL": "डीजल", "LPG": "एलपीजी", "CNG": "सीएनजी",
+}
+_LETTER_HINDI = {
+    "A": "ए", "B": "बी", "C": "सी", "D": "डी", "E": "ई", "F": "एफ", "G": "जी",
+    "H": "एच", "I": "आई", "J": "जे", "K": "के", "L": "एल", "M": "एम", "N": "एन",
+    "O": "ओ", "P": "पी", "Q": "क्यू", "R": "आर", "S": "एस", "T": "टी", "U": "यू",
+    "V": "वी", "W": "डब्ल्यू", "X": "एक्स", "Y": "वाई", "Z": "जेड",
+}
+_PHONETIC_CONS = {
+    "b": "ब", "c": "क", "d": "ड", "f": "फ", "g": "ग", "h": "ह", "j": "ज",
+    "k": "क", "l": "ल", "m": "म", "n": "न", "p": "प", "q": "क", "r": "र",
+    "s": "स", "t": "ट", "v": "व", "w": "व", "x": "क्स", "y": "य", "z": "ज",
+}
+_PHONETIC_VOWELS = {"a": "अ", "e": "ए", "i": "इ", "o": "ओ", "u": "उ"}
+
+
+def int_to_hindi_words(n: int) -> str:
+    if n < 0:
+        return "माइनस " + int_to_hindi_words(-n)
+    if n < 20:
+        return _HINDI_0_19[n]
+    if n < 100:
+        return _HINDI_20_99[n - 18]
+    if n < 1000:
+        q, r = divmod(n, 100)
+        return f"{_HINDI_0_19[q]} सौ" + (f" {int_to_hindi_words(r)}" if r else "")
+    if n < 100000:
+        q, r = divmod(n, 1000)
+        return f"{int_to_hindi_words(q)} हजार" + (f" {int_to_hindi_words(r)}" if r else "")
+    if n < 10000000:
+        q, r = divmod(n, 100000)
+        return f"{int_to_hindi_words(q)} लाख" + (f" {int_to_hindi_words(r)}" if r else "")
+    q, r = divmod(n, 10000000)
+    return f"{int_to_hindi_words(q)} करोड़" + (f" {int_to_hindi_words(r)}" if r else "")
+
+
+def number_str_to_hindi(num_str: str) -> str:
+    s = num_str.translate(str.maketrans("०१२३४५६७८९", "0123456789")).replace(",", "").strip()
+    if "." in s:
+        whole_s, frac_s = s.split(".", 1)
+        whole_w = int_to_hindi_words(int(whole_s or "0"))
+        frac_w = " ".join(_HINDI_0_19[int(ch)] for ch in frac_s if ch.isdigit())
+        return f"{whole_w} दशमलव {frac_w}".strip()
+    return int_to_hindi_words(int(s or "0"))
+
+
+def english_token_to_devanagari(tok: str) -> str:
+    upper = tok.upper()
+    if upper in _ACRONYM_MAP:
+        return _ACRONYM_MAP[upper]
+    if tok.isupper() and 2 <= len(tok) <= 6:
+        return "".join(_LETTER_HINDI.get(ch, ch) for ch in upper)
+    # Fallback phonetic transliteration for remaining Latin words
+    out = []
+    i = 0
+    low = tok.lower()
+    while i < len(low):
+        ch = low[i]
+        if ch in _PHONETIC_VOWELS:
+            out.append(_PHONETIC_VOWELS[ch])
+        elif ch in _PHONETIC_CONS:
+            out.append(_PHONETIC_CONS[ch])
+        i += 1
+    return "".join(out) or tok
+
+
 def convert_symbols_to_hindi(text: str) -> str:
-    """Convert currency and percentage symbols into spoken Hindi words before cleaning."""
-    out = text or ""
-    # ₹500 करोड़ -> 500 रुपये करोड़ ; ₹ 500 -> 500 रुपये ; standalone ₹ -> रुपये
+    """Convert dates, times, ordinals, units, numbers, and English words/acronyms into Devanagari."""
+    out = (text or "").translate(str.maketrans("०१२३४५६७८९", "0123456789"))
+    # Currency & percentage
     out = re.sub(r"₹\s*([0-9]+(?:[.,][0-9]+)?)", r"\1 रुपये", out)
     out = out.replace("₹", " रुपये ")
-    # 7.5% -> 7.5 प्रतिशत ; standalone % -> प्रतिशत
     out = re.sub(r"([0-9]+(?:[.,][0-9]+)?)\s*%", r"\1 प्रतिशत", out)
     out = out.replace("%", " प्रतिशत ")
+
+    # Dates: DD/MM/YYYY or DD-MM-YYYY
+    def _repl_date(m):
+        d, mo, y = int(m.group(1)), int(m.group(2)), int(m.group(3))
+        month_hi = _HINDI_MONTHS.get(mo, str(mo))
+        return f" {int_to_hindi_words(d)} {month_hi} {int_to_hindi_words(y)} "
+    out = re.sub(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", _repl_date, out)
+
+    # Times: HH:MM (AM/PM)
+    def _repl_time(m):
+        h, mi = int(m.group(1)), int(m.group(2))
+        ampm = (m.group(3) or "").strip().upper()
+        suffix = " सुबह" if ampm == "AM" else (" शाम" if ampm == "PM" and h < 8 else (" रात" if ampm == "PM" else ""))
+        if mi == 0:
+            return f" {int_to_hindi_words(h)} बजे{suffix} "
+        return f" {int_to_hindi_words(h)} बजकर {int_to_hindi_words(mi)} मिनट{suffix} "
+    out = re.sub(r"\b(\d{1,2}):(\d{2})\s*(AM|PM)?\b", _repl_time, out, flags=re.IGNORECASE)
+
+    # Hindi/English ordinals: 10वीं, 1ला, 2री, 1st, 2nd, 3rd, 4th
+    def _repl_hi_ord(m):
+        n = int(m.group(1))
+        suf = m.group(2)
+        if n in _HINDI_ORDINALS and suf in {"वीं", "ली", "री", "थी", "ठी"}:
+            return _HINDI_ORDINALS[n]
+        base = int_to_hindi_words(n)
+        if suf in {"ला", "रा", "था", "ठा", "वां"}:
+            return base + ("वां" if n > 6 or n == 5 else suf)
+        return base + ("वीं" if n > 6 or n == 5 else suf)
+    out = re.sub(r"(?<!\d)(\d+)(वीं|वां|वें|ला|ली|रा|री|था|थी|ठा|ठी)(?=\s|$|[।,.!?])", _repl_hi_ord, out)
+    out = re.sub(r"\b(\d+)(?:st|nd|rd|th)\b", lambda m: _HINDI_ORDINALS.get(int(m.group(1)), int_to_hindi_words(int(m.group(1))) + "वां"), out, flags=re.IGNORECASE)
+
+    # Units (both Hindi short forms and English)
+    unit_patterns = [
+        (r"(\d+(?:\.\d+)?)\s*°\s*[cC]\b", r"\1 डिग्री सेल्सियस"),
+        (r"(\d+(?:\.\d+)?)\s*(?:किमी|km)\b", r"\1 किलोमीटर"),
+        (r"(\d+(?:\.\d+)?)\s*(?:किग्रा|kg)\b", r"\1 किलोग्राम"),
+        (r"(\d+(?:\.\d+)?)\s*cm\b", r"\1 सेंटीमीटर"),
+        (r"(\d+(?:\.\d+)?)\s*mm\b", r"\1 मिलीमीटर"),
+        (r"(\d+(?:\.\d+)?)\s*GB\b", r"\1 जीबी"),
+        (r"(\d+(?:\.\d+)?)\s*MB\b", r"\1 एमबी"),
+        (r"(\d+(?:\.\d+)?)\s*Cr\b", r"\1 करोड़"),
+    ]
+    for pat, rep in unit_patterns:
+        out = re.sub(pat, rep, out, flags=re.IGNORECASE)
+
+    # All remaining numbers (integers & decimals)
+    out = re.sub(r"\b\d+(?:\.\d+)?\b", lambda m: number_str_to_hindi(m.group(0)), out)
+
+    # English words & acronyms -> Devanagari
+    out = re.sub(r"\b[A-Za-z][A-Za-z0-9]*\b", lambda m: english_token_to_devanagari(m.group(0)), out)
+
+    # Log any leftover Latin letters or digits
+    leftovers = re.findall(r"[A-Za-z]+|[0-9\u0966-\u096F]+", out)
+    if leftovers:
+        print(f"[TTS Normalize] Leftover Latin/digits: {leftovers}")
     return out
 
 
@@ -134,9 +295,9 @@ def prepare_ref_clip(src_wav: Path, emotion: str, cache_dir: Path) -> Path:
         return out_ref
     dur = get_audio_duration(src_wav)
     if dur > 10.0:
-        print(
-            f"⚠️ WARNING: Reference clip '{src_wav.name}' is {dur:.2f}s (> 10s). "
-            "Please trim it manually at a sentence boundary so it stays under 10s without cutting a sentence."
+        raise ValueError(
+            f"Reference clip '{src_wav.name}' is {dur:.2f}s (> 10.0s). "
+            "Rejecting clip: please trim it at a sentence boundary so it stays under 10 seconds."
         )
     subprocess.run(
         [

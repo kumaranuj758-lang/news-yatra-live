@@ -751,8 +751,8 @@ async function buildAnchorNarration(headline, description, articleBody, bullets,
   }
 
   try {
-    const prompt = `You are an experienced, natural-sounding Hindi news anchor for "News Yatra".
-Rewrite the given news story in simple, spoken, human-like Hindi (~105 to 140 words, 45-60 seconds of speaking time) strictly based ONLY on the provided article facts. Do NOT invent or assume extra details.
+    const prompt = `You are a calm, natural-sounding Hindi TV news anchor for "News Yatra".
+Rewrite the given news story in simple, everyday spoken Hindi strictly based ONLY on the provided article facts. Do NOT invent, pad, or assume extra details.
 
 Return ONLY valid JSON with these exact keys:
 {"emotion": "normal|aggressive|emotional", "script": "..."}
@@ -763,13 +763,14 @@ Emotion rules:
 - "normal": standard government updates, weather, education, schemes, routine civic news.
 
 Script rules:
-1. Ban repetitive clichés: NEVER use "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "कमेंट में अपनी राय ज़रूर दें", or canned filler closing lines.
-2. Vary the opening (Hook): Jump straight into the main issue, a surprising fact, or how it directly affects the viewer, naming the exact city, district, or locality from the article (never generically say "झारखंड में..." when a specific city/area is in the facts). Never repeat the exact headline verbatim.
-3. Match the tone to the news and emotion.
-4. Smart pauses for AI voice: Place commas (,) and dashes (—) where a real human would naturally pause or emphasize a point.
-5. Natural factual endings (NO sign-offs): STRICTLY FORBIDDEN to end with any sign-off, outro, or channel promotion such as "ऐसे ही ताज़ा और भरोसेमंद अपडेट्स के लिए जुड़े रहिए News Yatra के साथ", "जुड़े रहिए", "देखते रहिए", or "सब्सक्राइब करें". End naturally on the final factual sentence or update so back-to-back stories flow smoothly like a real TV news broadcast. Do NOT force a question at the end.
-6. Cleanliness & Time-Agnostic: NEVER mention specific clock times or time-of-day greetings like "सुबह 9 बजे", "दोपहर 12 बजे", or "शाम 6 बजे". No links, no source citations, no channel promotions, no markdown, no bullets, no emojis, no quotes. NEVER mention "Google News", "गूगल न्यूज़", "वैश्विक समाचार स्रोतों", "RSS", or any publisher names (inextlive, Dainik Jagran, Prabhat Khabar, Amar Ujala, ETV Bharat, etc.).
-7. Fix stuttering/duplicate city prefixes (never write "जमशेदपुर में जमशेदपुर में...").
+1. Short sentences & everyday words: Keep sentences crisp (8–16 words each). State each fact ONLY ONCE. Zero dramatic filler or hype.
+2. Length matches facts: Target 75–115 words when full facts exist; if the source has only a few facts, write a concise 45–70 word report instead of padding.
+3. Ban repetitive clichés: NEVER use "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "कमेंट में अपनी राय ज़रूर दें", "खास रिपोर्ट", or canned filler closing lines.
+4. Vary the opening (Hook): Jump straight into the main issue or viewer impact, naming the exact city/district from the facts. Never repeat the exact headline verbatim.
+5. Smart pauses: Place commas (,) and dashes (—) where a calm TV anchor would naturally pause.
+6. Natural factual endings (NO sign-offs): STRICTLY FORBIDDEN to end with "जुड़े रहिए", "देखते रहिए", "सब्सक्राइब करें", or any channel outro. End cleanly on the final factual sentence.
+7. Cleanliness & Time-Agnostic: No clock times ("सुबह 9 बजे"), no links, no markdown, no bullets, no emojis, no quotes, and NO publisher/Google News/RSS names.
+8. Fix stuttering/duplicate city prefixes (never write "जमशेदपुर में जमशेदपुर में...").
 
 Location: ${loc}
 Headline: ${headline}
@@ -816,7 +817,7 @@ Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
   }
 }
 
-async function buildAnchorNarrationBatch(batchItems) {
+async function buildAnchorNarrationBatch(batchItems, usedOpenings = []) {
   const results = new Map();
   if (!Array.isArray(batchItems) || !batchItems.length) return results;
 
@@ -826,17 +827,20 @@ async function buildAnchorNarrationBatch(batchItems) {
     headline: it.headline,
     facts: stripPublisher(it.bodyText || it.cleanDesc || '').slice(0, 550)
   }));
+  const avoidOpenings = usedOpenings.slice(-12);
 
-  const prompt = `You are an experienced Hindi TV news anchor for "News Yatra".
-Rewrite EACH of the ${compactInput.length} news stories below in simple, spoken, human-like Hindi (~105 to 140 words per story) strictly using ONLY the provided facts.
+  const prompt = `You are a calm, natural Hindi TV news anchor for "News Yatra".
+Rewrite EACH of the ${compactInput.length} news stories below in simple, everyday spoken Hindi strictly using ONLY the provided facts (no invented facts, no dramatic filler).
 
 Return ONLY valid JSON:
 {"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
 
 Rules:
-- emotion: "aggressive" (crime/arrests/protests/scams/heated debate), "emotional" (tragedy/deaths/accidents/relief), or "normal" (govt/weather/schemes/civic).
-- Ban clichés ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं"), sign-offs ("जुड़े रहिए", "सब्सक्राइब करें"), clock times, markdown, quotes, and publisher/Google News/RSS names.
-- Jump straight into the impact/fact naming the city/district, use natural commas/dashes for voice pauses, and end on a factual sentence.
+- Short sentences (8–16 words), everyday Hindi words, state each fact ONLY ONCE.
+- If a story has few facts, keep it concise (45–70 words) instead of padding; otherwise 75–115 words.
+- Vary openings across every story! Do NOT start any story with a phrase similar to these already-used openings: ${JSON.stringify(avoidOpenings)}
+- emotion: "aggressive" (crime/arrests/protests/scams), "emotional" (tragedy/deaths/accidents/relief), or "normal" (govt/weather/schemes/civic).
+- Ban clichés ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), sign-offs ("जुड़े रहिए", "सब्सक्राइब करें"), clock times, markdown, quotes, and publisher/Google News/RSS names.
 
 Stories:
 ${JSON.stringify(compactInput)}`;
@@ -877,12 +881,54 @@ ${JSON.stringify(compactInput)}`;
       const em = String(row?.emotion || '').toLowerCase().trim();
       const emotion = ['normal', 'aggressive', 'emotional'].includes(em) ? em : 'normal';
       results.set(it.idx, { script: aiText, emotion, aiStatus: 'Gemini OK' });
+      usedOpenings.push(aiText.split(/[।,]/)[0].trim().slice(0, 60));
     } else {
       const single = await buildAnchorNarration(it.headline, it.cleanDesc, it.bodyText, [], it.loc);
       results.set(it.idx, single);
+      if (single.script) usedOpenings.push(single.script.split(/[।,]/)[0].trim().slice(0, 60));
     }
   }
   return results;
+}
+
+/**
+ * Second LLM pass: remove repetition, filler, and unnatural phrasing without adding new facts.
+ */
+async function polishAnchorScriptsBatch(narrationMap) {
+  if (!narrationMap || !narrationMap.size || !GEMINI_KEYS.length || geminiExhausted) return;
+  const entries = Array.from(narrationMap.entries());
+  for (let i = 0; i < entries.length; i += 5) {
+    const slice = entries.slice(i, i + 5).map(([idx, val]) => ({ idx, script: val.script }));
+    const prompt = `Edit these Hindi TV news scripts for a calm, natural anchor delivery.
+Rules:
+- Remove any repeated facts, dramatic filler, or unnatural/robotic phrasing.
+- Keep sentences short and everyday Hindi.
+- STRICTLY DO NOT add any new facts, numbers, or names not already in the script.
+Return ONLY valid JSON: {"items": [{"idx": 0, "script": "..."}]}
+Scripts:
+${JSON.stringify(slice)}`;
+    try {
+      const res = await callGemini(
+        { contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } },
+        20000
+      );
+      if (!res.ok) continue;
+      const raw = (res.data?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/, '');
+      const parsed = JSON.parse(raw);
+      const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
+      for (const row of arr) {
+        const k = Number(row?.idx);
+        const cleaned = stripMetaPhrases(String(row?.script || '').replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim());
+        if (narrationMap.has(k) && cleaned.length > 25) {
+          narrationMap.get(k).script = cleaned;
+        }
+      }
+    } catch (e) {
+      console.warn(`[Polish Pass 2 skipped] ${e.message}`);
+    }
+  }
 }
 
 async function fetchRss(source, categoryKey) {
@@ -1009,20 +1055,7 @@ async function main() {
   const earlyCtx = resolveRunContext(workDir, process.argv, 'fetch');
   await notifyTelegram(`News Yatra [${earlyCtx.session}] started: Fetching fresh stories & scripts...`);
 
-  const cachedScriptsByKey = new Map();
-  for (const candPath of [path.join(earlyCtx.runDir, 'stories.json'), path.join(workDir, 'stories.json')]) {
-    if (!fs.existsSync(candPath)) continue;
-    try {
-      const prev = JSON.parse(fs.readFileSync(candPath, 'utf8'));
-      if (prev.istDate === earlyCtx.istDate && Array.isArray(prev.stories)) {
-        for (const ps of prev.stories) {
-          if (!ps.anchorScript || (ps.aiStatus && ps.aiStatus !== 'Gemini AI' && ps.aiStatus !== 'Groq AI')) continue;
-          if (ps.sourceUrl) cachedScriptsByKey.set(String(ps.sourceUrl).trim(), ps);
-          if (ps.headline) cachedScriptsByKey.set(String(ps.headline).trim().toLowerCase().slice(0, 50), ps);
-        }
-      }
-    } catch {}
-  }
+  // Do NOT reuse cached old-style scripts (always draft fresh calm anchor scripts)
   const prevUrls = new Set();
   const prevNorms = new Set();
   const prevHeadlines = [];
@@ -1114,25 +1147,28 @@ async function main() {
       const fullText = `${cleanHeadline} ${cleanDesc}`;
       const details = await fetchArticleDetails(item.sourceUrl);
       const loc = detectLocation(fullText);
-      const cachedHit = (item.sourceUrl && cachedScriptsByKey.get(String(item.sourceUrl).trim()))
-        || cachedScriptsByKey.get(cleanHeadline.trim().toLowerCase().slice(0, 50));
-      preparedMeta.push({ item, cleanHeadline, cleanDesc, fullText, details, loc, cachedHit });
-      if (!cachedHit && aiRewritesCount < MAX_AI_REWRITES) {
+      preparedMeta.push({ item, cleanHeadline, cleanDesc, fullText, details, loc });
+      if (aiRewritesCount < MAX_AI_REWRITES) {
         aiRewritesCount++;
         pendingAi.push({ idx, headline: cleanHeadline, cleanDesc, bodyText: details.bodyText, loc });
       }
     }
 
     const narrationByIdx = new Map();
+    const usedOpenings = [];
     for (let b = 0; b < pendingAi.length; b += 5) {
       const chunk = pendingAi.slice(b, b + 5);
       console.log(`[Batch AI Rewrite] Processing stories ${b + 1}-${b + chunk.length} of ${pendingAi.length}...`);
-      const batchRes = await buildAnchorNarrationBatch(chunk);
+      const batchRes = await buildAnchorNarrationBatch(chunk, usedOpenings);
       for (const [k, v] of batchRes.entries()) narrationByIdx.set(k, v);
+    }
+    if (narrationByIdx.size > 0) {
+      console.log(`[Batch AI Polish Pass 2] Refining ${narrationByIdx.size} scripts for repetition & flow...`);
+      await polishAnchorScriptsBatch(narrationByIdx);
     }
 
     for (let idx = 0; idx < unique.length; idx++) {
-    const { item, cleanHeadline, cleanDesc, fullText, details, loc, cachedHit } = preparedMeta[idx];
+    const { item, cleanHeadline, cleanDesc, fullText, details, loc } = preparedMeta[idx];
     const orderKey = classifyStory(fullText, item.categoryKey);
     const orderObj = BROADCAST_ORDER.find((o) => o.key === orderKey) || BROADCAST_ORDER[0];
 
@@ -1144,11 +1180,7 @@ async function main() {
     );
 
     let anchorScript, emotion, aiStatus;
-    if (cachedHit) {
-      anchorScript = cachedHit.anchorScript;
-      emotion = cachedHit.emotion || 'normal';
-      aiStatus = cachedHit.aiStatus || 'Gemini AI';
-    } else if (narrationByIdx.has(idx)) {
+    if (narrationByIdx.has(idx)) {
       ({ script: anchorScript, emotion, aiStatus } = narrationByIdx.get(idx));
     } else {
       anchorScript = cleanDesc ? `${cleanHeadline}। ${cleanDesc.slice(0, 220)}` : cleanHeadline;
