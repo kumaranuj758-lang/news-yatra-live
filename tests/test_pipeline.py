@@ -518,6 +518,9 @@ class TestIndicF5Core(unittest.TestCase):
 
         audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
         self.assertIn("?v=${BATCH_ID}", audio_yml)
+        self.assertIn("Waiting for Google Colab audio... attempt", audio_yml)
+        render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("Waiting for Google Colab audio... attempt", render_yml)
 
     def test_strict_news_dedup_and_audio_id_lock(self):
         import subprocess

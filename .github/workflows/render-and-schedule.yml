@@ -354,6 +354,8 @@ jobs:
       - name: Verify Shorts audio files exist (short_*.mp3)
         id: shorts_audio
         if: inputs.render_shorts != false
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
           if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
@@ -364,8 +366,24 @@ jobs:
               echo "Copied pre-generated Shorts audio from $ALT_AUDIO -> $RUN_AUDIO"
             fi
           fi
+          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1 && [ -n "$HF_TOKEN" ]; then
+            HAS_EXPECTED_SHORTS=$(node -e "try{const d=require('./stories.json'); console.log((d.shorts||[]).length>0?'true':'false')}catch{console.log('false')}")
+            if [ "$HAS_EXPECTED_SHORTS" = "true" ]; then
+              pip install -q --upgrade huggingface_hub
+              MAX_ATTEMPTS=30
+              for i in $(seq 1 $MAX_ATTEMPTS); do
+                echo "Waiting for Google Colab audio... attempt ${i}/${MAX_ATTEMPTS}"
+                if python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$RUN_AUDIO" && ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
+                  break
+                fi
+                if [ "$i" -lt "$MAX_ATTEMPTS" ]; then
+                  sleep 20
+                fi
+              done
+            fi
+          fi
           if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
-            echo "⚠️ No short_*.mp3 found; skipping Shorts rendering for this batch."
+            echo "⚠️ No short_*.mp3 found after waiting; skipping Shorts rendering for this batch."
             echo "has_shorts=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi

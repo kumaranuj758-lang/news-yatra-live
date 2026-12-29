@@ -244,14 +244,44 @@ jobs:
             node firebase-sync.js --mark-colab-notified --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }} --batch-id="$BATCH_ID" || true
           fi
 
+      - name: Wait for Google Colab audio on Hugging Face (up to 10 min)
+        id: colab_wait
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.gate.outputs.tts_mode == 'colab' || steps.gate.outputs.tts_mode == 'auto')
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          K_STATUS=""
+          if [ -f .kaggle_status ]; then K_STATUS=$(cat .kaggle_status); fi
+          if [ "$K_STATUS" = "kaggle_running" ] || [ -z "$HF_TOKEN" ]; then
+            echo "has_audio=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          IST_DATE=$(node -e "try{console.log(require('./stories.json').istDate||'')}catch{}" || echo "${{ steps.gate.outputs.batch_date }}")
+          if [ -z "$IST_DATE" ]; then IST_DATE="${{ steps.gate.outputs.batch_date }}"; fi
+          AUDIO_DIR="output/${IST_DATE}_${{ steps.gate.outputs.session }}/audio"
+          MAX_ATTEMPTS=30
+          for i in $(seq 1 $MAX_ATTEMPTS); do
+            echo "Waiting for Google Colab audio... attempt ${i}/${MAX_ATTEMPTS}"
+            if python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$AUDIO_DIR"; then
+              node generate-audio.js --session=${{ steps.gate.outputs.session }} --date="$IST_DATE" --durations-only
+              echo "has_audio=true" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
+            if [ "$i" -lt "$MAX_ATTEMPTS" ]; then
+              sleep 20
+            fi
+          done
+          echo "Colab audio not uploaded within 10m; next 30m check will pick it up."
+          echo "has_audio=false" >> "$GITHUB_OUTPUT"
+
       - name: Push Firestore ready_for_review & upload complete draft+audio artifact
-        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        if: steps.gate.outputs.should_run == 'true' && (steps.audio_check.outputs.has_audio == 'true' || steps.colab_wait.outputs.has_audio == 'true')
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --push-draft --status=ready_for_review --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }}
 
       - name: Upload draft bulletin, candidate images & audio
-        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        if: steps.gate.outputs.should_run == 'true' && (steps.audio_check.outputs.has_audio == 'true' || steps.colab_wait.outputs.has_audio == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: news-yatra-drafts-${{ steps.gate.outputs.batch_date }}-${{ steps.gate.outputs.session }}
@@ -266,7 +296,7 @@ jobs:
           retention-days: 7
 
       - name: Prepare public-review bundle for GitHub Pages (preserve previous dates)
-        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        if: steps.gate.outputs.should_run == 'true' && (steps.audio_check.outputs.has_audio == 'true' || steps.colab_wait.outputs.has_audio == 'true')
         run: |
           BATCH_DATE="${{ steps.gate.outputs.batch_date }}"
           rm -rf public-review
@@ -304,7 +334,7 @@ jobs:
           touch public-review/.nojekyll
 
       - name: Deploy Co-Review Panel to GitHub Pages
-        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        if: steps.gate.outputs.should_run == 'true' && (steps.audio_check.outputs.has_audio == 'true' || steps.colab_wait.outputs.has_audio == 'true')
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -313,7 +343,7 @@ jobs:
           keep_files: true
 
       - name: Send Telegram approval link (manual approval required before render)
-        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio == 'true'
+        if: steps.gate.outputs.should_run == 'true' && (steps.audio_check.outputs.has_audio == 'true' || steps.colab_wait.outputs.has_audio == 'true')
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
