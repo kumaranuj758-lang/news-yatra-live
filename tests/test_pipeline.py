@@ -493,6 +493,51 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("LIVE_OVERLAY_OK", res.stdout)
 
+    def test_torchaudio_soundfile_patch_and_review_freshness_guards(self):
+        import types
+        fake_ta = types.ModuleType("torchaudio")
+        fake_ta.load = lambda *a, **kw: None
+        fake_sf = types.ModuleType("soundfile")
+        fake_np = types.ModuleType("numpy")
+        fake_torch = types.ModuleType("torch")
+        orig_ta = sys.modules.get("torchaudio")
+        orig_sf = sys.modules.get("soundfile")
+        orig_np = sys.modules.get("numpy")
+        orig_torch = sys.modules.get("torch")
+        sys.modules["torchaudio"] = fake_ta
+        sys.modules["soundfile"] = fake_sf
+        sys.modules["numpy"] = fake_np
+        sys.modules["torch"] = fake_torch
+        try:
+            orig_load = fake_ta.load
+            self.assertTrue(indicf5_core.patch_torchaudio_load_with_soundfile())
+            self.assertIsNot(fake_ta.load, orig_load)
+        finally:
+            for k, v in [("torchaudio", orig_ta), ("soundfile", orig_sf), ("numpy", orig_np), ("torch", orig_torch)]:
+                if v is None:
+                    sys.modules.pop(k, None)
+                else:
+                    sys.modules[k] = v
+
+        core_src = (ROOT / "indicf5_core.py").read_text(encoding="utf-8")
+        self.assertIn("traceback.print_exc()", core_src)
+        self.assertIn("if idx == 1:", core_src)
+
+        nb_src = (ROOT / "colab_f5_tts.ipynb").read_text(encoding="utf-8")
+        self.assertIn("huggingface_hub<1.0", nb_src)
+        self.assertIn("torch.__version__ == _torch_ver_before", nb_src)
+
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("ऑडियो बन रहा है", rev_html)
+        self.assertIn("Batch: ${bid}", rev_html)
+
+        fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
+        self.assertIn("Deploy audio_pending placeholder to GitHub Pages", fetch_yml)
+        self.assertIn("?v=${BATCH_ID}", fetch_yml)
+
+        audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
+        self.assertIn("?v=${BATCH_ID}", audio_yml)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

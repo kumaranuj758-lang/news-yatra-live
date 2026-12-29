@@ -355,6 +355,27 @@ def build_anchor_master_filter(atempo: float = 1.0, apply_atempo: bool = False) 
     return ",".join(filters)
 
 
+def patch_torchaudio_load_with_soundfile() -> bool:
+    """Replace torchaudio.load with soundfile-backed loader so TorchCodec is never required."""
+    import numpy as np
+    import soundfile as sf
+    import torch
+    import torchaudio
+
+    def _sf_load(uri, frame_offset=0, num_frames=-1, normalize=True, channels_first=True, format=None, buffer_size=4096, backend=None):
+        data, sr = sf.read(str(uri), dtype="float32", always_2d=True)
+        if frame_offset and frame_offset > 0:
+            data = data[frame_offset:]
+        if num_frames is not None and num_frames >= 0:
+            data = data[:num_frames]
+        if channels_first:
+            data = data.T
+        return torch.from_numpy(np.ascontiguousarray(data)), int(sr)
+
+    torchaudio.load = _sf_load
+    return True
+
+
 def patch_model_infer_process(model, nfe_step: int, speed: float | None = None) -> bool:
     """Wrap infer_process in both model's own module and f5_tts.infer.utils_infer so nfe_step and speed reach infer_process."""
     import functools
@@ -451,6 +472,7 @@ def run_batch_synthesis(
         wav_path = resolve_voice_ref(em, ref_roots)
         get_ref_transcript(wav_path, ref_texts)
 
+    patch_torchaudio_load_with_soundfile()
     device = "cuda:0" if torch.cuda.is_available() else "cpu"
     print(f"Loading {INDICF5_MODEL_ID} on {device} for {len(synth_queue)} items (batch_id={batch_id})...")
     model = AutoModel.from_pretrained(
@@ -551,8 +573,12 @@ def run_batch_synthesis(
                     repo_type="dataset",
                 )
         except Exception as exc:
+            import traceback
             print(f"ERROR on {mp3_name}: {exc}")
+            traceback.print_exc()
             failed_items.append({"file": mp3_name, "error": str(exc)})
+            if idx == 1:
+                raise RuntimeError(f"First item ({mp3_name}) failed; stopping immediately: {exc}") from exc
         finally:
             gc.collect()
             if device.startswith("cuda"):

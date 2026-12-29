@@ -303,6 +303,8 @@
     </div>
   </div>
 
+  <div id="audio-pending-banner" class="story-card" style="display:none;border-color:#facc15;background:#1e1b4b;text-align:center;padding:28px;"></div>
+
   <div id="zip-download-banner" class="story-card" style="display:none;border-color:#22c55e;background:#052e16;">
     <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
       <strong style="color:#4ade80;">📦 Video Final — Download All Uploads (.ZIP)</strong>
@@ -503,6 +505,13 @@ window.__REVIEW_DATA__ = null;
         else if (st === 'needs_fix') needsFix++;
         else pending++;
         if (isStoryEdited(s)) edited++;
+      }
+      const metaEl = document.getElementById('meta-summary');
+      if (metaEl && reviewData) {
+        const bid = reviewData.batch_id || '—';
+        const dTime = reviewData.draftedAt || reviewData.generatedAt || '';
+        const dt = reviewData.istDate || '';
+        metaEl.textContent = `Batch: ${bid}${dt ? ` | Date: ${dt}` : ''}${dTime ? ` | Time: ${dTime}` : ''}`;
       }
       const countsEl = document.getElementById('summary-counts');
       if (countsEl) {
@@ -914,6 +923,22 @@ window.__REVIEW_DATA__ = null;
 
     function render() {
       updateSummaryBar();
+      const pendingBanner = document.getElementById('audio-pending-banner');
+      if (reviewData?.status === 'audio_pending') {
+        if (pendingBanner) {
+          pendingBanner.style.display = 'block';
+          pendingBanner.innerHTML = `<h2 style="color:#facc15;margin-bottom:10px;">⏳ ऑडियो बन रहा है...</h2><p style="color:#e2e8f0;font-size:15px;">नया ड्राफ्ट तैयार हो चुका है। IndicF5 ऑडियो पूरा होते ही यहाँ नई खबरें और फ़ोटो दिखेंगी।</p><p style="color:#94a3b8;font-size:13px;margin-top:10px;">Batch ID: <b>${reviewData.batch_id || '—'}</b> | समय: <b>${reviewData.draftedAt || '—'}</b></p>`;
+        }
+        document.getElementById('stories-container').innerHTML = '';
+        const slotsBar = document.getElementById('slots-control-bar');
+        const seoPanel = document.getElementById('seo-panel');
+        const shortsBox = document.getElementById('shorts-review-container');
+        if (slotsBar) slotsBar.style.display = 'none';
+        if (seoPanel) seoPanel.style.display = 'none';
+        if (shortsBox) shortsBox.innerHTML = '';
+        return;
+      }
+      if (pendingBanner) pendingBanner.style.display = 'none';
       const root = document.getElementById('stories-container');
       root.innerHTML = '';
       (reviewData.stories || []).forEach((story, sIdx) => {

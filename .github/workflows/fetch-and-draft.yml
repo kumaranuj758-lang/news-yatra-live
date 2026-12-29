@@ -147,6 +147,45 @@ jobs:
             output/*/shorts.json
           retention-days: 7
 
+      - name: Prepare & deploy audio_pending review placeholder to GitHub Pages
+        if: steps.cycle.outputs.should_run == 'true'
+        run: |
+          TARGET_DATE="${{ steps.cycle.outputs.target_date }}"
+          SESSION="${{ steps.cycle.outputs.session }}"
+          rm -rf public-review
+          mkdir -p "public-review/batches/${TARGET_DATE}"
+          cp review.html public-review/review.html
+          cp review.html public-review/index.html
+          cp review.html "public-review/batches/${TARGET_DATE}/review.html"
+          cp review.html "public-review/batches/${TARGET_DATE}/index.html"
+          node -e "
+            const fs = require('fs');
+            const s = fs.existsSync('stories.json') ? JSON.parse(fs.readFileSync('stories.json', 'utf8')) : {};
+            const istNow = new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true });
+            const placeholder = {
+              status: 'audio_pending',
+              session: process.argv[1],
+              istDate: process.argv[2],
+              batch_id: s.batch_id || '',
+              draftedAt: istNow + ' IST',
+              firebaseProjectId: 'news-yatra-live',
+              stories: [],
+              shorts: []
+            };
+            fs.writeFileSync('public-review/review_data.json', JSON.stringify(placeholder, null, 2));
+            fs.writeFileSync('public-review/batches/' + process.argv[2] + '/review_data.json', JSON.stringify(placeholder, null, 2));
+          " "$SESSION" "$TARGET_DATE"
+          touch public-review/.nojekyll
+
+      - name: Deploy audio_pending placeholder to GitHub Pages
+        if: steps.cycle.outputs.should_run == 'true'
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./public-review
+          publish_branch: gh-pages
+          keep_files: true
+
       - name: Send Telegram confirmation & trigger Generate Audio Only workflow
         if: steps.cycle.outputs.should_run == 'true'
         env:
@@ -156,8 +195,10 @@ jobs:
         run: |
           set +x
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length + ' stories + ' + (d.shorts||[]).length + ' shorts');}catch{console.log('0');}")
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
+          PAGE_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.cycle.outputs.target_date }}/review.html?v=${BATCH_ID}"
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
-            MSG=$(printf "📝 News Yatra [%s]: %s drafted & uploaded to Hugging Face (pending/stories.json). Starting audio generation (tts_mode=%s)..." "${{ steps.cycle.outputs.session }}" "$COUNT" "${{ steps.cycle.outputs.tts_mode }}")
+            MSG=$(printf "📝 News Yatra [%s]: %s drafted & uploaded to Hugging Face (batch=%s). Starting audio generation (tts_mode=%s)...\n🔗 Status: %s" "${{ steps.cycle.outputs.session }}" "$COUNT" "$BATCH_ID" "${{ steps.cycle.outputs.tts_mode }}" "$PAGE_URL")
             node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
           fi
           gh workflow run generate-audio-only.yml --ref "${{ github.ref_name }}" -f session=${{ steps.cycle.outputs.session }} -f tts_mode=${{ steps.cycle.outputs.tts_mode }} -f target_date=${{ steps.cycle.outputs.target_date }} || true

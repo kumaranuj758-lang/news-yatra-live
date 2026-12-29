@@ -280,8 +280,12 @@ jobs:
             node -e "
               const fs = require('fs');
               const d = JSON.parse(fs.readFileSync('review_data.json', 'utf8'));
+              const s = fs.existsSync('stories.json') ? JSON.parse(fs.readFileSync('stories.json', 'utf8')) : {};
+              d.status = 'ready_for_review';
               d.session = '${{ steps.gate.outputs.session }}';
               d.istDate = '${BATCH_DATE}';
+              d.batch_id = d.batch_id || s.batch_id || '';
+              d.draftedAt = d.draftedAt || (new Date().toLocaleString('en-IN', { timeZone: 'Asia/Kolkata', hour12: true }) + ' IST');
               d.firebaseProjectId = 'news-yatra-live';
               fs.writeFileSync('public-review/review_data.json', JSON.stringify(d, null, 2));
               fs.writeFileSync('public-review/batches/${BATCH_DATE}/review_data.json', JSON.stringify(d, null, 2));
@@ -314,7 +318,8 @@ jobs:
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           set +x
-          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html"
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
+          TARGET_URL="https://kumaranuj758-lang.github.io/news-yatra-live/batches/${{ steps.gate.outputs.batch_date }}/review.html?v=${BATCH_ID}"
           COUNT=$(node -e "try{const d=require('./stories.json'); console.log((d.stories||[]).length);}catch{console.log(0);}")
           if [ -n "$TELEGRAM_BOT_TOKEN" ] && [ -n "$TELEGRAM_CHAT_ID" ]; then
             MSG=$(printf "⏰ News Yatra (%s): %s stories के Photos + Audio तैयार हैं!\n\n🔗 Review & Approve Link: %s\n\n⚠️ जब तक आप Review पेज पर Approve नहीं करेंगे, कोई वीडियो Render या Publish नहीं होगा।" "${{ steps.gate.outputs.session }}" "$COUNT" "$TARGET_URL")
