@@ -402,15 +402,22 @@ function buildFfmpegCopyArgs(mp4Path, ytKey, fbKey = '') {
 }
 
 /**
- * Live RTMP FFmpeg args with real-time IST clock (top-right) and scrolling breaking ticker (reload=1).
+ * Live RTMP FFmpeg args with real-time IST clock (top-left .live-row slot) and full-width ticker strip (reload=1).
+ * Automatically falls back to zero-transcode -c copy if required font files are missing on the host.
  */
 function buildFfmpegLiveOverlayArgs(mp4Path, ytKey, fbKey = '', options = {}) {
   const tickerFile = (options.tickerPath || 'runtime/ticker_live.txt').replace(/\\/g, '/');
   const hindiFont = (options.hindiFont || process.env.HINDI_FONT || '/usr/share/fonts/truetype/noto/NotoSansDevanagari-Regular.ttf').replace(/\\/g, '/');
   const clockFont = (options.clockFont || process.env.DEJAVU_FONT || '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf').replace(/\\/g, '/');
 
+  if (!options.skipFontCheck && (!fs.existsSync(hindiFont) || !fs.existsSync(clockFont))) {
+    console.warn(`⚠️ Missing live overlay font(s) (${hindiFont} or ${clockFont}); falling back to zero-transcode -c copy.`);
+    return buildFfmpegCopyArgs(mp4Path, ytKey, fbKey);
+  }
+
   const vf = [
-    `drawtext=fontfile=${clockFont}:text='%{localtime\\:%I\\:%M %p IST}':x=w-tw-48:y=42:fontsize=26:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10`,
+    `drawtext=fontfile=${clockFont}:text='%{localtime\\:%I\\:%M %p IST}':x=220:y=120:fontsize=26:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10`,
+    `drawbox=x=240:y=h-60:w=iw-240:h=60:color=0x061838@1:t=fill`,
     `drawtext=fontfile=${hindiFont}:textfile=${tickerFile}:reload=1:x=w-mod(t*95\\,w+tw):y=h-46:fontsize=26:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=10`
   ].join(',');
 

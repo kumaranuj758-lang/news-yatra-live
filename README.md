@@ -75,14 +75,14 @@ Every `.wav` clip should be clean Hindi speech under 10 seconds with an **exact*
 ### Step-by-Step Ubuntu Setup Commands
 
 ```bash
-# 1. Install Node.js 22 & FFmpeg
-sudo apt-get update && sudo apt-get install -y curl ffmpeg
+# 1. Install Node.js 22, FFmpeg & Devanagari/Latin fonts
+sudo apt-get update && sudo apt-get install -y curl ffmpeg fonts-noto-core fonts-dejavu-core
 curl -fsSL https://deb.nodesource.com/setup_22.x | sudo -E bash -
 sudo apt-get install -y nodejs
 
 # 2. Copy streamer file into /opt/news-yatra
 sudo mkdir -p /opt/news-yatra/vps_cache
-sudo curl -fsSL https://raw.githubusercontent.com/kumaranuj758-lang/news-yatra-live/fix/safety-voice-reliability/vps-streamer.js -o /opt/news-yatra/vps-streamer.js
+sudo curl -fsSL https://raw.githubusercontent.com/kumaranuj758-lang/news-yatra-live/main/vps-streamer.js -o /opt/news-yatra/vps-streamer.js
 
 # 3. Create environment file (stream key only)
 sudo tee /etc/news-yatra-streamer.env > /dev/null <<'EOF'
@@ -93,7 +93,7 @@ EOF
 sudo chmod 600 /etc/news-yatra-streamer.env
 
 # 4. Install & enable systemd service (auto-starts on reboot)
-sudo curl -fsSL https://raw.githubusercontent.com/kumaranuj758-lang/news-yatra-live/fix/safety-voice-reliability/deploy/news-yatra-streamer.service -o /etc/systemd/system/news-yatra-streamer.service
+sudo curl -fsSL https://raw.githubusercontent.com/kumaranuj758-lang/news-yatra-live/main/deploy/news-yatra-streamer.service -o /etc/systemd/system/news-yatra-streamer.service
 sudo systemctl daemon-reload
 sudo systemctl enable --now news-yatra-streamer
 
