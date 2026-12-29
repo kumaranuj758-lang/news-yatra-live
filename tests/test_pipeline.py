@@ -456,6 +456,16 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("INNER_BUMPER_OK", res.stdout)
 
+    def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
+        fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")
+        self.assertIn("(?<!\\d)[,.](?!\\d)", fetch_src)
+        self.assertIn("(?<!\\d),(?!\\d)|[:–—]", fetch_src)
+        build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
+        self.assertIn("apad=pad_dur=0.55", build_src)
+        self.assertIn("(voSec + 0.25)", build_src)
+        af = indicf5_core.build_anchor_master_filter()
+        self.assertIn("apad=pad_dur=0.50", af)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

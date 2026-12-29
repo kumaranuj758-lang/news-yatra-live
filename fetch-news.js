@@ -1287,13 +1287,13 @@ async function main() {
     let bullets = [];
     if (cleanDesc) {
       bullets = cleanDesc
-        .split(/[।|,;]|(?<!\d)\.(?!\d)/)
+        .split(/[।|;]|(?<!\d)[,.](?!\d)/)
         .map((s) => stripPublisher(s.trim()))
         .filter((s) => s.length > 10 && !s.toLowerCase().startsWith(normHead));
     }
     if (bullets.length < 3) {
       const headParts = cleanHeadline
-        .split(/[,:–—]/)
+        .split(/(?<!\d),(?!\d)|[:–—]/)
         .map((s) => stripPublisher(s.trim()))
         .filter((s) => s.length > 10 && !bullets.includes(s));
       bullets.push(...headParts);

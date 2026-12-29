@@ -348,7 +348,7 @@ def build_anchor_master_filter(atempo: float = 1.0, apply_atempo: bool = False) 
         "acompressor=threshold=-18dB:ratio=3:attack=10:release=120:makeup=2",
         "loudnorm=I=-16:TP=-1.5:LRA=11",
         "alimiter=limit=0.95",
-        "apad=pad_dur=0.25",
+        "apad=pad_dur=0.50",
     ]
     if apply_atempo and abs(float(atempo) - 1.0) > 1e-3:
         filters.insert(0, f"atempo={float(atempo)}")
