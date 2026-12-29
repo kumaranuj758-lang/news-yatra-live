@@ -580,6 +580,14 @@ class TestIndicF5Core(unittest.TestCase):
             used,
         )
         self.assertTrue(ok_fresh)
+        # Same active batch_id being re-polled must NOT self-reject
+        used_same = {"audio_lock_ids": ["b_new__s_fresh"], "story_ids": ["1", "s_fresh"], "sha256s": ["fff"]}
+        ok_same, _ = hf_audio_sync.verify_audio_batch_lock(
+            {"batch_id": "b_new", "items": {"story_01.mp3": {"story_id": "1", "audio_lock_id": "b_new__s_fresh", "sha256": "fff"}}},
+            "b_new",
+            used_same,
+        )
+        self.assertTrue(ok_same)
 
 
 if __name__ == "__main__":

@@ -135,6 +135,7 @@ def verify_audio_batch_lock(meta: dict, expected_batch_id: str, used_ids: dict) 
     used_locks = set(used_ids.get("audio_lock_ids") or [])
     used_stories = set(used_ids.get("story_ids") or [])
     used_hashes = set(used_ids.get("sha256s") or [])
+    same_batch_prefix = f"{expected_batch_id}__" if expected_batch_id else ""
     items = meta.get("items") or {}
     for fname, info in items.items():
         if not isinstance(info, dict):
@@ -142,9 +143,13 @@ def verify_audio_batch_lock(meta: dict, expected_batch_id: str, used_ids: dict) 
         lock_id = str(info.get("audio_lock_id") or "")
         sid = str(info.get("story_id") or "")
         sha = str(info.get("sha256") or "")
+        # Allow re-pulling / polling the SAME active batch_id when this exact batch+story lock was already recorded
+        if same_batch_prefix and lock_id.startswith(same_batch_prefix) and lock_id in used_locks:
+            continue
         if lock_id and lock_id in used_locks:
             return False, f"{fname} audio_lock_id={lock_id} already exists in used_audio_ids.json"
-        if sid and sid in used_stories:
+        # Ignore bare numeric legacy IDs ("1", "2"); enforce strict check on deterministic story_ids
+        if sid and not sid.isdigit() and sid in used_stories:
             return False, f"{fname} story_id={sid} already exists in used_audio_ids.json"
         if sha and sha in used_hashes:
             return False, f"{fname} sha256={sha[:12]} already exists in used_audio_ids.json"

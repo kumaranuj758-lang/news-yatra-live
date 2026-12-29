@@ -39,6 +39,11 @@ on:
         required: false
         default: ""
         type: string
+      force_send_colab:
+        description: "Always send Telegram Colab link even if already notified for this batch"
+        required: false
+        default: false
+        type: boolean
 
 concurrency:
   group: generate-audio-only-kaggle
@@ -216,7 +221,8 @@ jobs:
             fs.appendFileSync(process.env.GITHUB_OUTPUT, 'has_audio=' + (expected.length > 0 && missing.length === 0 ? 'true' : 'false') + '\n');
           "
 
-      - name: Send Google Colab link to Telegram (once per batch, only if Kaggle not running)
+      - name: Send Google Colab link to Telegram (once per batch, or always on manual colab/force_send)
+        id: colab_notify
         if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.gate.outputs.tts_mode == 'colab' || steps.gate.outputs.tts_mode == 'auto')
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -227,13 +233,19 @@ jobs:
           if [ -f .kaggle_status ]; then K_STATUS=$(cat .kaggle_status); fi
           if [ "$K_STATUS" = "kaggle_running" ]; then
             echo "Kaggle is still actively RUNNING; skipping Colab link to avoid running both on one batch."
+            echo "colab_sent=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           node firebase-sync.js --push-draft --status=audio_pending --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }}
           BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")
+          FORCE_SEND="${{ inputs.force_send_colab || 'false' }}"
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] && [ "${{ steps.gate.outputs.tts_mode }}" = "colab" ]; then
+            FORCE_SEND="true"
+          fi
           ALREADY=$(node firebase-sync.js --check-colab-notified --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }} --batch-id="$BATCH_ID" 2>/dev/null | tail -n 1 || echo "false")
-          if [ "$ALREADY" = "true" ]; then
+          if [ "$ALREADY" = "true" ] && [ "$FORCE_SEND" != "true" ]; then
             echo "Colab link already sent for batch_id=$BATCH_ID; skipping duplicate Telegram message."
+            echo "colab_sent=false" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           COLAB_URL="https://colab.research.google.com/github/${{ github.repository }}/blob/${{ github.ref_name }}/colab_f5_tts.ipynb"
@@ -243,10 +255,11 @@ jobs:
             node -e "fetch('https://api.telegram.org/bot'+process.env.TELEGRAM_BOT_TOKEN+'/sendMessage',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({chat_id:process.env.TELEGRAM_CHAT_ID,text:process.argv[1]})}).catch(()=>{})" "$MSG"
             node firebase-sync.js --mark-colab-notified --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }} --batch-id="$BATCH_ID" || true
           fi
+          echo "colab_sent=true" >> "$GITHUB_OUTPUT"
 
       - name: Wait for Google Colab audio on Hugging Face (up to 10 min)
         id: colab_wait
-        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.gate.outputs.tts_mode == 'colab' || steps.gate.outputs.tts_mode == 'auto')
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.colab_notify.outputs.colab_sent == 'true' || steps.gate.outputs.tts_mode == 'colab')
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
