@@ -65,24 +65,20 @@ jobs:
           npm install
           npx playwright install chromium
 
-      - name: Find latest successful fetch-and-draft / audio artifact
+      - name: Find draft artifact for requested or today's IST batch_date (no fallback)
         id: draft_run
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           SESSION="${{ inputs.session || 'daily' }}"
           BATCH_DATE="${{ inputs.batch_date || '' }}"
-          ART_INFO=""
-          if [ -n "$BATCH_DATE" ]; then
-            ART_INFO=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${BATCH_DATE}-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | "\(.workflow_run.id)|\(.name)"' | head -n 1)
+          if [ -z "$BATCH_DATE" ]; then
+            BATCH_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
           fi
-          if [ -z "$ART_INFO" ]; then
-            ART_INFO=$(gh api "repos/${{ github.repository }}/actions/artifacts?per_page=30" --jq ".artifacts[] | select(.expired == false and (.name | test(\"^news-yatra-drafts-.*-${SESSION}$|^news-yatra-drafts-${SESSION}$\"))) | \"\(.workflow_run.id)|\(.name)\"" | head -n 1)
-          fi
-          RUN_ID="${ART_INFO%%|*}"
-          ART_NAME="${ART_INFO#*|}"
-          if [ -z "$RUN_ID" ] || [ -z "$ART_NAME" ]; then
-            echo "ERROR: No non-expired news-yatra-drafts artifact found for session=${SESSION}."
+          ART_NAME="news-yatra-drafts-${BATCH_DATE}-${SESSION}"
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=${ART_NAME}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
+          if [ -z "$RUN_ID" ]; then
+            echo "ERROR: No non-expired artifact found for ${ART_NAME}. Will NOT fall back to another date."
             exit 1
           fi
           echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"

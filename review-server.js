@@ -232,10 +232,11 @@ function handleApprove(req, res) {
 
       // Sync approved selections to Firestore so render-and-schedule.yml pulls them
       const activeSession = (finalData.session || storiesData.session || getSessionFromIST()).toLowerCase();
+      const batchIstDate = String(finalData.istDate || storiesData.istDate || '').trim();
       try {
         const fb = initFirebase();
         if (fb) {
-          pushApproved(fb, activeSession, finalData).catch((e) => {
+          pushApproved(fb, activeSession, finalData, batchIstDate).catch((e) => {
             console.error('[Firestore pushApproved error]', e.message);
           });
         }
@@ -436,7 +437,7 @@ function handleAuthorizedRequest(req, res, urlObj, reqPath) {
           const flagged = Object.values(cur.items).filter((x) => x.status === 'needs_fix');
           fs.writeFileSync(path.join(WORK_DIR, 'flagged_stories.json'), JSON.stringify({ session, stories: flagged, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
           const fb = initFirebase();
-          if (fb) await pushFlagged(fb, session, { stories: flagged });
+          if (fb) await pushFlagged(fb, session, { stories: flagged }, payload.istDate || '');
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: true }));
@@ -498,7 +499,7 @@ function handleAuthorizedRequest(req, res, urlObj, reqPath) {
         let syncedFirestore = false;
         const fb = initFirebase();
         if (fb) {
-          await pushFlagged(fb, session, { stories: flaggedStories });
+          await pushFlagged(fb, session, { stories: flaggedStories }, payload.istDate || '');
           syncedFirestore = true;
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });

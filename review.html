@@ -1327,7 +1327,9 @@ window.__REVIEW_DATA__ = null;
             shortApprovals: shortApprovalsState,
             approvedAt: new Date().toISOString()
           });
-          statusEl.innerHTML = '✅ मंज़ूरी Firestore में सेव हो गई! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (session=daily)</a>';
+          const renderBatchDate = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+          const renderSession = getActiveSession();
+          statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (session=${renderSession}${renderBatchDate ? `, batch_date=${renderBatchDate}` : ''})</a>`;
         } catch (err) {
           statusEl.textContent = 'Firestore Error: ' + err.message;
         } finally {

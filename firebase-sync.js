@@ -66,6 +66,19 @@ function initFirebase() {
   return { db: admin.firestore(), admin };
 }
 
+function buildCompactStories(stories = []) {
+  return stories.map((s) => ({
+    id: s.id,
+    slotKey: s.slotKey || s.slot_key || '',
+    headline: s.headline,
+    category: s.category || '',
+    story_type: s.story_type || 'general_issue',
+    who: s.who || '',
+    where: s.where || '',
+    what: s.what || ''
+  }));
+}
+
 async function pushDraft(fb, session, statusOverride = '') {
   const { db, admin } = fb;
   const reviewPath = path.join(WORK_DIR, 'review_data.json');
@@ -77,15 +90,7 @@ async function pushDraft(fb, session, statusOverride = '') {
   const batchId = String(storiesData.batch_id || reviewData.batch_id || '');
 
   // Store lightweight review metadata in Free Spark Firestore (no Blaze Storage needed)
-  const compactStories = stories.map((s) => ({
-    id: s.id,
-    headline: s.headline,
-    category: s.category || '',
-    story_type: s.story_type || 'general_issue',
-    who: s.who || '',
-    where: s.where || '',
-    what: s.what || ''
-  }));
+  const compactStories = buildCompactStories(stories);
 
   const istDate = resolveBatchDate(getArgValue('--date=', String(storiesData.istDate || reviewData.istDate || '')));
   const docId = getBulletinDocId(session, istDate);
@@ -352,8 +357,16 @@ function selectSlotForIST(docs, now = new Date()) {
   const chosen = matching[0];
   const sHr = Number(chosen.startHr ?? 6);
   const eHr = Number(chosen.endHr ?? (chosen.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
-  const spanHrs = eHr > sHr ? (eHr - sHr) : ((eHr + 24) - sHr);
-  const durationSec = chosen.slotKey === 'slot00_morning_special' ? 3600 : Math.max(3600, spanHrs * 3600);
+  const istParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).formatToParts(now);
+  const istMin = Number(istParts.find((p) => p.type === 'minute')?.value || 0);
+  const istSec = Number(istParts.find((p) => p.type === 'second')?.value || 0);
+  const remainingHrs = eHr > istHour ? (eHr - istHour) : ((eHr + 24) - istHour);
+  const durationSec = Math.max(60, remainingHrs * 3600 - istMin * 60 - istSec);
   return {
     empty: false,
     id: chosen.id,
@@ -520,6 +533,7 @@ module.exports = {
   getSlotDateStr,
   resolveBatchDate,
   getBulletinDocId,
+  buildCompactStories,
   selectSlotForIST,
   initFirebase,
   pushDraft,

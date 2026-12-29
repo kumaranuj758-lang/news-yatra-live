@@ -48,9 +48,16 @@ function extractApprovedHeadlinesFromDoc(docData = {}) {
   for (const s of stories) {
     if (!s || !s.headline) continue;
     const slotKey = String(s.slotKey || s.slot_key || '').trim();
-    const explicitlyApproved = s.approved === true || (slotKey && approvedSlotKeys.has(slotKey));
-    const explicitlyRejected = s.approved === false || (slotKey && slotApprovals[slotKey]?.status === 'rejected');
-    if (explicitlyRejected || !explicitlyApproved) continue;
+    const slotStatus = slotKey && slotApprovals[slotKey] ? String(slotApprovals[slotKey].status || '') : '';
+    let isApproved = false;
+    if (slotKey && slotStatus) {
+      isApproved = slotStatus === 'approved';
+    } else if (slotKey) {
+      isApproved = approvedSlotKeys.has(slotKey);
+    } else {
+      isApproved = s.approved === true;
+    }
+    if (!isApproved) continue;
     const clean = sanitizeForFfmpegDrawtext(s.headline);
     if (clean.length < 10) continue;
     const key = clean.toLowerCase().slice(0, 50);

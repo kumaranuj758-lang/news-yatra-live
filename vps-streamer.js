@@ -67,8 +67,8 @@ function pickVpsVideo(slots, now = new Date()) {
   return { ...fallback[0], mode: 'repeat_last' };
 }
 
-function secondsUntilNextIstBoundary(now = new Date(), slot) {
-  const { istHour } = getIstNowParts(now);
+function secondsUntilNextIstBoundary(now = new Date(), slot, allSlots = []) {
+  const { istDate, istHour } = getIstNowParts(now);
   const istParts = new Intl.DateTimeFormat('en-US', {
     timeZone: 'Asia/Kolkata',
     minute: '2-digit',
@@ -79,12 +79,19 @@ function secondsUntilNextIstBoundary(now = new Date(), slot) {
   const sec = Number(istParts.find((p) => p.type === 'second')?.value || 0);
   const { eHr } = parseSlotStartEnd(slot || {});
   if (istHour < 5) {
-    return Math.max(300, (5 - istHour) * 3600 - min * 60 - sec);
+    return Math.max(60, (5 - istHour) * 3600 - min * 60 - sec);
   }
   if (eHr > istHour && slot?.mode === 'current_slot') {
-    return Math.max(300, (eHr - istHour) * 3600 - min * 60 - sec);
+    return Math.max(60, (eHr - istHour) * 3600 - min * 60 - sec);
   }
-  return 1800; // Check again in 30m when repeating
+  // When repeating, stop at the start of the next slot (from today's slots or standard IST boundaries)
+  const futureStarts = (allSlots || [])
+    .filter((s) => getSlotDateStr(s) === istDate)
+    .map((s) => parseSlotStartEnd(s).sHr)
+    .filter((h) => h > istHour);
+  const stdBoundaries = [5, 6, 9, 12, 15, 18, 21, 24].filter((h) => h > istHour);
+  const nextStart = futureStarts.length ? Math.min(...futureStarts) : (stdBoundaries.length ? stdBoundaries[0] : 24);
+  return Math.max(60, (nextStart - istHour) * 3600 - min * 60 - sec);
 }
 
 async function fetchSlotsFromFirestore() {
@@ -181,7 +188,7 @@ async function runDaemon() {
         continue;
       }
       const mp4Path = ensureLocalAsset(chosen);
-      const dur = secondsUntilNextIstBoundary(new Date(), chosen);
+      const dur = secondsUntilNextIstBoundary(new Date(), chosen, slots);
       console.log(`[VPS Streamer] Playing ${chosen.id} (mode=${chosen.mode}) for ${dur}s...`);
       await streamVideoOnce(mp4Path, dur);
     } catch (err) {

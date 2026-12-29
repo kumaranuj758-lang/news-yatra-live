@@ -150,23 +150,64 @@ class TestIndicF5Core(unittest.TestCase):
         import subprocess
         js = r"""
         const assert = require('assert');
-        const { getBulletinDocId } = require('./firebase-sync');
+        const { getBulletinDocId, buildCompactStories } = require('./firebase-sync');
         const { extractApprovedHeadlinesFromDoc } = require('./ticker-updater');
         assert.strictEqual(getBulletinDocId('daily', '2026-12-30'), '2026-12-30_daily');
         assert.strictEqual(getBulletinDocId('daily', '2026-12-29'), '2026-12-29_daily');
+        // Realistic shape produced by pushDraft (compactStories has slotKey, no approved flag)
+        const compact = buildCompactStories([
+          { id: 1, slotKey: 'slot01', headline: 'स्वीकृत स्लॉट की हेडलाइन', category: 'झारखंड' },
+          { id: 2, slotKey: 'slot02', headline: 'अस्वीकृत स्लॉट की हेडलाइन', approved: true },
+          { id: 3, slotKey: 'slot03', headline: 'पेंडिंग स्लॉट की हेडलाइन' }
+        ]);
+        assert.strictEqual(compact[0].slotKey, 'slot01');
+        // Even if an item has approved:false, slotApprovals[slotKey].status === 'approved' decides
+        compact[0].approved = false;
         const lines = extractApprovedHeadlinesFromDoc({
           slotApprovals: { slot01: { status: 'approved' }, slot02: { status: 'rejected' } },
-          stories: [
-            { id: 1, slotKey: 'slot01', headline: 'स्वीकृत खबर की हेडलाइन' },
-            { id: 2, slotKey: 'slot02', headline: 'अस्वीकृत खबर की हेडलाइन', approved: true },
-            { id: 3, slotKey: 'slot03', headline: 'पेंडिंग खबर की हेडलाइन' }
-          ]
+          stories: compact
         });
-        assert.deepStrictEqual(lines, ['स्वीकृत खबर की हेडलाइन']);
+        assert.deepStrictEqual(lines, ['स्वीकृत स्लॉट की हेडलाइन']);
         console.log('DATE_ISOLATION_AND_TICKER_OK');
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("DATE_ISOLATION_AND_TICKER_OK", res.stdout)
+
+    def test_remaining_duration_and_workflow_guards(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { selectSlotForIST } = require('./firebase-sync');
+        const { secondsUntilNextIstBoundary } = require('./vps-streamer');
+        // 2026-12-29 07:30:00 AM IST == 2026-12-29T02:00:00Z (slot01 is 06-09 -> 5400s remaining)
+        const midSlotNow = new Date('2026-12-29T02:00:00Z');
+        const slots = [
+          { id: '2026-12-29_slot01_06-09', istDate: '2026-12-29', slotKey: 'slot01', startHr: 6, endHr: 9, status: 'ready', assetName: 'live_slot01.mp4' },
+          { id: '2026-12-29_slot03_12-15', istDate: '2026-12-29', slotKey: 'slot03', startHr: 12, endHr: 15, status: 'ready', assetName: 'live_slot03.mp4' }
+        ];
+        const claimed = selectSlotForIST(slots, midSlotNow);
+        assert.strictEqual(claimed.empty, false);
+        assert.strictEqual(claimed.durationSec, 5400);
+        // Repeat at 10:30:00 AM IST (2026-12-29T05:00:00Z) with next slot at 12:00 -> 5400s until next slot start
+        const repeatNow = new Date('2026-12-29T05:00:00Z');
+        const repDur = secondsUntilNextIstBoundary(repeatNow, { id: '2026-12-29_slot01_06-09', mode: 'repeat_last', startHr: 6, endHr: 9 }, slots);
+        assert.strictEqual(repDur, 5400);
+        console.log('DURATION_GUARDS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DURATION_GUARDS_OK", res.stdout)
+
+        render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("Will NOT fall back to another date", render_yml)
+        live_yml = (ROOT / ".github/workflows/live-24x7.yml").read_text(encoding="utf-8")
+        self.assertIn("if: success() && steps.slot.outputs.empty != 'true'", live_yml)
+        self.assertNotIn("if: always() && steps.slot.outputs.empty != 'true'", live_yml)
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("batch_date=${renderBatchDate}", rev_html)
+        gen_audio = (ROOT / "generate-audio.js").read_text(encoding="utf-8")
+        self.assertIn("getBulletinDocId(session, istDate)", gen_audio)
+        rev_srv = (ROOT / "review-server.js").read_text(encoding="utf-8")
+        self.assertIn("pushApproved(fb, activeSession, finalData, batchIstDate)", rev_srv)
 
 
 if __name__ == "__main__":

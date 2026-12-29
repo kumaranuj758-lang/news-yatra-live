@@ -14,24 +14,26 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-const { initFirebase } = require('./firebase-sync');
+const { initFirebase, getBulletinDocId } = require('./firebase-sync');
 
-async function getKaggleState(session) {
+async function getKaggleState(session, istDate = '') {
   try {
     const fb = initFirebase();
     if (!fb || !session) return null;
-    const doc = await fb.db.collection('news_yatra_bulletins').doc(session).get();
+    const docId = getBulletinDocId(session, istDate);
+    const doc = await fb.db.collection('news_yatra_bulletins').doc(docId).get();
     return doc.exists ? (doc.data()?.kaggleState || null) : null;
   } catch {
     return null;
   }
 }
 
-async function saveKaggleState(session, stateObj) {
+async function saveKaggleState(session, stateObj, istDate = '') {
   try {
     const fb = initFirebase();
     if (!fb || !session) return;
-    await fb.db.collection('news_yatra_bulletins').doc(session).set(
+    const docId = getBulletinDocId(session, istDate);
+    await fb.db.collection('news_yatra_bulletins').doc(docId).set(
       { kaggleState: stateObj, updatedAt: fb.admin.firestore.FieldValue.serverTimestamp() },
       { merge: true }
     );
@@ -46,8 +48,9 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   if (!kUser || !kKey) return false;
 
   const kernelSlug = `${kUser}/news-yatra-f5-tts`;
-  const prevState = await getKaggleState(session);
   const rawStoriesInit = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+  const batchIstDate = String(rawStoriesInit.istDate || '').trim();
+  const prevState = await getKaggleState(session, batchIstDate);
   let expectedBatchId = String(rawStoriesInit.batch_id || (isRetry && prevState?.batch_id ? prevState.batch_id : `${session}_${Date.now()}`));
   const prevRetryCount = prevState?.batch_id === expectedBatchId ? Number(prevState?.retryCount || 0) : 0;
   let needPush = !isRetry;
@@ -142,7 +145,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       pushed_at: new Date().toISOString(),
       retryCount: isRetry ? prevRetryCount + 1 : 0,
       pending: true
-    });
+    }, batchIstDate);
 
     const pollMinArg = process.argv.find((a) => a.startsWith('--poll-minutes='));
     const pollMinutes = Math.max(1, Number(pollMinArg ? pollMinArg.split('=')[1] : 90) || 90);
@@ -164,7 +167,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
         break;
       }
       if (/error|cancel|failed/i.test(statusOut)) {
-        await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut });
+        await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut }, batchIstDate);
         await notifyTelegram(`❌ News Yatra [${session}] Kaggle IndicF5 FAILED: ${statusOut}`);
         if (allowFallback) {
           console.warn(`⚠️ Kaggle IndicF5 failed (${statusOut}); falling back to Colab/Hugging Face.`);
@@ -219,7 +222,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   const dlCount = fs.readdirSync(audioDir).filter((f) => /^(story|short)_\d+\.mp3$/i.test(f)).length;
   console.log(`Audio downloaded successfully (${dlCount} story/short_*.mp3 files, batch_id=${actualBatchId}).`);
   await notifyTelegram(`Audio DONE [${session}]: ${dlCount} audio files downloaded & normalized (IndicF5). Ready for review.`);
-  await saveKaggleState(session, { kernel_ref: kernelSlug, batch_id: expectedBatchId, completed_at: new Date().toISOString(), pending: false });
+  await saveKaggleState(session, { kernel_ref: kernelSlug, batch_id: expectedBatchId, completed_at: new Date().toISOString(), pending: false }, batchIstDate);
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
   return true;
 }
