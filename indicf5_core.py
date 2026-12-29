@@ -58,7 +58,8 @@ _ACRONYM_MAP = {
     "FACEBOOK": "फेसबुक", "LIVE": "लाइव", "BREAKING": "ब्रेकिंग", "NEWS": "न्यूज़",
     "YATRA": "यात्रा", "CRPF": "सीआरपीएफ", "NDRF": "एनडीआरएफ", "CBSE": "सीबीएसई",
     "JAC": "जैक", "IIT": "आईआईटी", "NIT": "एनआईटी", "AIIMS": "एम्स",
-    "COVID": "कोविड", "GDP": "जीडीपी", "EMI": "ईएमआई", "KYC": "केवाईसी",
+    "CEN": "सीईएन", "RRB": "आरआरबी", "ALP": "एएलपी", "CBT": "सीबीटी", "SBI": "एसबीआई", "PO": "पीओ",
+    "PDF": "पीडीएफ", "COVID": "कोविड", "GDP": "जीडीपी", "EMI": "ईएमआई", "KYC": "केवाईसी",
     "PAN": "पैन", "AADHAAR": "आधार", "EV": "ईवी", "SUV": "एसयूवी",
     "HIGH": "हाई", "COURT": "कोर्ट", "SUPREME": "सुप्रीम", "POLICE": "पुलिस",
     "ALERT": "अलर्ट", "UPDATE": "अपडेट", "REPORT": "रिपोर्ट", "DIGITAL": "डिजिटल",
@@ -133,8 +134,14 @@ def english_token_to_devanagari(tok: str) -> str:
 
 
 def convert_symbols_to_hindi(text: str) -> str:
-    """Convert dates, times, ordinals, units, numbers, and English words/acronyms into Devanagari."""
+    """Convert URLs, dates, notification codes, times, ordinals, units, numbers, and English words into Devanagari."""
     out = (text or "").translate(str.maketrans("०१२३४५६७८९", "0123456789"))
+    # Strip raw URLs/domains so TTS never spells domains
+    out = re.sub(r"https?://\S+", " आधिकारिक वेबसाइट ", out, flags=re.IGNORECASE)
+    out = re.sub(r"\b(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|in|org|net|gov|edu|bank\.in|co\.in|nic\.in)\b", " आधिकारिक वेबसाइट ", out, flags=re.IGNORECASE)
+    out = re.sub(r"(आधिकारिक\s+वेबसाइट\s*){2,}", "आधिकारिक वेबसाइट ", out)
+    # Remove awkward spoken "स्लेश" / "slash"
+    out = re.sub(r"\b(?:slash)\b|स्लेश", " ", out, flags=re.IGNORECASE)
     # Currency & percentage
     out = re.sub(r"₹\s*([0-9]+(?:[.,][0-9]+)?)", r"\1 रुपये", out)
     out = out.replace("₹", " रुपये ")
@@ -147,6 +154,9 @@ def convert_symbols_to_hindi(text: str) -> str:
         month_hi = _HINDI_MONTHS.get(mo, str(mo))
         return f" {int_to_hindi_words(d)} {month_hi} {int_to_hindi_words(y)} "
     out = re.sub(r"\b(\d{1,2})[/-](\d{1,2})[/-](\d{4})\b", _repl_date, out)
+
+    # Notification/reference codes like 01/2026 -> 01 2026 (no "स्लेश")
+    out = re.sub(r"\b(\d+)\s*/\s*(\d+)\b", r"\1 \2", out)
 
     # Times: HH:MM (AM/PM)
     def _repl_time(m):

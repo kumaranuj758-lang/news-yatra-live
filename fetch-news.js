@@ -667,6 +667,11 @@ function stripMetaPhrases(str = '', allowBulletinClosing = false) {
     .replace(/(सुबह|दोपहर|शाम|रात)\s*(\d{1,2}\s*बजे(\s*तक)?\s*)?(की\s*)?(बड़ी|ताज़ा|फटाफट)\s*खबरें[,।:\s-]*/gi, ' ')
     .replace(/\b\d{1,2}\s*बजे(\s*तक)?\s*की\s*(बड़ी|ताज़ा|फटाफट)\s*खबरें[,।:\s-]*/gi, ' ')
     .replace(/[*_`#"]/g, ' ')
+    .replace(/https?:\/\/\S+/gi, ' आधिकारिक वेबसाइट ')
+    .replace(/\b(?:www\.)?[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)*\.(?:com|in|org|net|gov|edu|bank\.in|co\.in|nic\.in)\b/gi, ' आधिकारिक वेबसाइट ')
+    .replace(/(आधिकारिक\s+वेबसाइट\s*){2,}/g, 'आधिकारिक वेबसाइट ')
+    .replace(/\bslash\b|स्लेश/gi, ' ')
+    .replace(/\b(\d+)\s*\/\s*(\d+)\b/g, '$1 $2')
     .replace(/।+/g, '।')
     .replace(/,\s*,+/g, ',')
     .replace(/\s*([।,])\s*/g, '$1 ')
@@ -706,7 +711,8 @@ function stripMetaPhrases(str = '', allowBulletinClosing = false) {
       if (buf) finalParts.push(buf.trim());
     }
   }
-  return finalParts.join('। ').trim();
+  const joined = finalParts.join('। ').trim();
+  return joined && !/[।.!]$/.test(joined) ? `${joined}।` : joined;
 }
 
 function stripLeadingJharkhand(str = '') {
@@ -775,9 +781,9 @@ STYLE & STRUCTURE RULES:
 1. Length: 60 to 90 words, 4 to 6 short sentences. If the source has very few facts, write a shorter story (do NOT pad).
 2. Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 3. For crime, deaths, and accidents: stay strictly factual and add NO tips.
-4. Simple everyday Hindi: each fact stated ONLY ONCE. No dramatic words, no filler ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question.
+4. Simple everyday Hindi: each fact stated ONLY ONCE. No dramatic words, no filler ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
 5. Natural link & varied opening: Start naturally (e.g., "अब जमशेदपुर चलते हैं," or "और बोकारो से ज़रूरी खबर —") and NEVER repeat any of these already-used openings: ${JSON.stringify(avoidOpenings)}.
-6. Numbers and times MUST be written in Hindi words (e.g. दस, पंद्रह, सुबह छह बजे), NOT digits.
+6. Numbers and times MUST be written in Hindi words (e.g. दस, पंद्रह, सुबह छह बजे), NOT digits. Never write raw website URLs/domains (like sbi.bank.in — say "आधिकारिक वेबसाइट"), and never write slash codes like "01/2026" or "स्लेश" (write "एक दो हज़ार छब्बीस"). End every sentence with "।".
 7. Bulletin position:
    - ${isFirst ? 'This is the FIRST story: start with one short, strong hook for the whole bulletin before the story.' : 'NOT the first story: do NOT add a bulletin intro hook.'}
    - ${isLast ? 'This is the LAST story: end with ONE short closing line asking viewers to like the video and subscribe to News Yatra.' : 'NOT the last story: NO sign-off, NO like/subscribe, NO "जुड़े रहिए" or "News Yatra" at the end.'}
@@ -855,9 +861,9 @@ STYLE & ACCURACY RULES:
 - 60 to 90 words per story, 4 to 6 short sentences. If source facts are few, write a shorter story (do NOT pad).
 - Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 - For crime, deaths, and accidents: stay strictly factual and add NO tips.
-- Each fact stated ONLY ONCE. No dramatic words, no filler, no forced question.
+- Each fact stated ONLY ONCE. No dramatic words, no filler, no forced question. Never turn clickbait question headlines into questions — write calm factual statements without "?".
 - Link stories naturally and vary openings (e.g., "अब जमशेदपुर चलते हैं", "और बोकारो से ज़रूरी खबर"). NEVER repeat any opening in this list or within this batch: ${JSON.stringify(avoidOpenings)}
-- Write numbers and times in Hindi words (e.g. दस, छह बजे), NOT digits.
+- Write numbers and times in Hindi words (e.g. दस, छह बजे), NOT digits. Never write raw URLs/domains (say "आधिकारिक वेबसाइट") or slash codes/"स्लेश" (say "एक दो हज़ार छब्बीस"). End every sentence with "।".
 - Bulletin rules:
   * If position == "first_in_bulletin": start with ONE short, strong hook for the whole bulletin.
   * If position == "last_in_bulletin": end with ONE closing line asking viewers to like the video and subscribe to News Yatra.

@@ -33,6 +33,14 @@ class TestIndicF5Core(unittest.TestCase):
         import re
         self.assertEqual(re.findall(r"[A-Za-z0-9\u0966-\u096F]+", joined), [])
 
+        # URLs and notification slash codes must convert cleanly without "स्लेश" or raw domain
+        url_code = "उम्मीदवार sbi.bank.in पर CEN 01/2026 देखें।"
+        joined_url = " ".join(indicf5_core.chunk_hindi(url_code))
+        self.assertIn("आधिकारिक वेबसाइट", joined_url)
+        self.assertNotIn("sbi.bank.in", joined_url)
+        self.assertNotIn("स्लेश", joined_url)
+        self.assertEqual(re.findall(r"[A-Za-z0-9\u0966-\u096F]+", joined_url), [])
+
     def test_chunk_hindi_merges_short_chunks(self):
         chunks = indicf5_core.chunk_hindi("नमस्कार! आज बड़ी खबर सामने आई है और देश की अर्थव्यवस्था मजबूत हुई है।")
         self.assertEqual(len(chunks), 1)
