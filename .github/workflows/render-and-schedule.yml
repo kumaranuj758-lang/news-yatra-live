@@ -352,6 +352,7 @@ jobs:
           "
 
       - name: Verify Shorts audio files exist (short_*.mp3)
+        id: shorts_audio
         if: inputs.render_shorts != false
         run: |
           RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
@@ -364,13 +365,15 @@ jobs:
             fi
           fi
           if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
-            echo "ERROR: short_*.mp3 audio files not found in $RUN_AUDIO. Run fetch-and-draft.yml with IndicF5 audio enabled first."
-            exit 1
+            echo "⚠️ No short_*.mp3 found; skipping Shorts rendering for this batch."
+            echo "has_shorts=false" >> "$GITHUB_OUTPUT"
+            exit 0
           fi
+          echo "has_shorts=true" >> "$GITHUB_OUTPUT"
           ls -lh "$RUN_AUDIO"/short_*.mp3
 
       - name: Render & schedule 12 Pan-India Shorts (1080x1920)
-        if: inputs.render_shorts != false
+        if: inputs.render_shorts != false && steps.shorts_audio.outputs.has_shorts == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
