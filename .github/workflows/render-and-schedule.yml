@@ -24,6 +24,11 @@ on:
         required: false
         default: true
         type: boolean
+      batch_date:
+        description: "Batch IST date YYYY-MM-DD (blank = use latest draft artifact)"
+        required: false
+        default: ""
+        type: string
 
 permissions:
   actions: write
@@ -50,10 +55,53 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Resolve IST date, folder & filenames
+      - name: Install FFmpeg & Hindi fonts
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+
+      - name: Install Node dependencies & Playwright Chromium
+        run: |
+          npm install
+          npx playwright install chromium
+
+      - name: Find draft artifact for requested or today's IST batch_date (no fallback)
+        id: draft_run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          SESSION="${{ inputs.session || 'daily' }}"
+          BATCH_DATE="${{ inputs.batch_date || '' }}"
+          if [ -z "$BATCH_DATE" ]; then
+            BATCH_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          fi
+          ART_NAME="news-yatra-drafts-${BATCH_DATE}-${SESSION}"
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=${ART_NAME}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
+          if [ -z "$RUN_ID" ]; then
+            echo "ERROR: No non-expired artifact found for ${ART_NAME}. Will NOT fall back to another date."
+            exit 1
+          fi
+          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=$ART_NAME" >> "$GITHUB_OUTPUT"
+          echo "Found artifact $ART_NAME (run_id=$RUN_ID)"
+
+      - name: Download latest draft artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: ${{ steps.draft_run.outputs.artifact_name }}
+          run-id: ${{ steps.draft_run.outputs.run_id }}
+          github-token: ${{ github.token }}
+
+      - name: Resolve batch IST date, folder & filenames (from stories.json.istDate)
         id: meta
         run: |
-          IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          IST_DATE=$(node -e "try{console.log(require('./stories.json').istDate||'')}catch{}" || true)
+          if [ -z "$IST_DATE" ]; then
+            IST_DATE="${{ inputs.batch_date || '' }}"
+          fi
+          if [ -z "$IST_DATE" ]; then
+            IST_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
+          fi
           SESSION="${{ inputs.session || 'daily' }}"
           SESSION_CAP="$(tr '[:lower:]' '[:upper:]' <<< ${SESSION:0:1})${SESSION:1}"
           RUN_DIR="output/${IST_DATE}_${SESSION}"
@@ -68,41 +116,10 @@ jobs:
           echo "live_name=live_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
           echo "upload_name=upload_${IST_DATE}_${SESSION}.mp4" >> "$GITHUB_OUTPUT"
 
-      - name: Install FFmpeg & Hindi fonts
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ffmpeg fonts-noto-core
-
-      - name: Install Node dependencies & Playwright Chromium
-        run: |
-          npm install
-          npx playwright install chromium
-
-      - name: Find latest successful fetch-and-draft run
-        id: draft_run
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          SESSION="${{ inputs.session || 'daily' }}"
-          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=news-yatra-drafts-${SESSION}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
-          if [ -z "$RUN_ID" ]; then
-            echo "ERROR: No non-expired news-yatra-drafts-${SESSION} artifact found."
-            exit 1
-          fi
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "Found latest news-yatra-drafts-${SESSION} run_id=$RUN_ID"
-
-      - name: Download latest draft artifacts
-        uses: actions/download-artifact@v4
-        with:
-          name: news-yatra-drafts-${{ inputs.session || 'daily' }}
-          run-id: ${{ steps.draft_run.outputs.run_id }}
-          github-token: ${{ github.token }}
-
       - name: Pull approved selections from Firestore
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-        run: node firebase-sync.js --pull-approved --session=${{ inputs.session || 'daily' }}
+        run: node firebase-sync.js --pull-approved --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }}
 
       - name: Generate F5-TTS audio via Kaggle GPU (only if missing from draft artifact)
         env:
@@ -159,13 +176,12 @@ jobs:
               ? sData.slotsManifest
               : [{ slotKey: 'slot01', title: sData.title || 'News Yatra', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, storyCount: (sData.stories || []).length }];
 
-            const hasPerSlotApprovals = Object.keys(slotApprovals).length > 0;
             const queueItems = [];
 
             for (let idx = 0; idx < manifest.length; idx++) {
               const m = manifest[idx];
               if (reqSlot !== 'all_approved' && m.slotKey !== reqSlot) continue;
-              const approvalStatus = slotApprovals[m.slotKey]?.status || (hasPerSlotApprovals ? 'pending' : 'approved');
+              const approvalStatus = slotApprovals[m.slotKey]?.status || 'pending';
               if (approvalStatus !== 'approved') {
                 console.log('Skipping slot ' + m.slotKey + ' (status=' + approvalStatus + ').');
                 continue;
@@ -179,7 +195,7 @@ jobs:
               const label = m.title + ' (' + (m.windowLabel || '') + ')';
 
               try {
-                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=' + session, '--slot-key=' + m.slotKey, '--slot-status=rendering'], { stdio: 'inherit' });
+                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=' + session, '--date=' + istDate, '--slot-key=' + m.slotKey, '--slot-status=rendering'], { stdio: 'inherit' });
               } catch {}
 
               console.log('=== Selective Render ' + slotId + ' (slotKey=' + m.slotKey + ', theme=' + (m.themeColor || '') + ') ===');
@@ -318,14 +334,14 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           node firebase-sync.js --push-live-queue --queue-json=live_queue.json
-          node firebase-sync.js --push-rendered --session=${{ inputs.session || 'daily' }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
+          node firebase-sync.js --push-rendered --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }} --upload-zip-url="${{ steps.bundle.outputs.zip_url }}"
           node -e "
             const fs = require('fs');
             const { execFileSync } = require('child_process');
             const items = JSON.parse(fs.readFileSync('live_queue.json', 'utf8'));
             for (const it of items) {
               if (it.slotKey) {
-                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=${{ inputs.session || 'daily' }}', '--slot-key=' + it.slotKey, '--slot-status=ready'], { stdio: 'inherit' });
+                execFileSync('node', ['firebase-sync.js', '--set-slot-status', '--session=${{ inputs.session || 'daily' }}', '--date=${{ steps.meta.outputs.ist_date }}', '--slot-key=' + it.slotKey, '--slot-status=ready'], { stdio: 'inherit' });
               }
             }
           "
@@ -370,7 +386,12 @@ jobs:
             const { execFileSync } = require('child_process');
             const sPath = fs.existsSync(path.join(process.argv[1], 'stories.json')) ? path.join(process.argv[1], 'stories.json') : 'stories.json';
             const data = JSON.parse(fs.readFileSync(sPath, 'utf8'));
-            const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter(s => s.approved !== false);
+            const fData = fs.existsSync('selected_final.json') ? JSON.parse(fs.readFileSync('selected_final.json', 'utf8')) : {};
+            const shortApprovals = fData.shortApprovals || {};
+            const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter(s => {
+              const st = shortApprovals[s.id]?.status;
+              return st ? st === 'approved' : s.approved === true;
+            });
             for (const sh of shorts) {
               const outMp4 = path.join(process.argv[2], sh.id + '.mp4');
               console.log('=== Rendering Short ' + sh.id + ' (' + (sh.category || '') + ') ===');

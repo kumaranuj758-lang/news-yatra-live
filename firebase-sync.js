@@ -4,6 +4,29 @@ const path = require('path');
 const WORK_DIR = __dirname;
 const VALID_SESSIONS = new Set(['daily', 'morning', 'afternoon', 'evening']);
 
+function resolveBatchDate(explicitDate = '') {
+  if (explicitDate && /^\d{4}-\d{2}-\d{2}$/.test(explicitDate.trim())) {
+    return explicitDate.trim();
+  }
+  for (const fname of ['stories.json', 'review_data.json']) {
+    const p = path.join(WORK_DIR, fname);
+    if (fs.existsSync(p)) {
+      try {
+        const d = JSON.parse(fs.readFileSync(p, 'utf8'));
+        if (d && d.istDate && /^\d{4}-\d{2}-\d{2}$/.test(String(d.istDate))) {
+          return String(d.istDate);
+        }
+      } catch {}
+    }
+  }
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+}
+
+function getBulletinDocId(session, istDate = '') {
+  const d = resolveBatchDate(istDate);
+  return `${d}_${session}`;
+}
+
 function getArgValue(prefix, fallback = '') {
   const hit = process.argv.find((a) => a.startsWith(prefix));
   return hit ? hit.slice(prefix.length).trim() : fallback;
@@ -43,16 +66,10 @@ function initFirebase() {
   return { db: admin.firestore(), admin };
 }
 
-async function pushDraft(fb, session, statusOverride = '') {
-  const { db, admin } = fb;
-  const reviewPath = path.join(WORK_DIR, 'review_data.json');
-  const reviewData = fs.existsSync(reviewPath) ? JSON.parse(fs.readFileSync(reviewPath, 'utf8')) : {};
-  const stories = Array.isArray(reviewData.stories) ? reviewData.stories : [];
-  const docStatus = statusOverride || 'pending_approval';
-
-  // Store lightweight review metadata in Free Spark Firestore (no Blaze Storage needed)
-  const compactStories = stories.map((s) => ({
+function buildCompactStories(stories = []) {
+  return stories.map((s) => ({
     id: s.id,
+    slotKey: s.slotKey || s.slot_key || '',
     headline: s.headline,
     category: s.category || '',
     story_type: s.story_type || 'general_issue',
@@ -60,9 +77,24 @@ async function pushDraft(fb, session, statusOverride = '') {
     where: s.where || '',
     what: s.what || ''
   }));
+}
 
-  const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-  const docRef = db.collection('news_yatra_bulletins').doc(session);
+async function pushDraft(fb, session, statusOverride = '') {
+  const { db, admin } = fb;
+  const reviewPath = path.join(WORK_DIR, 'review_data.json');
+  const storiesPath = path.join(WORK_DIR, 'stories.json');
+  const reviewData = fs.existsSync(reviewPath) ? JSON.parse(fs.readFileSync(reviewPath, 'utf8')) : {};
+  const storiesData = fs.existsSync(storiesPath) ? JSON.parse(fs.readFileSync(storiesPath, 'utf8')) : {};
+  const stories = Array.isArray(reviewData.stories) ? reviewData.stories : [];
+  const docStatus = statusOverride || 'pending_approval';
+  const batchId = String(storiesData.batch_id || reviewData.batch_id || '');
+
+  // Store lightweight review metadata in Free Spark Firestore (no Blaze Storage needed)
+  const compactStories = buildCompactStories(stories);
+
+  const istDate = resolveBatchDate(getArgValue('--date=', String(storiesData.istDate || reviewData.istDate || '')));
+  const docId = getBulletinDocId(session, istDate);
+  const docRef = db.collection('news_yatra_bulletins').doc(docId);
   const existingSnap = await docRef.get();
   const existing = existingSnap.exists ? (existingSnap.data() || {}) : {};
   const resetSlotState = docStatus !== 'audio_pending' || existing.istDate !== istDate;
@@ -70,8 +102,9 @@ async function pushDraft(fb, session, statusOverride = '') {
   const payload = {
     session,
     istDate,
+    batch_id: batchId,
     status: docStatus,
-    reviewUrl: 'https://kumaranuj758-lang.github.io/news-yatra-live/review.html?pin=2468',
+    reviewUrl: `https://kumaranuj758-lang.github.io/news-yatra-live/batches/${istDate}/review.html`,
     ytTitle: reviewData.ytTitle || '',
     ytDescription: reviewData.ytDescription || '',
     ytTags: reviewData.ytTags || '',
@@ -81,40 +114,78 @@ async function pushDraft(fb, session, statusOverride = '') {
   };
   if (resetSlotState) {
     payload.slotApprovals = {};
+    payload.shortApprovals = {};
     payload.uploadZipUrl = '';
+    payload.colabNotifiedBatchId = '';
   }
 
   await docRef.set(payload, { merge: true });
   console.log(`Pushed ${session} draft metadata to Firestore (${stories.length} stories, istDate=${istDate}, status=${docStatus}, resetSlots=${resetSlotState}).`);
 }
 
-async function checkStatus(fb, session) {
+async function checkStatus(fb, session, explicitDate = '') {
   const { db } = fb;
-  const doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  const docId = getBulletinDocId(session, explicitDate);
+  let doc = await db.collection('news_yatra_bulletins').doc(docId).get();
+  if (!doc.exists && !explicitDate) {
+    // Fallback to legacy un-dated doc if present
+    doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  }
   if (!doc.exists) {
     console.log('none');
     return;
   }
   const data = doc.data() || {};
-  const todayIst = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
-  const updatedMs = data.updatedAt && typeof data.updatedAt.toMillis === 'function' ? data.updatedAt.toMillis() : 0;
-  const updatedIst = updatedMs ? new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(updatedMs)) : '';
-  if (updatedIst && updatedIst !== todayIst) {
+  const targetDate = resolveBatchDate(explicitDate || data.istDate || '');
+  if (data.istDate && data.istDate !== targetDate) {
     console.log('stale');
     return;
   }
   console.log(data.status || 'unknown');
 }
 
-async function pullApproved(fb, session) {
+async function listPendingDates(fb, session) {
   const { db } = fb;
-  const doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  const snap = await db.collection('news_yatra_bulletins')
+    .where('session', '==', session)
+    .get();
+  const pending = [];
+  for (const d of snap.docs) {
+    const data = d.data() || {};
+    if (data.status === 'audio_pending' || data.status === 'needs_fix_rerun') {
+      const dt = String(data.istDate || '').trim() || (String(d.id).match(/^(\d{4}-\d{2}-\d{2})_/)?.[1] || '');
+      if (dt) pending.push({ docId: d.id, istDate: dt, status: data.status, batch_id: data.batch_id || '' });
+    }
+  }
+  pending.sort((a, b) => a.istDate.localeCompare(b.istDate));
+  console.log(JSON.stringify(pending));
+}
+
+async function pullFlagged(fb, session, explicitDate = '') {
+  const { db } = fb;
+  const docId = getBulletinDocId(session, explicitDate);
+  let doc = await db.collection('news_yatra_bulletins').doc(docId).get();
+  if (!doc.exists) doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  if (!doc.exists) return;
+  const data = doc.data() || {};
+  const list = Array.isArray(data.needsFixStories) ? data.needsFixStories : [];
+  fs.writeFileSync(path.join(WORK_DIR, 'flagged_stories.json'), JSON.stringify({ session, istDate: data.istDate || explicitDate, stories: list }, null, 2), 'utf8');
+  console.log(`Pulled ${list.length} flagged stories to flagged_stories.json.`);
+}
+
+async function pullApproved(fb, session, explicitDate = '') {
+  const { db } = fb;
+  const docId = getBulletinDocId(session, explicitDate);
+  let doc = await db.collection('news_yatra_bulletins').doc(docId).get();
   if (!doc.exists) {
-    console.log(`No Firestore document found for ${session}; using local/artifact files.`);
+    doc = await db.collection('news_yatra_bulletins').doc(session).get();
+  }
+  if (!doc.exists) {
+    console.log(`No Firestore document found for ${docId}; using local/artifact files.`);
     return;
   }
   const data = doc.data() || {};
-  console.log(`Firestore ${session} status:`, data.status || 'unknown');
+  console.log(`Firestore ${docId} status:`, data.status || 'unknown');
   const merged = data.selectedFinal && Array.isArray(data.selectedFinal.stories) ? { ...data.selectedFinal } : { stories: [] };
   if (data.slotApprovals && typeof data.slotApprovals === 'object') {
     merged.slotApprovals = data.slotApprovals;
@@ -128,16 +199,37 @@ async function pullApproved(fb, session) {
     }
     merged.stories = Array.from(byId.values());
   }
-  if ((merged.stories && merged.stories.length) || merged.slotApprovals) {
+  if (data.shortApprovals && typeof data.shortApprovals === 'object') {
+    merged.shortApprovals = data.shortApprovals;
+  }
+  if ((merged.stories && merged.stories.length) || merged.slotApprovals || merged.shortApprovals) {
     fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(merged, null, 2), 'utf8');
-    console.log(`Wrote selected_final.json from Firestore (${(merged.stories || []).length} stories, slotApprovals=${Object.keys(merged.slotApprovals || {}).length}).`);
+    console.log(`Wrote selected_final.json from Firestore (${(merged.stories || []).length} stories, slotApprovals=${Object.keys(merged.slotApprovals || {}).length}, shortApprovals=${Object.keys(merged.shortApprovals || {}).length}).`);
   }
 }
 
-async function setSlotStatus(fb, session, slotKey, slotStatus) {
+async function checkColabNotified(fb, session, batchId, explicitDate = '') {
+  const { db } = fb;
+  const docId = getBulletinDocId(session, explicitDate);
+  const doc = await db.collection('news_yatra_bulletins').doc(docId).get();
+  const data = doc.exists ? (doc.data() || {}) : {};
+  const already = Boolean(batchId && data.colabNotifiedBatchId === batchId);
+  console.log(already ? 'true' : 'false');
+}
+
+async function markColabNotified(fb, session, batchId, explicitDate = '') {
+  const { db } = fb;
+  if (!batchId) return;
+  const docId = getBulletinDocId(session, explicitDate);
+  await db.collection('news_yatra_bulletins').doc(docId).set({ colabNotifiedBatchId: batchId }, { merge: true });
+  console.log(`Marked colabNotifiedBatchId=${batchId} for ${docId}.`);
+}
+
+async function setSlotStatus(fb, session, slotKey, slotStatus, explicitDate = '') {
   const { db, admin } = fb;
   if (!slotKey || !slotStatus) throw new Error('--slot-key and --slot-status required');
-  await db.collection('news_yatra_bulletins').doc(session).set(
+  const docId = getBulletinDocId(session, explicitDate);
+  await db.collection('news_yatra_bulletins').doc(docId).set(
     {
       slotApprovals: {
         [slotKey]: {
@@ -148,32 +240,35 @@ async function setSlotStatus(fb, session, slotKey, slotStatus) {
     },
     { merge: true }
   );
-  console.log(`Updated Firestore ${session}.slotApprovals.${slotKey}.status=${slotStatus}`);
+  console.log(`Updated Firestore ${docId}.slotApprovals.${slotKey}.status=${slotStatus}`);
 }
 
-async function pushApproved(fb, session, finalDataArg) {
+async function pushApproved(fb, session, finalDataArg, explicitDate = '') {
   const { db, admin } = fb;
   const finalPath = path.join(WORK_DIR, 'selected_final.json');
   const finalData = finalDataArg || (fs.existsSync(finalPath) ? JSON.parse(fs.readFileSync(finalPath, 'utf8')) : null);
   if (!finalData || !Array.isArray(finalData.stories)) {
     throw new Error('selected_final.json missing or invalid');
   }
-  await db.collection('news_yatra_bulletins').doc(session).set(
+  const docId = getBulletinDocId(session, explicitDate);
+  await db.collection('news_yatra_bulletins').doc(docId).set(
     {
       session,
+      istDate: resolveBatchDate(explicitDate),
       status: 'approved',
       selectedFinal: finalData,
       approvedAt: admin.firestore.FieldValue.serverTimestamp()
     },
     { merge: true }
   );
-  console.log(`Pushed ${session} approved selections to Firestore (${finalData.stories.length} stories, status=approved).`);
+  console.log(`Pushed ${docId} approved selections to Firestore (${finalData.stories.length} stories, status=approved).`);
 }
 
-async function pushFlagged(fb, session, flaggedPayload) {
+async function pushFlagged(fb, session, flaggedPayload, explicitDate = '') {
   const { db, admin } = fb;
   const stories = Array.isArray(flaggedPayload?.stories) ? flaggedPayload.stories : [];
-  await db.collection('news_yatra_bulletins').doc(session).set(
+  const docId = getBulletinDocId(session, explicitDate);
+  await db.collection('news_yatra_bulletins').doc(docId).set(
     {
       session,
       status: 'needs_fix_rerun',
@@ -186,18 +281,19 @@ async function pushFlagged(fb, session, flaggedPayload) {
   console.log(`Pushed ${stories.length} flagged stories for ${session} to Firestore (status=needs_fix_rerun).`);
 }
 
-async function pushRendered(fb, session, uploadZipUrl = '') {
+async function pushRendered(fb, session, uploadZipUrl = '', explicitDate = '') {
   const { db, admin } = fb;
+  const docId = getBulletinDocId(session, explicitDate);
   const payload = {
     status: 'rendered',
     liveAsset: `live_${session}.mp4`,
     uploadAsset: `upload_${session}.mp4`,
-    releaseTag: 'live-latest',
+    releaseTag: `batch-${resolveBatchDate(explicitDate)}`,
     renderedAt: admin.firestore.FieldValue.serverTimestamp()
   };
   if (uploadZipUrl) payload.uploadZipUrl = uploadZipUrl;
-  await db.collection('news_yatra_bulletins').doc(session).set(payload, { merge: true });
-  console.log(`Updated Firestore ${session} status=rendered${uploadZipUrl ? ` (uploadZipUrl=${uploadZipUrl})` : ''}.`);
+  await db.collection('news_yatra_bulletins').doc(docId).set(payload, { merge: true });
+  console.log(`Updated Firestore ${docId} status=rendered${uploadZipUrl ? ` (uploadZipUrl=${uploadZipUrl})` : ''}.`);
 }
 
 async function pushLiveQueue(fb, queueJsonPath) {
@@ -220,15 +316,75 @@ async function pushLiveQueue(fb, queueJsonPath) {
   }
 }
 
-async function claimNextSlot(fb) {
-  const { db, admin } = fb;
+function getIstNowParts(now = new Date()) {
+  const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
   const istHour = Number(new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     hour12: false
-  }).format(new Date())) % 24;
+  }).format(now)) % 24;
+  return { istDate, istHour };
+}
+
+function getSlotDateStr(slot) {
+  if (slot && slot.istDate && /^\d{4}-\d{2}-\d{2}$/.test(String(slot.istDate))) {
+    return String(slot.istDate);
+  }
+  const m = String(slot?.id || '').match(/^(\d{4}-\d{2}-\d{2})_/);
+  return m ? m[1] : '';
+}
+
+function selectSlotForIST(docs, now = new Date()) {
+  const { istDate, istHour } = getIstNowParts(now);
   if (istHour >= 0 && istHour < 5) {
-    console.log(JSON.stringify({ empty: true, reason: 'overnight_recap', istHour }));
+    return { empty: true, reason: 'overnight_recap', istHour, istDate };
+  }
+  const ready = (docs || []).filter((d) => !d.status || d.status === 'ready');
+  // Match ONLY today's IST date and current IST hour window (never future date or future hour)
+  const matching = ready
+    .filter((d) => {
+      const dDate = getSlotDateStr(d);
+      if (dDate !== istDate) return false;
+      const sHr = Number(d.startHr ?? 6);
+      const eHr = Number(d.endHr ?? (d.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
+      return istHour >= sHr && istHour < eHr;
+    })
+    .sort((a, b) => Number(a.startHr ?? 0) - Number(b.startHr ?? 0));
+
+  if (!matching.length) {
+    return { empty: true, reason: 'no_matching_slot', istDate, istHour };
+  }
+  const chosen = matching[0];
+  const sHr = Number(chosen.startHr ?? 6);
+  const eHr = Number(chosen.endHr ?? (chosen.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
+  const istParts = new Intl.DateTimeFormat('en-US', {
+    timeZone: 'Asia/Kolkata',
+    minute: '2-digit',
+    second: '2-digit',
+    hour12: false
+  }).formatToParts(now);
+  const istMin = Number(istParts.find((p) => p.type === 'minute')?.value || 0);
+  const istSec = Number(istParts.find((p) => p.type === 'second')?.value || 0);
+  const remainingHrs = eHr > istHour ? (eHr - istHour) : ((eHr + 24) - istHour);
+  const durationSec = Math.max(60, remainingHrs * 3600 - istMin * 60 - istSec);
+  return {
+    empty: false,
+    id: chosen.id,
+    releaseTag: chosen.releaseTag,
+    assetName: chosen.assetName,
+    windowLabel: chosen.windowLabel || '',
+    istDate,
+    startHr: sHr,
+    endHr: eHr,
+    durationSec
+  };
+}
+
+async function claimNextSlot(fb) {
+  const { db, admin } = fb;
+  const { istDate, istHour } = getIstNowParts();
+  if (istHour >= 0 && istHour < 5) {
+    console.log(JSON.stringify({ empty: true, reason: 'overnight_recap', istHour, istDate }));
     return;
   }
   const STALE_MS = 3.5 * 3600 * 1000;
@@ -257,34 +413,23 @@ async function claimNextSlot(fb) {
   }
   const snap = await db.collection('live_queue').where('status', '==', 'ready').get();
   if (snap.empty) {
-    console.log(JSON.stringify({ empty: true }));
+    console.log(JSON.stringify({ empty: true, reason: 'no_ready_slots', istDate, istHour }));
     return;
   }
-  const docs = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
-  const chosen = docs[0];
-  await db.collection('live_queue').doc(chosen.id).set(
+  const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const selection = selectSlotForIST(docs);
+  if (selection.empty) {
+    console.log(JSON.stringify(selection));
+    return;
+  }
+  await db.collection('live_queue').doc(selection.id).set(
     {
       status: 'live',
       startedAt: admin.firestore.FieldValue.serverTimestamp()
     },
     { merge: true }
   );
-  const sHr = Number(chosen.startHr ?? 6);
-  const eHr = Number(chosen.endHr ?? (chosen.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
-  const spanHrs = eHr > sHr ? (eHr - sHr) : ((eHr + 24) - sHr);
-  const durationSec = chosen.slotKey === 'slot00_morning_special' ? 3600 : Math.max(3600, spanHrs * 3600);
-  console.log(JSON.stringify({
-    empty: false,
-    id: chosen.id,
-    releaseTag: chosen.releaseTag,
-    assetName: chosen.assetName,
-    windowLabel: chosen.windowLabel || '',
-    startHr: sHr,
-    endHr: eHr,
-    durationSec
-  }));
+  console.log(JSON.stringify(selection));
 }
 
 async function completeSlot(fb, slotId, assetDeleted = false) {
@@ -301,6 +446,27 @@ async function completeSlot(fb, slotId, assetDeleted = false) {
   console.log(`Marked live_queue/${slotId} status=done (assetDeleted=${Boolean(assetDeleted)}).`);
 }
 
+async function revertSlot(fb, slotId) {
+  const { db, admin } = fb;
+  if (!slotId) return;
+  const ref = db.collection('live_queue').doc(slotId);
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  const data = snap.data() || {};
+  if (data.status === 'live') {
+    await ref.set(
+      {
+        status: 'ready',
+        revertedAt: admin.firestore.FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
+    console.log(`Reverted live_queue/${slotId} status=live -> ready.`);
+  } else {
+    console.log(`Slot live_queue/${slotId} status=${data.status}; not reverting.`);
+  }
+}
+
 async function main() {
   const sessionRaw = getArgValue('--session=', '').toLowerCase();
   const session = VALID_SESSIONS.has(sessionRaw) ? sessionRaw : 'daily';
@@ -308,22 +474,27 @@ async function main() {
   const fb = initFirebase();
   if (!fb) return;
 
+  const explicitDate = getArgValue('--date=', '');
   const statusOverride = getArgValue('--status=', '');
   if (process.argv.includes('--push-draft')) {
     await pushDraft(fb, session, statusOverride);
   } else if (process.argv.includes('--check-status')) {
-    await checkStatus(fb, session);
+    await checkStatus(fb, session, explicitDate);
+  } else if (process.argv.includes('--list-pending-dates')) {
+    await listPendingDates(fb, session);
   } else if (process.argv.includes('--push-approved')) {
-    await pushApproved(fb, session);
+    await pushApproved(fb, session, null, explicitDate);
   } else if (process.argv.includes('--push-flagged')) {
     const flaggedPath = path.join(WORK_DIR, 'flagged_stories.json');
     const payload = fs.existsSync(flaggedPath) ? JSON.parse(fs.readFileSync(flaggedPath, 'utf8')) : { stories: [] };
-    await pushFlagged(fb, session, payload);
+    await pushFlagged(fb, session, payload, explicitDate);
+  } else if (process.argv.includes('--pull-flagged')) {
+    await pullFlagged(fb, session, explicitDate);
   } else if (process.argv.includes('--pull-approved')) {
-    await pullApproved(fb, session);
+    await pullApproved(fb, session, explicitDate);
   } else if (process.argv.includes('--push-rendered')) {
     const uploadZipUrl = getArgValue('--upload-zip-url=', '');
-    await pushRendered(fb, session, uploadZipUrl);
+    await pushRendered(fb, session, uploadZipUrl, explicitDate);
   } else if (process.argv.includes('--push-live-queue')) {
     const qPath = getArgValue('--queue-json=', path.join(WORK_DIR, 'live_queue.json'));
     await pushLiveQueue(fb, qPath);
@@ -333,10 +504,17 @@ async function main() {
     const slotId = getArgValue('--slot-id=', '');
     const assetDeleted = process.argv.includes('--asset-deleted');
     await completeSlot(fb, slotId, assetDeleted);
+  } else if (process.argv.includes('--revert-slot')) {
+    const slotId = getArgValue('--slot-id=', '');
+    await revertSlot(fb, slotId);
   } else if (process.argv.includes('--set-slot-status')) {
     const slotKey = getArgValue('--slot-key=', '');
     const slotStatus = getArgValue('--slot-status=', '');
-    await setSlotStatus(fb, session, slotKey, slotStatus);
+    await setSlotStatus(fb, session, slotKey, slotStatus, explicitDate);
+  } else if (process.argv.includes('--check-colab-notified')) {
+    await checkColabNotified(fb, session, getArgValue('--batch-id=', ''), explicitDate);
+  } else if (process.argv.includes('--mark-colab-notified')) {
+    await markColabNotified(fb, session, getArgValue('--batch-id=', ''), explicitDate);
   } else {
     throw new Error('Specify --push-draft, --push-approved, --pull-approved, --push-rendered, --push-live-queue, --claim-next-slot, or --complete-slot');
   }
@@ -351,6 +529,12 @@ if (require.main === module) {
 
 module.exports = {
   getSessionFromIST,
+  getIstNowParts,
+  getSlotDateStr,
+  resolveBatchDate,
+  getBulletinDocId,
+  buildCompactStories,
+  selectSlotForIST,
   initFirebase,
   pushDraft,
   pushApproved,

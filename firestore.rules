@@ -1,0 +1,21 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isAdmin() {
+      return request.auth != null && request.auth.uid == 'NHkYSoVEhUdmu5HWIlZZRw4WT623';
+    }
+
+    match /news_yatra_bulletins/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /live_queue/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /shorts_publish_log/{document=**} {
+      allow read, write: if isAdmin();
+    }
+    match /kaggle_state/{document=**} {
+      allow read, write: if isAdmin();
+    }
+  }
+}

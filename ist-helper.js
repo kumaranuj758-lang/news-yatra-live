@@ -1,6 +1,7 @@
 const path = require('path');
 
 const SESSIONS = {
+  daily: 'आज की बड़ी खबरें',
   morning: 'सुबह की फटाफट खबरें',
   afternoon: '12:00 बजे की फटाफट खबरें',
   evening: '6:00 बजे की फटाफट खबरें'

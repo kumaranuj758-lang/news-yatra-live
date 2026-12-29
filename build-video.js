@@ -292,7 +292,8 @@ async function main() {
         '-t', '2.90',
         '-vf', 'scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=30,format=yuv420p',
         '-af', 'aformat=sample_rates=44100:channel_layouts=stereo,alimiter=limit=0.95',
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30',
+        '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
+        '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k',
         '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
         bumperClipMp4
       ],
@@ -330,7 +331,8 @@ async function main() {
           '-t', String(introDurationSec),
           '-filter_complex', `[1:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${introDurationSec},afade=t=out:st=${Math.max(0, introDurationSec - 0.8)}:d=0.8[a]`,
           '-map', '0:v:0', '-map', '[a]',
-          '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30',
+          '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
+          '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k',
           '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
           introMp4
         ],
@@ -462,7 +464,8 @@ async function main() {
       ffArgs.push(
         '-map', '0:v:0', '-map', '[aout]',
         '-t', String(clipSec),
-        '-c:v', 'libx264', '-pix_fmt', 'yuv420p', '-r', '30',
+        '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
+        '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k',
         '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
         storyMp4
       );

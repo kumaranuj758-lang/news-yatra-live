@@ -1,0 +1,367 @@
+import json
+import tempfile
+import unittest
+from datetime import datetime, timedelta, timezone
+from pathlib import Path
+import sys
+
+ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+import indicf5_core  # noqa: E402
+import hf_audio_sync  # noqa: E402
+
+
+class TestIndicF5Core(unittest.TestCase):
+    def test_chunk_hindi_converts_rupee_and_percent(self):
+        chunks = indicf5_core.chunk_hindi("बजट में ₹500 करोड़ का ऐलान हुआ और ब्याज दर 7.5% रही।")
+        joined = " ".join(chunks)
+        self.assertIn("500 रुपये करोड़", joined)
+        self.assertIn("7.5 प्रतिशत", joined)
+        self.assertNotIn("₹", joined)
+        self.assertNotIn("%", joined)
+
+    def test_chunk_hindi_merges_short_chunks(self):
+        chunks = indicf5_core.chunk_hindi("नमस्कार! आज बड़ी खबर सामने आई है और देश की अर्थव्यवस्था मजबूत हुई है।")
+        self.assertEqual(len(chunks), 1)
+        self.assertIn("नमस्कार!", chunks[0])
+
+    def test_upload_guard_blocks_empty_or_failed(self):
+        self.assertFalse(indicf5_core.should_publish_completed_latest(0, []))
+        self.assertFalse(indicf5_core.should_publish_completed_latest(2, [{"file": "story_02.mp3", "error": "boom"}]))
+        self.assertTrue(indicf5_core.should_publish_completed_latest(2, []))
+
+    def test_missing_ref_transcript_fails_clearly(self):
+        with tempfile.TemporaryDirectory() as td:
+            p = Path(td) / "ref_texts.json"
+            p.write_text(json.dumps({"anchor_normal.wav": "नमस्कार।"}), encoding="utf-8")
+            texts = indicf5_core.load_ref_texts(p)
+            self.assertEqual(indicf5_core.get_ref_transcript(Path("anchor_normal.wav"), texts), "नमस्कार।")
+            with self.assertRaises(ValueError):
+                indicf5_core.get_ref_transcript(Path("anchor_aggressive.wav"), texts)
+
+    def test_two_story_plus_one_short_queue_e2e_dry(self):
+        sample = {
+            "batch_id": "2026-12-29_daily_1",
+            "stories": [
+                {"id": 1, "headline": "पहली खबर", "anchorScript": "₹100 की राहत।"},
+                {"id": 2, "headline": "दूसरी खबर", "anchorScript": "महंगाई 5% घटी।"},
+            ],
+            "shorts": [
+                {"id": "short_01", "headline": "शॉर्ट 1", "script": "7.5% ब्याज दर।", "approved": False},
+            ],
+        }
+        q = indicf5_core.build_synth_queue(sample)
+        self.assertEqual([name for name, _ in q], ["story_01.mp3", "story_02.mp3", "short_01.mp3"])
+        self.assertFalse(sample["shorts"][0]["approved"])
+        for _, item in q:
+            txt = item.get("anchorScript") or item.get("script") or ""
+            chunks = indicf5_core.chunk_hindi(txt)
+            self.assertTrue(len(chunks) >= 1)
+
+    def test_item5_generate_audio_returns_kaggle_running(self):
+        src = (ROOT / "generate-audio.js").read_text(encoding="utf-8")
+        self.assertIn("return 'kaggle_running';", src)
+        self.assertIn("prevRetryCount >= 1", src)
+
+    def test_item6_stale_lock_expiry(self):
+        now = datetime.now(timezone.utc)
+        fresh = {"batch_id": "b1", "owner": "kaggle", "lockedAt": (now - timedelta(minutes=10)).isoformat()}
+        stale = {"batch_id": "b1", "owner": "kaggle", "lockedAt": (now - timedelta(hours=3)).isoformat()}
+        self.assertTrue(hf_audio_sync.is_lock_active(fresh, "b1"))
+        self.assertFalse(hf_audio_sync.is_lock_active(stale, "b1"))
+
+    def test_item9_and_10_review_html_writes_slot_and_short_approvals(self):
+        html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("function setShortApproval(", html)
+        self.assertIn("shortApprovals: shortApprovalsState", html)
+        self.assertIn("slotApprovals: computedSlotApprovals", html)
+
+    def test_nfe_step_reaches_model_module_infer_process(self):
+        import types
+        mod_name = "mock_indicf5_model_mod"
+        mock_mod = types.ModuleType(mod_name)
+        captured = {}
+
+        def fake_infer_process(*args, **kwargs):
+            captured.update(kwargs)
+            return ("ok", 24000)
+
+        mock_mod.infer_process = fake_infer_process
+        sys.modules[mod_name] = mock_mod
+        try:
+            MockModel = type("MockIndicF5", (), {"__module__": mod_name})
+            m = MockModel()
+            patched = indicf5_core.patch_model_infer_process(m, 16)
+            self.assertTrue(patched)
+            mock_mod.infer_process("text", ref_audio="a.wav")
+            self.assertEqual(captured.get("nfe_step"), 16)
+        finally:
+            sys.modules.pop(mod_name, None)
+
+    def test_shorts_approval_and_rejection_rules_js(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { isShortApproved } = require('./publish-shorts');
+        // 1. Default approved:false from fetch-news.js, approved in shortApprovals -> MUST be approved
+        assert.strictEqual(isShortApproved({ id: 'short_01', approved: false }, { short_01: { status: 'approved' } }), true);
+        // 2. Rejected in shortApprovals -> MUST NOT be approved even if approved:true
+        assert.strictEqual(isShortApproved({ id: 'short_02', approved: true }, { short_02: { status: 'rejected' } }), false);
+        // 3. Pending in shortApprovals -> MUST NOT be approved
+        assert.strictEqual(isShortApproved({ id: 'short_03', approved: true }, { short_03: { status: 'pending' } }), false);
+        // 4. Missing shortApprovals, default approved:false -> MUST NOT be approved
+        assert.strictEqual(isShortApproved({ id: 'short_04', approved: false }, {}), false);
+        console.log('SHORTS_JS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("SHORTS_JS_OK", res.stdout)
+
+    def test_live_and_vps_never_play_future_date_or_time(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { selectSlotForIST } = require('./firebase-sync');
+        const { pickVpsVideo } = require('./vps-streamer');
+        // 2026-12-29 10:00 AM IST == 2026-12-29T04:30:00Z
+        const daytimeNow = new Date('2026-12-29T04:30:00Z');
+        const slots = [
+          { id: '2026-12-30_slot01_06-09', istDate: '2026-12-30', slotKey: 'slot01', startHr: 6, endHr: 9, status: 'ready', assetName: 'live_2026-12-30_slot01.mp4' },
+          { id: '2026-12-29_slot03_12-15', istDate: '2026-12-29', slotKey: 'slot03', startHr: 12, endHr: 15, status: 'ready', assetName: 'live_2026-12-29_slot03.mp4' },
+          { id: '2026-12-28_slot06_21-00', istDate: '2026-12-28', slotKey: 'slot06', startHr: 21, endHr: 24, status: 'done', assetName: 'live_2026-12-28_slot06.mp4' }
+        ];
+        // Neither future date (Dec 30) nor future slot (12-15 at 10 AM) may be claimed
+        const claimed = selectSlotForIST(slots, daytimeNow);
+        assert.strictEqual(claimed.empty, true);
+        // VPS streamer skips future date & future slot, repeats yesterday's last video
+        const vpsDay = pickVpsVideo(slots, daytimeNow);
+        assert.strictEqual(vpsDay.id, '2026-12-28_slot06_21-00');
+        assert.strictEqual(vpsDay.mode, 'repeat_last');
+        // Overnight 2026-12-29 02:00 AM IST == 2026-12-28T20:30:00Z -> repeats yesterday's last video
+        const overnightNow = new Date('2026-12-28T20:30:00Z');
+        const vpsNight = pickVpsVideo(slots, overnightNow);
+        assert.strictEqual(vpsNight.id, '2026-12-28_slot06_21-00');
+        assert.strictEqual(vpsNight.mode, 'overnight_repeat');
+        console.log('DATE_TIME_GUARD_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DATE_TIME_GUARD_OK", res.stdout)
+
+    def test_date_isolation_and_ticker_approved_only(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { getBulletinDocId, buildCompactStories } = require('./firebase-sync');
+        const { extractApprovedHeadlinesFromDoc } = require('./ticker-updater');
+        assert.strictEqual(getBulletinDocId('daily', '2026-12-30'), '2026-12-30_daily');
+        assert.strictEqual(getBulletinDocId('daily', '2026-12-29'), '2026-12-29_daily');
+        // Realistic shape produced by pushDraft (compactStories has slotKey, no approved flag)
+        const compact = buildCompactStories([
+          { id: 1, slotKey: 'slot01', headline: 'स्वीकृत स्लॉट की हेडलाइन', category: 'झारखंड' },
+          { id: 2, slotKey: 'slot02', headline: 'अस्वीकृत स्लॉट की हेडलाइन', approved: true },
+          { id: 3, slotKey: 'slot03', headline: 'पेंडिंग स्लॉट की हेडलाइन' }
+        ]);
+        assert.strictEqual(compact[0].slotKey, 'slot01');
+        // Even if an item has approved:false, slotApprovals[slotKey].status === 'approved' decides
+        compact[0].approved = false;
+        const lines = extractApprovedHeadlinesFromDoc({
+          slotApprovals: { slot01: { status: 'approved' }, slot02: { status: 'rejected' } },
+          stories: compact
+        });
+        assert.deepStrictEqual(lines, ['स्वीकृत स्लॉट की हेडलाइन']);
+        console.log('DATE_ISOLATION_AND_TICKER_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DATE_ISOLATION_AND_TICKER_OK", res.stdout)
+
+    def test_remaining_duration_and_workflow_guards(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { selectSlotForIST } = require('./firebase-sync');
+        const { secondsUntilNextIstBoundary } = require('./vps-streamer');
+        // 2026-12-29 07:30:00 AM IST == 2026-12-29T02:00:00Z (slot01 is 06-09 -> 5400s remaining)
+        const midSlotNow = new Date('2026-12-29T02:00:00Z');
+        const slots = [
+          { id: '2026-12-29_slot01_06-09', istDate: '2026-12-29', slotKey: 'slot01', startHr: 6, endHr: 9, status: 'ready', assetName: 'live_slot01.mp4' },
+          { id: '2026-12-29_slot03_12-15', istDate: '2026-12-29', slotKey: 'slot03', startHr: 12, endHr: 15, status: 'ready', assetName: 'live_slot03.mp4' }
+        ];
+        const claimed = selectSlotForIST(slots, midSlotNow);
+        assert.strictEqual(claimed.empty, false);
+        assert.strictEqual(claimed.durationSec, 5400);
+        // Repeat at 10:30:00 AM IST (2026-12-29T05:00:00Z) with next slot at 12:00 -> 5400s until next slot start
+        const repeatNow = new Date('2026-12-29T05:00:00Z');
+        const repDur = secondsUntilNextIstBoundary(repeatNow, { id: '2026-12-29_slot01_06-09', mode: 'repeat_last', startHr: 6, endHr: 9 }, slots);
+        assert.strictEqual(repDur, 5400);
+        console.log('DURATION_GUARDS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DURATION_GUARDS_OK", res.stdout)
+
+        render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("Will NOT fall back to another date", render_yml)
+        self.assertNotIn("live-24x7.yml", render_yml)
+        self.assertFalse((ROOT / ".github/workflows/live-24x7.yml").exists())
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("batch_date=${renderBatchDate}", rev_html)
+        gen_audio = (ROOT / "generate-audio.js").read_text(encoding="utf-8")
+        self.assertIn("getBulletinDocId(session, istDate)", gen_audio)
+        rev_srv = (ROOT / "review-server.js").read_text(encoding="utf-8")
+        self.assertIn("pushApproved(fb, activeSession, finalData, batchIstDate)", rev_srv)
+
+    def test_oracle_vm_stream_ready_and_copy_streamer(self):
+        import subprocess
+        build_js = (ROOT / "build-video.js").read_text(encoding="utf-8")
+        self.assertIn("'-g', '60', '-keyint_min', '60', '-sc_threshold', '0'", build_js)
+        self.assertTrue((ROOT / "deploy/news-yatra-streamer.service").is_file())
+        svc = (ROOT / "deploy/news-yatra-streamer.service").read_text(encoding="utf-8")
+        self.assertIn("Restart=always", svc)
+
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { parseLiveAssetFilename, buildFfmpegCopyArgs, cleanupOldCacheFiles, listVerifiedLocalSlots } = require('./vps-streamer');
+        const p1 = parseLiveAssetFilename('live_2026-12-29_slot01_06-09.mp4', 'https://example.com/a.mp4', 123456);
+        assert.strictEqual(p1.istDate, '2026-12-29');
+        assert.strictEqual(p1.startHr, 6);
+        assert.strictEqual(p1.endHr, 9);
+        const p0 = parseLiveAssetFilename('live_2026-12-29_slot00_morning_special_05-06.mp4');
+        assert.strictEqual(p0.slotKey, 'slot00_morning_special');
+        assert.strictEqual(p0.startHr, 5);
+        assert.strictEqual(p0.endHr, 6);
+        const ffArgs = buildFfmpegCopyArgs('/tmp/a.mp4', 'yt-key', '');
+        assert.ok(ffArgs.includes('-c') && ffArgs.includes('copy'));
+        assert.ok(!ffArgs.includes('drawtext') && !ffArgs.includes('libx264'));
+        // Incomplete .part files are ignored and cleaned; old verified file is kept unless new file replaces it
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-vps-'));
+        fs.writeFileSync(path.join(tmp, 'live_2026-12-28_slot06_21-00.mp4'), Buffer.alloc(150000));
+        fs.writeFileSync(path.join(tmp, 'live_2026-12-29_slot01_06-09.mp4.part'), Buffer.alloc(200000));
+        const local = listVerifiedLocalSlots(tmp);
+        assert.strictEqual(local.length, 1);
+        assert.strictEqual(local[0].assetName, 'live_2026-12-28_slot06_21-00.mp4');
+        cleanupOldCacheFiles(['live_2026-12-29_slot01_06-09.mp4'], tmp);
+        assert.strictEqual(fs.existsSync(path.join(tmp, 'live_2026-12-29_slot01_06-09.mp4.part')), false);
+        assert.strictEqual(fs.existsSync(path.join(tmp, 'live_2026-12-28_slot06_21-00.mp4')), false);
+        fs.rmSync(tmp, { recursive: true, force: true });
+        console.log('ORACLE_STREAMER_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("ORACLE_STREAMER_OK", res.stdout)
+
+    def test_vps_repeat_5min_switch_and_prefetch_keeps_stream_alive(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { pickVpsVideo, evaluateAndPrefetchNext, cleanupOldCacheFiles } = require('./vps-streamer');
+        (async () => {
+          const oldAsset = 'live_2026-12-28_slot06_21-00.mp4';
+          const newAsset = 'live_2026-12-29_slot01_06-09.mp4';
+          const oldSlot = { id: '2026-12-28_slot06_21-00', istDate: '2026-12-28', slotKey: 'slot06', startHr: 21, endHr: 24, assetName: oldAsset };
+          const newSlot = { id: '2026-12-29_slot01_06-09', istDate: '2026-12-29', slotKey: 'slot01', startHr: 6, endHr: 9, assetName: newAsset };
+
+          // 1. At 06:05 AM IST (00:35Z), no 06-09 slot yet -> repeats oldAsset
+          const t605 = new Date('2026-12-29T00:35:00Z');
+          const p605 = pickVpsVideo([oldSlot], t605);
+          assert.strictEqual(p605.assetName, oldAsset);
+          assert.strictEqual(p605.mode, 'repeat_last');
+
+          // Still same video at 06:10 AM IST -> shouldSwitch MUST be false (no FFmpeg restart!)
+          let prefetchCalled = false;
+          const stay = await evaluateAndPrefetchNext({
+            currentAssetName: oldAsset,
+            now: new Date('2026-12-29T00:40:00Z'),
+            fetchSlotsFn: async () => [oldSlot],
+            prefetchFn: async () => { prefetchCalled = true; return '/tmp/x.mp4'; }
+          });
+          assert.strictEqual(stay.shouldSwitch, false);
+          assert.strictEqual(prefetchCalled, false);
+
+          // 2. At 06:15 AM IST (00:45Z), newSlot arrives -> prefetches while stream is still running & protects oldAsset
+          const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-pref-'));
+          fs.writeFileSync(path.join(tmp, oldAsset), Buffer.alloc(120000));
+          let streamAliveDuringDownload = true;
+          const switched = await evaluateAndPrefetchNext({
+            currentAssetName: oldAsset,
+            now: new Date('2026-12-29T00:45:00Z'),
+            fetchSlotsFn: async () => [oldSlot, newSlot],
+            prefetchFn: async (slot, _dir, _verify, protectedNames) => {
+              assert.strictEqual(streamAliveDuringDownload, true);
+              assert.ok(protectedNames.includes(oldAsset));
+              const dest = path.join(tmp, slot.assetName);
+              fs.writeFileSync(dest, Buffer.alloc(120000));
+              cleanupOldCacheFiles([slot.assetName, ...protectedNames], tmp);
+              // Currently playing file MUST still exist during prefetch!
+              assert.strictEqual(fs.existsSync(path.join(tmp, oldAsset)), true);
+              return dest;
+            }
+          });
+          assert.strictEqual(switched.shouldSwitch, true);
+          assert.strictEqual(switched.nextSlot.assetName, newAsset);
+          fs.rmSync(tmp, { recursive: true, force: true });
+          console.log('PREFETCH_SWITCH_OK');
+        })().catch((e) => { console.error(e); process.exit(1); });
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("PREFETCH_SWITCH_OK", res.stdout)
+
+    def test_vps_pre_boundary_10m_prefetch_and_15s_early_exit_wait(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { evaluatePreBoundaryPrefetch, getEarlyExitDelayMs } = require('./vps-streamer');
+        (async () => {
+          const slot1 = { id: '2026-12-29_slot01_06-09', istDate: '2026-12-29', slotKey: 'slot01', startHr: 6, endHr: 9, assetName: 'live_2026-12-29_slot01_06-09.mp4' };
+          const slot2 = { id: '2026-12-29_slot02_09-12', istDate: '2026-12-29', slotKey: 'slot02', startHr: 9, endHr: 12, assetName: 'live_2026-12-29_slot02_09-12.mp4' };
+          // At 08:52 AM IST (8 min = 480s before 09:00 boundary), pre-boundary prefetch MUST fetch slot2
+          const t852 = new Date('2026-12-29T03:22:00Z');
+          const pre = await evaluatePreBoundaryPrefetch({
+            currentSlot: slot1,
+            now: t852,
+            secondsRemaining: 480,
+            fetchSlotsFn: async () => [slot1, slot2],
+            prefetchFn: async (s) => '/tmp/' + s.assetName
+          });
+          assert.strictEqual(pre.prefetched, true);
+          assert.strictEqual(pre.nextSlot.assetName, slot2.assetName);
+
+          // At 08:30 AM IST (30 min = 1800s before boundary), too early -> should NOT prefetch yet
+          const tooEarly = await evaluatePreBoundaryPrefetch({
+            currentSlot: slot1,
+            now: new Date('2026-12-29T03:00:00Z'),
+            secondsRemaining: 1800,
+            fetchSlotsFn: async () => [slot1, slot2],
+            prefetchFn: async () => { throw new Error('Should not prefetch 30m early'); }
+          });
+          assert.strictEqual(tooEarly.prefetched, false);
+
+          // FFmpeg early exit (e.g. crashed after 20s of a 3600s slot) -> wait >= 15000ms
+          assert.strictEqual(getEarlyExitDelayMs(1000, 3600, 1, false, 21000), 15000);
+          // Planned boundary/switch exit -> 0ms delay
+          assert.strictEqual(getEarlyExitDelayMs(1000, 3600, 0, true, 3601000), 0);
+          console.log('PREBOUNDARY_AND_RETRY_WAIT_OK');
+        })().catch((e) => { console.error(e); process.exit(1); });
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("PREBOUNDARY_AND_RETRY_WAIT_OK", res.stdout)
+
+    def test_resolve_run_context_daily_session(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { resolveRunContext } = require('./ist-helper');
+        const ctx = resolveRunContext(process.cwd(), ['node', 'fetch-news.js', '--session=daily', '--date=2026-12-29'], 'fetch');
+        assert.strictEqual(ctx.session, 'daily');
+        assert.strictEqual(ctx.istDate, '2026-12-29');
+        assert.strictEqual(ctx.runFolder, '2026-12-29_daily');
+        console.log('DAILY_SESSION_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DAILY_SESSION_OK", res.stdout)
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

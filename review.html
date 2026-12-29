@@ -334,6 +334,7 @@
   </div>
 
   <div id="stories-container"></div>
+  <div id="shorts-review-container" style="max-width:1280px;margin:16px auto 0;padding:0 16px;"></div>
   <div id="uploads-container" style="display:none"></div>
 
   <div class="footer-bar">
@@ -365,7 +366,14 @@ window.__REVIEW_DATA__ = null;
     let activeFilter = 'all';
     let activeSlotFilter = 'all';
     let slotApprovalsState = {};
+    let shortApprovalsState = {};
+    let shortsListState = [];
     const IS_LOCAL_SERVER = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3456';
+
+    function localAuthHeaders(extra = {}) {
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      return idToken ? { ...extra, Authorization: `Bearer ${idToken}` } : { ...extra };
+    }
 
     function getFallbackSessionIST() {
       const h = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }));
@@ -394,18 +402,29 @@ window.__REVIEW_DATA__ = null;
       return { stringValue: String(val) };
     }
 
+    function getBulletinDocId() {
+      const session = getActiveSession();
+      const dt = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+      return /^\d{4}-\d{2}-\d{2}$/.test(dt) ? `${dt}_${session}` : session;
+    }
+
     async function patchFirestoreFields(fieldsObj) {
       const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
-      const session = getActiveSession();
+      const docId = getBulletinDocId();
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken) throw new Error('Please sign in with Firebase Admin Auth first.');
       const maskParams = Object.keys(fieldsObj).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
-      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}?${maskParams}`;
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${docId}?${maskParams}`;
       const fsFields = {};
       for (const [k, v] of Object.entries(fieldsObj)) {
         fsFields[k] = toFirestoreValue(v);
       }
       const res = await fetch(url, {
         method: 'PATCH',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
         body: JSON.stringify({ fields: fsFields })
       });
       if (!res.ok) {
@@ -415,22 +434,53 @@ window.__REVIEW_DATA__ = null;
       return await res.json();
     }
 
-    function checkStaticPinGate() {
-      if (IS_LOCAL_SERVER || location.protocol === 'file:') return true;
-      const params = new URLSearchParams(location.search);
-      const qPin = (params.get('pin') || '').trim();
-      const savedPin = (localStorage.getItem('ny_pin') || '').trim();
-      if (qPin === '2468' || savedPin === '2468') {
-        if (qPin) localStorage.setItem('ny_pin', qPin);
-        return true;
+    function ensureFirebaseAuth() {
+      if (location.protocol === 'file:') {
+        init();
+        return;
       }
-      const entered = prompt('News Yatra Review PIN डालें:');
-      if (entered && entered.trim() === '2468') {
-        localStorage.setItem('ny_pin', entered.trim());
-        return true;
+      const existingToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (existingToken) {
+        init();
+        return;
       }
-      document.body.innerHTML = '<div style="padding:40px;text-align:center;color:#facc15;font-family:sans-serif"><h2>Unauthorized</h2><p>कृपया सही PIN (?pin=2468) के साथ खोलें।</p></div>';
-      return false;
+      const savedKey = (localStorage.getItem('ny_fb_api_key') || '').trim();
+      const savedEmail = (localStorage.getItem('ny_fb_email') || '').trim();
+      document.body.innerHTML = `
+        <div style="max-width:420px;margin:60px auto;padding:28px;background:#0f172a;border:1px solid #334155;border-radius:14px;color:#f8fafc;font-family:system-ui,sans-serif">
+          <h2 style="margin:0 0 8px;color:#facc15">News Yatra Admin Login</h2>
+          <p style="margin:0 0 18px;font-size:13px;color:#94a3b8">Firebase Authentication (no hardcoded PIN)</p>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Firebase Web API Key</label>
+          <input id="fb-key" type="password" value="${savedKey}" placeholder="AIza..." style="width:100%;padding:10px;margin-bottom:12px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Admin Email</label>
+          <input id="fb-email" type="email" value="${savedEmail}" placeholder="admin@example.com" style="width:100%;padding:10px;margin-bottom:12px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Password</label>
+          <input id="fb-pass" type="password" placeholder="Password" style="width:100%;padding:10px;margin-bottom:16px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <button id="fb-login-btn" style="width:100%;padding:11px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">Sign In</button>
+          <div id="fb-err" style="margin-top:10px;font-size:12px;color:#fca5a5"></div>
+        </div>`;
+      document.getElementById('fb-login-btn').onclick = async () => {
+        const apiKey = document.getElementById('fb-key').value.trim();
+        const email = document.getElementById('fb-email').value.trim();
+        const password = document.getElementById('fb-pass').value;
+        const errEl = document.getElementById('fb-err');
+        errEl.textContent = 'Signing in...';
+        try {
+          const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password, returnSecureToken: true })
+          });
+          const j = await r.json();
+          if (!r.ok || !j.idToken) throw new Error(j?.error?.message || `HTTP ${r.status}`);
+          localStorage.setItem('ny_fb_api_key', apiKey);
+          localStorage.setItem('ny_fb_email', email);
+          sessionStorage.setItem('ny_fb_id_token', j.idToken);
+          location.reload();
+        } catch (e) {
+          errEl.textContent = 'Login failed: ' + e.message;
+        }
+      };
     }
 
     function getStoryStatus(story) {
@@ -680,12 +730,69 @@ window.__REVIEW_DATA__ = null;
         const res = await fetch('./review_data.json?t=' + Date.now(), { cache: 'no-store' });
         reviewData = await res.json();
       }
+      if (location.protocol !== 'file:') {
+        try {
+          const sRes = await fetch('./stories.json?t=' + Date.now(), { cache: 'no-store' });
+          if (sRes.ok) {
+            const sJson = await sRes.json();
+            if (Array.isArray(sJson.shorts)) shortsListState = sJson.shorts;
+            if (!reviewData.slotsManifest && Array.isArray(sJson.slotsManifest)) reviewData.slotsManifest = sJson.slotsManifest;
+          }
+        } catch {}
+      }
       document.getElementById('meta-summary').textContent =
-        `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Generated: ${reviewData.generated_at || ''}`;
+        `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Shorts: ${shortsListState.length} | Generated: ${reviewData.generated_at || ''}`;
       checkUploadZipBanner();
       renderSlotsControlBar();
+      renderShortsReview();
       populateYtSeoPanel();
       render();
+    }
+
+    function renderShortsReview() {
+      const box = document.getElementById('shorts-review-container');
+      if (!box) return;
+      if (!shortsListState.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <div class="story-card" style="border-color:#0d9488;">
+          <h3 style="margin:0 0 10px;color:#5eead4;">📱 Pan-India Shorts (${shortsListState.length})</h3>
+          ${shortsListState.map((sh, i) => {
+            const st = shortApprovalsState[sh.id]?.status || (sh.approved ? 'approved' : 'pending');
+            const audioSrc = sh.audioFile || '';
+            return `
+              <div style="border-top:1px solid #1e3a8a;padding:10px 0;display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>${i + 1}. [${sh.id}] ${sh.headline || ''}</strong>
+                  <span class="badge">${st === 'approved' ? '✓ Approved' : st === 'rejected' ? '✕ Rejected' : '🕒 Pending'}</span>
+                </div>
+                <div style="font-size:12px;color:#cbd5e1;">${sh.script || sh.summary || ''}</div>
+                ${audioSrc ? `<audio controls preload="metadata" src="${audioSrc}" style="width:100%;max-width:460px;"></audio>` : `<span style="font-size:11px;color:#fca5a5;">Audio pending</span>`}
+                <div style="display:flex;gap:8px;">
+                  <button class="btn-approve ${st === 'approved' ? 'active' : ''}" onclick="setShortApproval('${sh.id}', 'approved')">✓ Approve Short</button>
+                  <button class="btn-flag ${st === 'rejected' ? 'active' : ''}" onclick="setShortApproval('${sh.id}', 'rejected')">✕ Reject Short</button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    async function setShortApproval(shortId, status) {
+      shortApprovalsState[shortId] = { status, updated_at: new Date().toISOString() };
+      const sh = shortsListState.find((x) => x.id === shortId);
+      if (sh) sh.approved = (status === 'approved');
+      renderShortsReview();
+      const statusEl = document.getElementById('build-status');
+      if (IS_LOCAL_SERVER) {
+        await fetch('/api/approve', {
+          method: 'POST',
+          headers: localAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ shortApprovals: shortApprovalsState })
+        }).catch(() => {});
+        statusEl.textContent = `✅ Short ${shortId} -> ${status}`;
+      } else if (location.protocol.startsWith('http')) {
+        await patchFirestoreFields({ session: getActiveSession(), shortApprovals: shortApprovalsState });
+        statusEl.textContent = `✅ Short ${shortId} (${status}) Firestore में सेव हो गया!`;
+      }
     }
 
     function selectSlotFilter(sk) {
@@ -775,8 +882,10 @@ window.__REVIEW_DATA__ = null;
       if (IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
       try {
         const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
-        const session = getActiveSession();
-        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${session}`);
+        const docId = getBulletinDocId();
+        const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+        const headers = idToken ? { Authorization: `Bearer ${idToken}` } : {};
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${docId}`, { headers });
         if (!res.ok) return;
         const doc = await res.json();
         const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';
@@ -785,7 +894,13 @@ window.__REVIEW_DATA__ = null;
           const stVal = sv?.mapValue?.fields?.status?.stringValue;
           if (stVal) slotApprovalsState[sk] = { ...(slotApprovalsState[sk] || {}), status: stVal };
         }
+        const fsShortApprovals = doc?.fields?.shortApprovals?.mapValue?.fields || {};
+        for (const [shk, shv] of Object.entries(fsShortApprovals)) {
+          const stVal = shv?.mapValue?.fields?.status?.stringValue;
+          if (stVal) shortApprovalsState[shk] = { ...(shortApprovalsState[shk] || {}), status: stVal };
+        }
         renderSlotsControlBar();
+        renderShortsReview();
         if (zipUrl) {
           const banner = document.getElementById('zip-download-banner');
           const link = document.getElementById('zip-download-link');
@@ -837,7 +952,7 @@ window.__REVIEW_DATA__ = null;
           <div class="story-actions-bar">
             <button class="btn-approve ${stStatus === 'approved' ? 'active' : ''}" onclick="approveStory(${sIdx})">✓ अप्रूव (Approve)</button>
             <button class="btn-edit-story ${story.edited ? 'active' : ''}" onclick="toggleEditPanel(${sIdx})">✎ एडिट (Edit)</button>
-            <button class="btn-flag ${story.needs_fix ? 'active' : ''}" onclick="toggleFlagPanel(${sIdx})">↻ गलत है / सुधारो</button>
+            <button class="btn-flag ${story.needs_fix ? 'active' : ''}" onclick="toggleFlagPanel(${sIdx})">✕ Reject / सुधारो</button>
             ${story.feedbackNote ? `<span style="font-size:11px;color:#fca5a5;">नोट: ${story.feedbackNote}</span>` : ''}
           </div>
           ${story._showEdit ? `
@@ -1138,6 +1253,24 @@ window.__REVIEW_DATA__ = null;
       const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'now';
       const voiceEngine = document.getElementById('voice-engine') ? document.getElementById('voice-engine').value : 'default';
       const schedInfo = getScheduledIstInfo(slot);
+      const manifest = reviewData?.slotsManifest || [];
+      const computedSlotApprovals = { ...slotApprovalsState };
+      for (const m of manifest) {
+        const slotStories = (reviewData.stories || []).filter((s) => (s.slotKey || 'slot01') === m.slotKey);
+        if (slotStories.length && !slotStories.some((s) => s.needs_fix)) {
+          computedSlotApprovals[m.slotKey] = {
+            ...(computedSlotApprovals[m.slotKey] || {}),
+            status: 'approved',
+            slotKey: m.slotKey,
+            approved_at: new Date().toISOString(),
+            ytTitle: m.ytTitle || reviewData?.ytTitle || '',
+            ytDescription: m.ytDescription || reviewData?.ytDescription || '',
+            ytTags: m.ytTags || reviewData?.ytTags || ''
+          };
+        }
+      }
+      slotApprovalsState = computedSlotApprovals;
+      renderSlotsControlBar();
       const finalPayload = {
         approved_at: new Date().toISOString(),
         voiceEngine,
@@ -1147,8 +1280,11 @@ window.__REVIEW_DATA__ = null;
         ytTitle: reviewData?.ytTitle || '',
         ytDescription: reviewData?.ytDescription || '',
         ytTags: reviewData?.ytTags || '',
+        slotApprovals: computedSlotApprovals,
+        shortApprovals: shortApprovalsState,
         stories: (reviewData.stories || []).map((s) => ({
           id: s.id,
+          slotKey: s.slotKey || 'slot01',
           headline: s.headline,
           story_type: s.story_type,
           images: (s.scenes || [])
@@ -1169,7 +1305,7 @@ window.__REVIEW_DATA__ = null;
         try {
           const res = await fetch('/api/approve', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: localAuthHeaders({ 'Content-Type': 'application/json' }),
             body: JSON.stringify(finalPayload)
           });
           const data = await res.json();
@@ -1187,9 +1323,13 @@ window.__REVIEW_DATA__ = null;
             session: getActiveSession(),
             status: 'approved',
             selectedFinal: finalPayload,
+            slotApprovals: computedSlotApprovals,
+            shortApprovals: shortApprovalsState,
             approvedAt: new Date().toISOString()
           });
-          statusEl.textContent = '✅ मंज़ूरी Firestore में सेव हो गई! अब GitHub Actions (render-and-schedule) इसे रेंडर कर सकता है।';
+          const renderBatchDate = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+          const renderSession = getActiveSession();
+          statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (session=${renderSession}${renderBatchDate ? `, batch_date=${renderBatchDate}` : ''})</a>`;
         } catch (err) {
           statusEl.textContent = 'Firestore Error: ' + err.message;
         } finally {
@@ -1205,7 +1345,7 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
-    if (checkStaticPinGate()) init();
+    ensureFirebaseAuth();
   </script>
 </body>
 </html>

@@ -24,9 +24,9 @@
     }
   ],
   "jharkhand": [
-    { "name": "Prabhat Khabar Jharkhand", "url": "https://www.prabhatkhabar.com/rss/jharkhand.xml" },
-    { "name": "Dainik Jagran Jharkhand", "url": "https://www.jagran.com/rss/jharkhand.xml" },
-    { "name": "Live Hindustan Jharkhand", "url": "https://www.livehindustan.com/rss/jharkhand.xml" },
+    { "name": "Prabhat Khabar Jharkhand", "url": "https://news.google.com/rss/search?q=site:prabhatkhabar.com+Jharkhand+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Dainik Jagran Jharkhand", "url": "https://news.google.com/rss/search?q=site:jagran.com+Jharkhand+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Live Hindustan Jharkhand", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+Jharkhand+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Google News - Jharkhand", "url": "https://news.google.com/rss/search?q=Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Google News - Ranchi", "url": "https://news.google.com/rss/search?q=Ranchi+Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Google News - Jamshedpur East Singhbhum", "url": "https://news.google.com/rss/search?q=Jamshedpur+OR+East+Singhbhum+Jharkhand+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
@@ -48,13 +48,13 @@
   ],
   "jobs_schemes": [
     { "name": "Google News - JSSC JPSC Railway Bank", "url": "https://news.google.com/rss/search?q=JSSC+OR+JPSC+OR+Railway+OR+Bank+Vacancy+Admit+Card+Result+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
-    { "name": "Google News - Jharkhand Schemes", "url": "https://news.google.com/rss/search?q=Jharkhand+Sarkari+Yojana+Maiya+Samman+Abua+Awas+when:3d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - Jharkhand Schemes", "url": "https://news.google.com/rss/search?q=Jharkhand+Yojana+OR+Maiya+Samman+OR+Abua+Awas+when:7d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Google News - Central Govt Schemes", "url": "https://news.google.com/rss/search?q=PM+Awas+OR+PM+Kisan+OR+Ayushman+Bharat+Sarkari+Yojana+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "national_central": [
-    { "name": "PIB India", "url": "https://pib.gov.in/RssMain.aspx?ModId=6&Lang=1&Regid=3" },
-    { "name": "Dainik Jagran National", "url": "https://www.jagran.com/rss/news/national.xml" },
-    { "name": "Live Hindustan National", "url": "https://www.livehindustan.com/rss/national.xml" },
+    { "name": "PIB India", "url": "https://news.google.com/rss/search?q=site:pib.gov.in+OR+PIB+India+Cabinet+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Dainik Jagran National", "url": "https://news.google.com/rss/search?q=site:jagran.com+India+National+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Live Hindustan National", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+National+India+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Google News - Central Cabinet Parliament SC", "url": "https://news.google.com/rss/search?q=Modi+Cabinet+OR+Supreme+Court+OR+Parliament+OR+Railways+Budget+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "entertainment_trends": [

@@ -24,7 +24,7 @@ if (fs.existsSync(envPath)) {
 const NTFY_TOPIC = (process.env.NTFY_TOPIC || '').trim();
 const TELEGRAM_BOT_TOKEN = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
 const TELEGRAM_CHAT_ID = (process.env.TELEGRAM_CHAT_ID || '').trim();
-const REVIEW_PIN = (process.env.REVIEW_PIN || '2468').trim();
+const ADMIN_FIREBASE_UID = (process.env.ADMIN_FIREBASE_UID || 'NHkYSoVEhUdmu5HWIlZZRw4WT623').trim();
 
 const reviewJsonPath = path.join(WORK_DIR, 'review_data.json');
 const finalJsonPath = path.join(WORK_DIR, 'selected_final.json');
@@ -232,10 +232,11 @@ function handleApprove(req, res) {
 
       // Sync approved selections to Firestore so render-and-schedule.yml pulls them
       const activeSession = (finalData.session || storiesData.session || getSessionFromIST()).toLowerCase();
+      const batchIstDate = String(finalData.istDate || storiesData.istDate || '').trim();
       try {
         const fb = initFirebase();
         if (fb) {
-          pushApproved(fb, activeSession, finalData).catch((e) => {
+          pushApproved(fb, activeSession, finalData, batchIstDate).catch((e) => {
             console.error('[Firestore pushApproved error]', e.message);
           });
         }
@@ -326,12 +327,24 @@ function parseCookies(cookieHeader = '') {
   return out;
 }
 
-function isAuthorized(req, urlObj) {
-  if (!REVIEW_PIN) return true;
-  const qPin = urlObj.searchParams.get('pin');
-  const hPin = req.headers['x-review-pin'];
-  const cPin = parseCookies(req.headers.cookie || '').ny_pin;
-  return qPin === REVIEW_PIN || hPin === REVIEW_PIN || cPin === REVIEW_PIN;
+async function verifyFirebaseAuth(req) {
+  const authHeader = String(req.headers.authorization || '').trim();
+  if (!authHeader.startsWith('Bearer ')) {
+    return { ok: false, error: 'Missing Authorization: Bearer <Firebase_ID_Token>' };
+  }
+  const idToken = authHeader.slice(7).trim();
+  if (!idToken) return { ok: false, error: 'Empty Bearer token' };
+  const fb = initFirebase();
+  if (!fb) return { ok: false, error: 'Firebase Admin SDK not initialized on server' };
+  try {
+    const decoded = await fb.admin.auth().verifyIdToken(idToken);
+    if (!decoded || decoded.uid !== ADMIN_FIREBASE_UID) {
+      return { ok: false, error: 'Forbidden: UID is not admin' };
+    }
+    return { ok: true, uid: decoded.uid };
+  } catch (err) {
+    return { ok: false, error: 'Invalid Firebase ID token: ' + err.message };
+  }
 }
 
 const server = http.createServer((req, res) => {
@@ -344,7 +357,7 @@ const server = http.createServer((req, res) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
   }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, x-review-pin, Range');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization, Range');
   res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Accept-Ranges, Content-Length');
 
   if (req.method === 'OPTIONS') {
@@ -357,21 +370,21 @@ const server = http.createServer((req, res) => {
   const urlObj = new URL(req.url || '/', `http://${hostHeader}`);
   const reqPath = decodeURIComponent(urlObj.pathname);
 
-  const qPin = urlObj.searchParams.get('pin');
-  if (qPin && qPin === REVIEW_PIN) {
-    res.setHeader('Set-Cookie', `ny_pin=${encodeURIComponent(REVIEW_PIN)}; Path=/; HttpOnly; SameSite=Lax`);
-  }
-
-  if (!isAuthorized(req, urlObj)) {
-    if (reqPath.startsWith('/api/')) {
-      res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
-      res.end(JSON.stringify({ ok: false, error: 'Unauthorized: valid PIN required' }));
-      return;
-    }
-    res.writeHead(401, { 'Content-Type': 'text/html; charset=utf-8' });
-    res.end(`<!DOCTYPE html><html lang="hi"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>News Yatra Login</title><style>body{font-family:sans-serif;background:#061838;color:#fff;display:flex;align-items:center;justify-content:center;height:100vh;margin:0}form{background:#0b224d;padding:28px;border-radius:12px;border:2px solid #facc15;text-align:center;width:300px}input{width:100%;padding:10px;margin:12px 0;border-radius:8px;border:none;font-size:18px;text-align:center}button{width:100%;padding:10px;background:#dc2626;color:#fff;border:none;border-radius:8px;font-size:16px;font-weight:700;cursor:pointer}</style></head><body><form method="GET" action="/review.html"><h2 style="color:#facc15;margin:0 0 8px">NEWS YATRA</h2><p style="font-size:13px;color:#cbd5e1">रिव्यू पैनल खोलने के लिए PIN डालें</p><input type="password" name="pin" placeholder="PIN" required autofocus /><button type="submit">खोलें</button></form></body></html>`);
+  if (reqPath.startsWith('/api/')) {
+    verifyFirebaseAuth(req).then((auth) => {
+      if (!auth.ok) {
+        res.writeHead(401, { 'Content-Type': 'application/json; charset=utf-8' });
+        res.end(JSON.stringify({ ok: false, error: auth.error }));
+        return;
+      }
+      handleAuthorizedRequest(req, res, urlObj, reqPath);
+    });
     return;
   }
+  handleAuthorizedRequest(req, res, urlObj, reqPath);
+});
+
+function handleAuthorizedRequest(req, res, urlObj, reqPath) {
 
   if (req.method === 'GET' && reqPath === '/api/status') {
     const meta = readReviewMeta();
@@ -424,7 +437,7 @@ const server = http.createServer((req, res) => {
           const flagged = Object.values(cur.items).filter((x) => x.status === 'needs_fix');
           fs.writeFileSync(path.join(WORK_DIR, 'flagged_stories.json'), JSON.stringify({ session, stories: flagged, updatedAt: new Date().toISOString() }, null, 2), 'utf8');
           const fb = initFirebase();
-          if (fb) await pushFlagged(fb, session, { stories: flagged });
+          if (fb) await pushFlagged(fb, session, { stories: flagged }, payload.istDate || '');
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
         res.end(JSON.stringify({ ok: true }));
@@ -486,7 +499,7 @@ const server = http.createServer((req, res) => {
         let syncedFirestore = false;
         const fb = initFirebase();
         if (fb) {
-          await pushFlagged(fb, session, { stories: flaggedStories });
+          await pushFlagged(fb, session, { stories: flaggedStories }, payload.istDate || '');
           syncedFirestore = true;
         }
         res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
@@ -790,7 +803,7 @@ const server = http.createServer((req, res) => {
   }
   res.writeHead(200, headers);
   fs.createReadStream(fullPath).pipe(res);
-});
+}
 
 function resolveGhExe() {
   const candidates = [
@@ -886,10 +899,9 @@ function syncDraftFromGitHub(requestedSession = '') {
 
 function buildClickableReviewUrl() {
   const base = (process.env.REVIEW_BASE_URL || '').trim().replace(/\/+$/, '');
-  const pinPart = REVIEW_PIN ? `?pin=${encodeURIComponent(REVIEW_PIN)}` : '';
-  if (!base) return `${REVIEW_URL}${pinPart}`;
-  if (base.includes('.html')) return `${base}${pinPart}`;
-  return `${base}/review.html${pinPart}`;
+  if (!base) return REVIEW_URL;
+  if (base.includes('.html')) return base;
+  return `${base}/review.html`;
 }
 
 function notifyDraftReadyTelegram(synced) {

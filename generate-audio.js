@@ -14,24 +14,26 @@ if (fs.existsSync(envPath)) {
   }
 }
 
-const { initFirebase } = require('./firebase-sync');
+const { initFirebase, getBulletinDocId } = require('./firebase-sync');
 
-async function getKaggleState(session) {
+async function getKaggleState(session, istDate = '') {
   try {
     const fb = initFirebase();
     if (!fb || !session) return null;
-    const doc = await fb.db.collection('news_yatra_bulletins').doc(session).get();
+    const docId = getBulletinDocId(session, istDate);
+    const doc = await fb.db.collection('news_yatra_bulletins').doc(docId).get();
     return doc.exists ? (doc.data()?.kaggleState || null) : null;
   } catch {
     return null;
   }
 }
 
-async function saveKaggleState(session, stateObj) {
+async function saveKaggleState(session, stateObj, istDate = '') {
   try {
     const fb = initFirebase();
     if (!fb || !session) return;
-    await fb.db.collection('news_yatra_bulletins').doc(session).set(
+    const docId = getBulletinDocId(session, istDate);
+    await fb.db.collection('news_yatra_bulletins').doc(docId).set(
       { kaggleState: stateObj, updatedAt: fb.admin.firestore.FieldValue.serverTimestamp() },
       { merge: true }
     );
@@ -46,8 +48,11 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   if (!kUser || !kKey) return false;
 
   const kernelSlug = `${kUser}/news-yatra-f5-tts`;
-  const prevState = await getKaggleState(session);
-  let expectedBatchId = isRetry && prevState?.batch_id ? String(prevState.batch_id) : `${session}_${Date.now()}`;
+  const rawStoriesInit = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+  const batchIstDate = String(rawStoriesInit.istDate || '').trim();
+  const prevState = await getKaggleState(session, batchIstDate);
+  let expectedBatchId = String(rawStoriesInit.batch_id || (isRetry && prevState?.batch_id ? prevState.batch_id : `${session}_${Date.now()}`));
+  const prevRetryCount = prevState?.batch_id === expectedBatchId ? Number(prevState?.retryCount || 0) : 0;
   let needPush = !isRetry;
   let completed = false;
 
@@ -58,11 +63,18 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       if (/complete/i.test(existingStatus)) {
         completed = true;
         needPush = false;
-      } else if (/queued|running/i.test(existingStatus)) {
-        console.warn(`⏳ Existing Kaggle kernel (${kernelSlug}) is still ${existingStatus}; keeping queue position without re-pushing.`);
+      } else if (/running/i.test(existingStatus)) {
+        console.warn(`⏳ Existing Kaggle kernel (${kernelSlug}) is still RUNNING; keeping lock and queue position.`);
+        return 'kaggle_running';
+      } else if (/queued/i.test(existingStatus)) {
+        console.warn(`⏳ Existing Kaggle kernel (${kernelSlug}) is still QUEUED; keeping queue position without re-pushing.`);
         return 'timed_out';
       } else if (/error|cancel/i.test(existingStatus)) {
-        console.warn(`Existing Kaggle kernel failed (${existingStatus}); re-pushing a fresh run...`);
+        if (prevRetryCount >= 1) {
+          console.warn(`⚠️ Kaggle kernel already retried ${prevRetryCount} time(s) for batch ${expectedBatchId}; not re-pushing.`);
+          return 'failed';
+        }
+        console.warn(`Existing Kaggle kernel failed (${existingStatus}); re-pushing once for batch ${expectedBatchId}...`);
         needPush = true;
       }
     } catch (e) {
@@ -78,7 +90,21 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     fs.mkdirSync(tmpKaggle, { recursive: true });
 
     const rawStories = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+    const forceRegenFiles = [];
+    if (process.argv.includes('--only-rejected')) {
+      const flaggedPath = path.join(workDir, 'flagged_stories.json');
+      if (fs.existsSync(flaggedPath)) {
+        const fJson = JSON.parse(fs.readFileSync(flaggedPath, 'utf8'));
+        for (const it of fJson.stories || []) {
+          forceRegenFiles.push(`story_${String(Number(it.id)).padStart(2, '0')}.mp3`);
+        }
+      }
+    }
     const compactPayload = {
+      batch_id: expectedBatchId,
+      istDate: rawStories.istDate || '',
+      session: rawStories.session || session,
+      forceRegenFiles,
       stories: (rawStories.stories || []).map((s) => ({
         id: s.id,
         headline: s.headline || '',
@@ -94,19 +120,18 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       }))
     };
     const storiesB64 = Buffer.from(JSON.stringify(compactPayload), 'utf8').toString('base64');
-    const hfToken = (process.env.HF_TOKEN || '').trim().replace(/["\\]/g, '');
+    const coreB64 = fs.readFileSync(path.join(workDir, 'indicf5_core.py')).toString('base64');
     const f5Src = fs.readFileSync(path.join(kaggleSrc, 'generate_f5.py'), 'utf8');
     let f5Injected = f5Src.includes('EMBEDDED_STORIES_B64 = ""')
       ? f5Src.replace('EMBEDDED_STORIES_B64 = ""', `EMBEDDED_STORIES_B64 = "${storiesB64}"`)
       : `EMBEDDED_STORIES_B64 = "${storiesB64}"\n${f5Src}`;
-    if (hfToken && f5Injected.includes('EMBEDDED_HF_TOKEN = ""')) {
-      f5Injected = f5Injected.replace('EMBEDDED_HF_TOKEN = ""', `EMBEDDED_HF_TOKEN = "${hfToken}"`);
+    if (f5Injected.includes('EMBEDDED_INDICF5_CORE_B64 = ""')) {
+      f5Injected = f5Injected.replace('EMBEDDED_INDICF5_CORE_B64 = ""', `EMBEDDED_INDICF5_CORE_B64 = "${coreB64}"`);
     }
     if (f5Injected.includes('EMBEDDED_BATCH_ID = ""')) {
       f5Injected = f5Injected.replace('EMBEDDED_BATCH_ID = ""', `EMBEDDED_BATCH_ID = "${expectedBatchId}"`);
     }
     fs.writeFileSync(path.join(tmpKaggle, 'generate_f5.py'), f5Injected, 'utf8');
-    fs.copyFileSync(storiesPath, path.join(tmpKaggle, 'stories.json'));
 
     const metaRaw = fs.readFileSync(path.join(kaggleSrc, 'kernel-metadata.json'), 'utf8')
       .replace(/<KAGGLE_USERNAME>/g, kUser);
@@ -118,8 +143,9 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
       kernel_ref: kernelSlug,
       batch_id: expectedBatchId,
       pushed_at: new Date().toISOString(),
+      retryCount: isRetry ? prevRetryCount + 1 : 0,
       pending: true
-    });
+    }, batchIstDate);
 
     const pollMinArg = process.argv.find((a) => a.startsWith('--poll-minutes='));
     const pollMinutes = Math.max(1, Number(pollMinArg ? pollMinArg.split('=')[1] : 90) || 90);
@@ -130,16 +156,18 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     let lastHeartbeatAt = pollStartMs;
     const deadline = pollStartMs + pollMinutes * 60 * 1000;
     console.log(`Polling Kaggle kernel (${kernelSlug}) for up to ${pollMinutes} minutes (every ${Math.round(pollIntervalMs / 1000)}s)...`);
+    let lastStatusOut = '';
     while (Date.now() < deadline) {
       await new Promise((r) => setTimeout(r, pollIntervalMs));
       const statusOut = execFileSync('kaggle', ['kernels', 'status', kernelSlug], { encoding: 'utf8' }).trim();
+      lastStatusOut = statusOut;
       if (/complete/i.test(statusOut)) {
         console.log('Kaggle status: COMPLETE');
         completed = true;
         break;
       }
       if (/error|cancel|failed/i.test(statusOut)) {
-        await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut });
+        await saveKaggleState(session, { kernel_ref: kernelSlug, pushed_at: new Date().toISOString(), pending: false, lastError: statusOut }, batchIstDate);
         await notifyTelegram(`❌ News Yatra [${session}] Kaggle IndicF5 FAILED: ${statusOut}`);
         if (allowFallback) {
           console.warn(`⚠️ Kaggle IndicF5 failed (${statusOut}); falling back to Colab/Hugging Face.`);
@@ -158,9 +186,10 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
     }
 
     if (!completed) {
-      console.warn(`⚠️ Kaggle IndicF5 still Running/Queued after ${pollMinutes} minutes; keeping kernel in queue (audio_pending).`);
+      const isRunning = /running/i.test(lastStatusOut);
+      console.warn(`⚠️ Kaggle IndicF5 still ${isRunning ? 'RUNNING' : 'QUEUED'} after ${pollMinutes} minutes; keeping kernel in queue (audio_pending).`);
       fs.rmSync(tmpKaggle, { recursive: true, force: true });
-      return 'timed_out';
+      return isRunning ? 'kaggle_running' : 'timed_out';
     }
   }
 
@@ -193,7 +222,7 @@ async function runKaggleXtts(workDir, storiesPath, audioDir, session, isRetry = 
   const dlCount = fs.readdirSync(audioDir).filter((f) => /^(story|short)_\d+\.mp3$/i.test(f)).length;
   console.log(`Audio downloaded successfully (${dlCount} story/short_*.mp3 files, batch_id=${actualBatchId}).`);
   await notifyTelegram(`Audio DONE [${session}]: ${dlCount} audio files downloaded & normalized (IndicF5). Ready for review.`);
-  await saveKaggleState(session, { kernel_ref: kernelSlug, batch_id: expectedBatchId, completed_at: new Date().toISOString(), pending: false });
+  await saveKaggleState(session, { kernel_ref: kernelSlug, batch_id: expectedBatchId, completed_at: new Date().toISOString(), pending: false }, batchIstDate);
   fs.rmSync(tmpKaggle, { recursive: true, force: true });
   return true;
 }
@@ -291,16 +320,37 @@ async function main() {
 
   const storyArg = process.argv.find((a) => a.startsWith('--story='));
   const onlyStoryIdx = storyArg ? Number(storyArg.split('=')[1]) - 1 : -1;
+  const onlyRejected = process.argv.includes('--only-rejected');
+  const rejectedIds = new Set();
+  if (onlyRejected) {
+    const flaggedPath = path.join(workDir, 'flagged_stories.json');
+    if (fs.existsSync(flaggedPath)) {
+      const fJson = JSON.parse(fs.readFileSync(flaggedPath, 'utf8'));
+      for (const item of fJson.stories || []) rejectedIds.add(Number(item.id));
+    }
+    if (rejectedIds.size > 0) {
+      for (const rid of rejectedIds) {
+        const p = path.join(ctx.audioDir, `story_${String(rid).padStart(2, '0')}.mp3`);
+        if (fs.existsSync(p)) fs.unlinkSync(p);
+      }
+      console.log(`--only-rejected: cleared audio for story IDs [${Array.from(rejectedIds).join(', ')}] for regeneration.`);
+    }
+  }
   const forceRegen = process.argv.includes('--force');
 
   const isRetry = process.argv.includes('--retry');
   const durationsOnly = process.argv.includes('--durations-only');
   let usedKaggle = false;
   if (!durationsOnly) {
-    // If KAGGLE_USERNAME & KAGGLE_KEY are configured, run Kaggle GPU F5-TTS batch
     const kaggleResult = await runKaggleXtts(workDir, storiesPath, ctx.audioDir, ctx.session, isRetry);
-    if (kaggleResult === 'timed_out') {
-      console.warn('⚠️ Skipping audio metadata update because Kaggle F5-TTS timed out while QUEUED.');
+    if (kaggleResult === 'kaggle_running') {
+      console.warn('⏳ Kaggle F5-TTS is still RUNNING; leaving it untouched without triggering Colab.');
+      fs.writeFileSync(path.join(workDir, '.kaggle_status'), 'kaggle_running', 'utf8');
+      return;
+    }
+    if (kaggleResult === 'timed_out' || kaggleResult === 'failed') {
+      console.warn(`⚠️ Skipping audio metadata update (Kaggle status=${kaggleResult}).`);
+      fs.writeFileSync(path.join(workDir, '.kaggle_status'), kaggleResult, 'utf8');
       return;
     }
     usedKaggle = kaggleResult === true;

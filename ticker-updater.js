@@ -4,7 +4,6 @@ const path = require('path');
 const WORK_DIR = __dirname;
 const TICKER_PATH = path.join(WORK_DIR, 'ticker.txt');
 const TICKER_TMP_PATH = path.join(WORK_DIR, 'ticker.txt.tmp');
-const FIVE_HOURS_MS = 5 * 60 * 60 * 1000;
 const REFRESH_INTERVAL_MS = 10 * 60 * 1000; // 10 minutes
 const ROTATE_INTERVAL_MS = 10 * 1000; // 10 seconds per headline
 
@@ -21,21 +20,6 @@ function formatIST(date = new Date()) {
   }) + ' IST';
 }
 
-function decodeHtml(str = '') {
-  return str
-    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
-    .replace(/&nbsp;|&#160;/gi, ' ')
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&#39;|&apos;/g, "'")
-    .replace(/<[^>]+>/g, ' ')
-    .replace(/&[a-z0-9#]+;/gi, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
-}
-
 function sanitizeForFfmpegDrawtext(str = '') {
   return str
     .replace(/[:'%\\\r\n]/g, ' ')
@@ -44,102 +28,118 @@ function sanitizeForFfmpegDrawtext(str = '') {
     .slice(0, 110);
 }
 
-function extractTag(xml, tag) {
-  const m = xml.match(new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, 'i'));
-  return m ? decodeHtml(m[1]) : '';
-}
-
-async function fetchFreshJharkhandHeadlines() {
-  const sourcesPath = path.join(WORK_DIR, 'sources.json');
-  if (!fs.existsSync(sourcesPath)) return [];
-  const sources = JSON.parse(fs.readFileSync(sourcesPath, 'utf8'));
-  const feeds = [];
-  for (const [catKey, list] of Object.entries(sources)) {
-    if (catKey === 'sensitiveKeywords' || !Array.isArray(list)) continue;
-    for (const src of list) {
-      if (src && src.url) feeds.push(src);
-    }
-  }
-
-  const cutoffMs = Date.now() - FIVE_HOURS_MS;
-  const collected = [];
-
-  await Promise.all(
-    feeds.map(async (src) => {
-      try {
-        const res = await fetch(src.url, {
-          headers: { 'User-Agent': 'Mozilla/5.0' },
-          signal: AbortSignal.timeout(7000)
-        });
-        if (!res.ok) return;
-        const xml = await res.text();
-        const items = [...xml.matchAll(/<item\b[^>]*>([\s\S]*?)<\/item>/gi)].slice(0, 12);
-        for (const m of items) {
-          const itemXml = m[1];
-          const rawTitle = extractTag(itemXml, 'title');
-          const pubRaw = extractTag(itemXml, 'pubDate') || extractTag(itemXml, 'dc:date') || extractTag(itemXml, 'updated');
-          const pubTs = Date.parse(pubRaw || '');
-          if (!Number.isFinite(pubTs) || pubTs < cutoffMs) continue; // strictly last 5 hours only
-
-          const parts = rawTitle.split(' - ');
-          if (parts.length > 1) parts.pop();
-          const clean = sanitizeForFfmpegDrawtext(parts.join(' - ').trim() || rawTitle);
-          if (clean && clean.length >= 12) {
-            collected.push({ headline: clean, pubTs });
-          }
-        }
-      } catch {}
-    })
-  );
-
-  collected.sort((a, b) => b.pubTs - a.pubTs);
-  const seen = new Set();
-  const top10 = [];
-  for (const item of collected) {
-    const key = item.headline.toLowerCase().slice(0, 50);
-    if (seen.has(key)) continue;
-    seen.add(key);
-    top10.push(item.headline);
-    if (top10.length >= 10) break;
-  }
-  return top10;
-}
-
 function writeTickerAtomic(text) {
-  const safe = sanitizeForFfmpegDrawtext(text) || 'News Yatra झारखंड — ताज़ा बड़ी खबरें';
+  const safe = sanitizeForFfmpegDrawtext(text) || 'News Yatra — ताज़ा बड़ी खबरें';
   fs.writeFileSync(TICKER_TMP_PATH, `${safe}\n`, 'utf8');
   fs.renameSync(TICKER_TMP_PATH, TICKER_PATH);
 }
 
-function loadFallbackHeadlines() {
-  const storiesPath = path.join(WORK_DIR, 'stories.json');
-  if (fs.existsSync(storiesPath)) {
-    try {
-      const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
-      const list = (data.stories || [])
-        .map((s) => sanitizeForFfmpegDrawtext(s.headline || ''))
-        .filter((h) => h.length >= 10)
-        .slice(0, 10);
-      if (list.length) return list;
-    } catch {}
+function extractApprovedHeadlinesFromDoc(docData = {}) {
+  const slotApprovals = docData.slotApprovals || {};
+  const approvedSlotKeys = new Set(
+    Object.entries(slotApprovals)
+      .filter(([, v]) => v && v.status === 'approved')
+      .map(([k]) => k)
+  );
+  const stories = Array.isArray(docData.stories) ? docData.stories : [];
+  const list = [];
+  const seen = new Set();
+
+  for (const s of stories) {
+    if (!s || !s.headline) continue;
+    const slotKey = String(s.slotKey || s.slot_key || '').trim();
+    const slotStatus = slotKey && slotApprovals[slotKey] ? String(slotApprovals[slotKey].status || '') : '';
+    let isApproved = false;
+    if (slotKey && slotStatus) {
+      isApproved = slotStatus === 'approved';
+    } else if (slotKey) {
+      isApproved = approvedSlotKeys.has(slotKey);
+    } else {
+      isApproved = s.approved === true;
+    }
+    if (!isApproved) continue;
+    const clean = sanitizeForFfmpegDrawtext(s.headline);
+    if (clean.length < 10) continue;
+    const key = clean.toLowerCase().slice(0, 50);
+    if (seen.has(key)) continue;
+    seen.add(key);
+    list.push(clean);
+    if (list.length >= 15) break;
   }
-  return ['News Yatra झारखंड — ताज़ा बड़ी खबरें'];
+  return list;
+}
+
+async function fetchApprovedHeadlinesFromFirestore() {
+  const raw = (process.env.FIREBASE_SERVICE_ACCOUNT || '').trim();
+  if (!raw) return [];
+  try {
+    let serviceAccount;
+    if (raw.startsWith('{')) {
+      serviceAccount = JSON.parse(raw);
+    } else if (fs.existsSync(raw)) {
+      serviceAccount = JSON.parse(fs.readFileSync(raw, 'utf8'));
+    } else {
+      return [];
+    }
+    const admin = require('firebase-admin');
+    if (!admin.apps.length) {
+      admin.initializeApp({ credential: admin.credential.cert(serviceAccount) });
+    }
+    const db = admin.firestore();
+    const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+    const candidates = [`${istDate}_daily`, 'daily'];
+    for (const docId of candidates) {
+      const snap = await db.collection('news_yatra_bulletins').doc(docId).get();
+      if (snap.exists) {
+        const lines = extractApprovedHeadlinesFromDoc(snap.data() || {});
+        if (lines.length > 0) return lines;
+      }
+    }
+    // Fallback: check most recent bulletin doc if today's is not approved yet
+    const recentSnap = await db.collection('news_yatra_bulletins').orderBy('istDate', 'desc').limit(3).get();
+    for (const d of recentSnap.docs) {
+      const lines = extractApprovedHeadlinesFromDoc(d.data() || {});
+      if (lines.length > 0) return lines;
+    }
+  } catch (e) {
+    console.error(`[${formatIST()}] Firestore ticker fetch error:`, e.message);
+  }
+  return [];
+}
+
+function loadApprovedLocalHeadlines() {
+  const finalPath = path.join(WORK_DIR, 'selected_final.json');
+  const storiesPath = path.join(WORK_DIR, 'stories.json');
+  if (!fs.existsSync(storiesPath) || !fs.existsSync(finalPath)) return [];
+  try {
+    const sData = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
+    const fData = JSON.parse(fs.readFileSync(finalPath, 'utf8'));
+    return extractApprovedHeadlinesFromDoc({
+      stories: sData.stories || [],
+      slotApprovals: fData.slotApprovals || {}
+    });
+  } catch {
+    return [];
+  }
 }
 
 async function updateTicker() {
-  const fresh = await fetchFreshJharkhandHeadlines();
-  if (fresh.length > 0) {
-    writeTickerAtomic(fresh[0]);
-    console.log(`[${formatIST()}] Updated ticker.txt with ${fresh.length} fresh (<5h) Jharkhand headlines.`);
-    return fresh;
+  let approved = await fetchApprovedHeadlinesFromFirestore();
+  if (!approved.length) {
+    approved = loadApprovedLocalHeadlines();
+  }
+  if (approved.length > 0) {
+    writeTickerAtomic(approved[0]);
+    console.log(`[${formatIST()}] Updated ticker.txt with ${approved.length} approved headlines.`);
+    return approved;
   }
   if (!fs.existsSync(TICKER_PATH) || fs.statSync(TICKER_PATH).size === 0) {
-    const fallback = loadFallbackHeadlines();
+    const fallback = ['News Yatra — ताज़ा बड़ी खबरें'];
     writeTickerAtomic(fallback[0]);
-    console.log(`[${formatIST()}] No <5h items; initialized ticker.txt with fallback (${fallback.length}).`);
+    console.log(`[${formatIST()}] No approved headlines found; initialized safe default ticker.`);
     return fallback;
   }
-  console.log(`[${formatIST()}] No <5h items in refresh; keeping existing ticker.txt untouched.`);
+  console.log(`[${formatIST()}] No approved headlines update; keeping existing ticker.txt.`);
   return [];
 }
 
@@ -163,14 +163,10 @@ async function watchTicker() {
 
   const refreshTimer = setInterval(async () => {
     try {
-      const fresh = await fetchFreshJharkhandHeadlines();
+      const fresh = await updateTicker();
       if (fresh.length > 0) {
         headlines = fresh;
         idx = 0;
-        writeTickerAtomic(headlines[0]);
-        console.log(`[${formatIST()}] Refreshed 10m ticker pool: ${fresh.length} fresh (<5h) Jharkhand headlines.`);
-      } else {
-        console.log(`[${formatIST()}] 10m refresh: 0 fresh (<5h) headlines; keeping previous pool (${headlines.length}).`);
       }
     } catch (e) {
       console.error(`[${formatIST()}] Ticker 10m refresh error:`, e.message);
@@ -203,4 +199,10 @@ if (require.main === module) {
   }
 }
 
-module.exports = { formatIST, updateTicker, fetchFreshJharkhandHeadlines, writeTickerAtomic };
+module.exports = {
+  formatIST,
+  updateTicker,
+  extractApprovedHeadlinesFromDoc,
+  fetchApprovedHeadlinesFromFirestore,
+  writeTickerAtomic
+};

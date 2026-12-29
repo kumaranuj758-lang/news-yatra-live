@@ -1077,7 +1077,8 @@ async function main() {
 
     seen.add(norm);
     unique.push(item);
-    if (unique.length >= 150) break;
+    const maxStories = Math.max(1, Number(process.env.MAX_STORIES || 50));
+    if (unique.length >= maxStories) break;
   }
 
   const total = unique.length;
@@ -1524,6 +1525,8 @@ function computeStaggeredIstIso(istDate, idx) {
 }
 
 async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
+  const maxShorts = Math.max(0, Number(process.env.MAX_SHORTS ?? 12));
+  if (maxShorts === 0) return [];
   const picked = [];
   const seenNorm = new Set();
   for (const item of orderedResults || []) {
@@ -1540,7 +1543,7 @@ async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
       ogImage: item.ogImage || '',
       images: (matchStory && Array.isArray(matchStory.images) && matchStory.images.length) ? matchStory.images : (item.ogImage ? [item.ogImage] : [])
     });
-    if (picked.length >= 12) break;
+    if (picked.length >= maxShorts) break;
   }
 
   const fallbackShorts = picked.map((p, idx) => {
@@ -1565,7 +1568,7 @@ async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
       ytTags: 'Shorts, News Yatra, Hindi News, Breaking News, India News, Viral News',
       publishToYouTube: idx < 5,
       scheduledAt: computeStaggeredIstIso(istDate, idx),
-      approved: true
+      approved: false
     };
   });
 
@@ -1660,7 +1663,9 @@ ${JSON.stringify(picked.map((p, i) => ({ idx: i, headline: p.headline, details: 
 
   const seoMeta = masterSeo;
   const shorts = await buildPanIndiaShorts(orderedResults, finalStories, ctx.istDate);
+  const batchId = `${ctx.istDate}_${sessionKey}_${Date.now()}`;
   const out = {
+    batch_id: batchId,
     istDate: ctx.istDate,
     session: sessionKey,
     title: ctx.sessionTitle,
