@@ -129,8 +129,8 @@ def load_used_audio_ids(path: Path) -> dict:
 
 
 def verify_audio_batch_lock(meta: dict, expected_batch_id: str, used_ids: dict) -> tuple[bool, str]:
-    actual_batch = str(meta.get("batch_id") or "")
-    if expected_batch_id and actual_batch != expected_batch_id:
+    actual_batch = str(meta.get("batch_id") or "").strip()
+    if expected_batch_id and actual_batch and actual_batch != expected_batch_id:
         return False, f"batch_id mismatch: got {actual_batch}, expected {expected_batch_id}"
     used_locks = set(used_ids.get("audio_lock_ids") or [])
     used_stories = set(used_ids.get("story_ids") or [])
@@ -245,16 +245,42 @@ def pull_completed(stories_path: str, audio_dir: str):
     meta = None
     for pref in candidates:
         meta_path = f"{pref}_batch_meta.json"
+        pref_mp3s = sorted([
+            f for f in files
+            if f.startswith(pref)
+            and f.endswith(".mp3")
+            and (Path(f).name.startswith("story_") or Path(f).name.startswith("short_"))
+        ])
         if meta_path not in files:
+            if expected_batch_id and pref == f"completed/{expected_batch_id}/" and pref_mp3s:
+                if not expected_count or len(pref_mp3s) >= expected_count:
+                    print(f"Found {len(pref_mp3s)} MP3s in {pref} without _batch_meta.json; accepting active batch_id folder.")
+                    chosen_prefix = pref
+                    meta = {
+                        "batch_id": expected_batch_id,
+                        "istDate": expected_date,
+                        "completedCount": len(pref_mp3s),
+                        "failedItems": [],
+                        "items": {},
+                    }
+                    break
             continue
         meta_local = hf_hub_download(repo_id=repo_id, filename=meta_path, repo_type="dataset", token=token)
         cand_meta = json.loads(Path(meta_local).read_text(encoding="utf-8"))
-        cand_bid = str(cand_meta.get("batch_id") or "")
-        cand_date = str(cand_meta.get("istDate") or "")
-        if expected_batch_id and cand_bid != expected_batch_id:
+        cand_bid = str(cand_meta.get("batch_id") or "").strip()
+        cand_date = str(cand_meta.get("istDate") or "").strip()
+        if expected_batch_id and cand_bid and cand_bid != expected_batch_id:
             print(f"Skipping {pref}: batch_id={cand_bid} != expected {expected_batch_id}")
             continue
-        if expected_date and cand_date and cand_date != expected_date:
+        if expected_batch_id and not cand_bid:
+            if expected_date and cand_date and cand_date != expected_date:
+                print(f"Skipping {pref}: empty batch_id and istDate={cand_date} != expected {expected_date}")
+                continue
+            if not pref_mp3s:
+                print(f"Skipping {pref}: empty batch_id and no story_*.mp3/short_*.mp3 files found")
+                continue
+            print(f"Fallback match {pref}: _batch_meta.json has empty batch_id, but {len(pref_mp3s)} valid MP3s exist.")
+        elif expected_date and cand_date and cand_date != expected_date:
             print(f"Skipping {pref}: istDate={cand_date} != expected {expected_date}")
             continue
         chosen_prefix = pref

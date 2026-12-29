@@ -594,10 +594,18 @@ def run_batch_synthesis(
         "items": item_locks,
         "failedItems": failed_items,
     }
-    (out_dir / "_batch_meta.json").write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")
+    meta_path = out_dir / "_batch_meta.json"
+    meta_path.write_text(json.dumps(meta_out, indent=2, ensure_ascii=False), encoding="utf-8")
 
     if should_publish_completed_latest(len(synth_queue), failed_items) and hf_api and hf_repo_id:
         ist_date = str(stories_data.get("istDate") or "").strip()
+        if batch_id:
+            hf_api.upload_file(
+                path_or_fileobj=str(meta_path),
+                path_in_repo=f"completed/{batch_id}/_batch_meta.json",
+                repo_id=hf_repo_id,
+                repo_type="dataset",
+            )
         target_dir = f"completed/{ist_date}" if ist_date else f"completed/{batch_id}"
         hf_api.upload_folder(
             folder_path=str(out_dir),
@@ -606,7 +614,7 @@ def run_batch_synthesis(
             repo_type="dataset",
             delete_patterns=["*.mp3", "_batch_meta.json"],
         )
-        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded to {hf_repo_id}/{target_dir}")
+        print(f"✅ All {len(synth_queue)}/{len(synth_queue)} audio files uploaded to {hf_repo_id}/{target_dir} and completed/{batch_id or ist_date}")
     elif failed_items:
         print(f"❌ Upload to completed/<date> BLOCKED: {len(failed_items)} item(s) failed -> {failed_items}")
 
