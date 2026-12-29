@@ -167,6 +167,41 @@ def should_publish_completed_latest(queue_len: int, failed_items: list[dict]) ->
     return queue_len > 0 and len(failed_items) == 0
 
 
+def patch_model_infer_process(model, nfe_step: int) -> bool:
+    """Wrap infer_process in both model's own module and f5_tts.infer.utils_infer so nfe_step reaches infer_process."""
+    import functools
+    import sys
+
+    patched = False
+    target_modules = []
+    model_mod_name = getattr(type(model), "__module__", None)
+    if model_mod_name and model_mod_name in sys.modules:
+        target_modules.append(sys.modules[model_mod_name])
+    utils_mod = sys.modules.get("f5_tts.infer.utils_infer")
+    if utils_mod is not None and utils_mod not in target_modules:
+        target_modules.append(utils_mod)
+
+    for mod in target_modules:
+        orig_fn = getattr(mod, "infer_process", None)
+        if not callable(orig_fn):
+            continue
+        if getattr(orig_fn, "_ny_patched_nfe", None) == nfe_step:
+            patched = True
+            continue
+        base_fn = getattr(orig_fn, "_ny_orig_fn", orig_fn)
+
+        @functools.wraps(base_fn)
+        def _wrapped_infer(*args, _orig=base_fn, _nfe=nfe_step, **kwargs):
+            kwargs.setdefault("nfe_step", _nfe)
+            return _orig(*args, **kwargs)
+
+        _wrapped_infer._ny_patched_nfe = nfe_step
+        _wrapped_infer._ny_orig_fn = base_fn
+        setattr(mod, "infer_process", _wrapped_infer)
+        patched = True
+    return patched
+
+
 def run_batch_synthesis(
     stories_data: dict,
     out_dir: Path,
@@ -236,9 +271,9 @@ def run_batch_synthesis(
     )
     if device.startswith("cuda") and hasattr(model, "to"):
         model = model.to(device)
+    patched_infer = patch_model_infer_process(model, nfe_step)
     supports_nfe_step = "nfe_step" in inspect.signature(model.__call__).parameters
-    if not supports_nfe_step:
-        print(f"[IndicF5] model.__call__ does not accept nfe_step; using IndicF5 default steps.")
+    print(f"[IndicF5] nfe_step={nfe_step} (direct_sig={supports_nfe_step}, infer_process_patched={patched_infer})")
 
     start_ts = time.time()
     succeeded: list[str] = []

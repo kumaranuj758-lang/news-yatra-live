@@ -254,15 +254,67 @@ async function pushLiveQueue(fb, queueJsonPath) {
   }
 }
 
-async function claimNextSlot(fb) {
-  const { db, admin } = fb;
+function getIstNowParts(now = new Date()) {
+  const istDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(now);
   const istHour = Number(new Intl.DateTimeFormat('en-IN', {
     timeZone: 'Asia/Kolkata',
     hour: '2-digit',
     hour12: false
-  }).format(new Date())) % 24;
+  }).format(now)) % 24;
+  return { istDate, istHour };
+}
+
+function getSlotDateStr(slot) {
+  if (slot && slot.istDate && /^\d{4}-\d{2}-\d{2}$/.test(String(slot.istDate))) {
+    return String(slot.istDate);
+  }
+  const m = String(slot?.id || '').match(/^(\d{4}-\d{2}-\d{2})_/);
+  return m ? m[1] : '';
+}
+
+function selectSlotForIST(docs, now = new Date()) {
+  const { istDate, istHour } = getIstNowParts(now);
   if (istHour >= 0 && istHour < 5) {
-    console.log(JSON.stringify({ empty: true, reason: 'overnight_recap', istHour }));
+    return { empty: true, reason: 'overnight_recap', istHour, istDate };
+  }
+  const ready = (docs || []).filter((d) => !d.status || d.status === 'ready');
+  // Match ONLY today's IST date and current IST hour window (never future date or future hour)
+  const matching = ready
+    .filter((d) => {
+      const dDate = getSlotDateStr(d);
+      if (dDate !== istDate) return false;
+      const sHr = Number(d.startHr ?? 6);
+      const eHr = Number(d.endHr ?? (d.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
+      return istHour >= sHr && istHour < eHr;
+    })
+    .sort((a, b) => Number(a.startHr ?? 0) - Number(b.startHr ?? 0));
+
+  if (!matching.length) {
+    return { empty: true, reason: 'no_matching_slot', istDate, istHour };
+  }
+  const chosen = matching[0];
+  const sHr = Number(chosen.startHr ?? 6);
+  const eHr = Number(chosen.endHr ?? (chosen.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
+  const spanHrs = eHr > sHr ? (eHr - sHr) : ((eHr + 24) - sHr);
+  const durationSec = chosen.slotKey === 'slot00_morning_special' ? 3600 : Math.max(3600, spanHrs * 3600);
+  return {
+    empty: false,
+    id: chosen.id,
+    releaseTag: chosen.releaseTag,
+    assetName: chosen.assetName,
+    windowLabel: chosen.windowLabel || '',
+    istDate,
+    startHr: sHr,
+    endHr: eHr,
+    durationSec
+  };
+}
+
+async function claimNextSlot(fb) {
+  const { db, admin } = fb;
+  const { istDate, istHour } = getIstNowParts();
+  if (istHour >= 0 && istHour < 5) {
+    console.log(JSON.stringify({ empty: true, reason: 'overnight_recap', istHour, istDate }));
     return;
   }
   const STALE_MS = 3.5 * 3600 * 1000;
@@ -291,34 +343,23 @@ async function claimNextSlot(fb) {
   }
   const snap = await db.collection('live_queue').where('status', '==', 'ready').get();
   if (snap.empty) {
-    console.log(JSON.stringify({ empty: true }));
+    console.log(JSON.stringify({ empty: true, reason: 'no_ready_slots', istDate, istHour }));
     return;
   }
-  const docs = snap.docs
-    .map((d) => ({ id: d.id, ...d.data() }))
-    .sort((a, b) => String(a.id).localeCompare(String(b.id)));
-  const chosen = docs[0];
-  await db.collection('live_queue').doc(chosen.id).set(
+  const docs = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
+  const selection = selectSlotForIST(docs);
+  if (selection.empty) {
+    console.log(JSON.stringify(selection));
+    return;
+  }
+  await db.collection('live_queue').doc(selection.id).set(
     {
       status: 'live',
       startedAt: admin.firestore.FieldValue.serverTimestamp()
     },
     { merge: true }
   );
-  const sHr = Number(chosen.startHr ?? 6);
-  const eHr = Number(chosen.endHr ?? (chosen.slotKey === 'slot00_morning_special' ? sHr + 1 : sHr + 3));
-  const spanHrs = eHr > sHr ? (eHr - sHr) : ((eHr + 24) - sHr);
-  const durationSec = chosen.slotKey === 'slot00_morning_special' ? 3600 : Math.max(3600, spanHrs * 3600);
-  console.log(JSON.stringify({
-    empty: false,
-    id: chosen.id,
-    releaseTag: chosen.releaseTag,
-    assetName: chosen.assetName,
-    windowLabel: chosen.windowLabel || '',
-    startHr: sHr,
-    endHr: eHr,
-    durationSec
-  }));
+  console.log(JSON.stringify(selection));
 }
 
 async function completeSlot(fb, slotId, assetDeleted = false) {
@@ -333,6 +374,27 @@ async function completeSlot(fb, slotId, assetDeleted = false) {
     { merge: true }
   );
   console.log(`Marked live_queue/${slotId} status=done (assetDeleted=${Boolean(assetDeleted)}).`);
+}
+
+async function revertSlot(fb, slotId) {
+  const { db, admin } = fb;
+  if (!slotId) return;
+  const ref = db.collection('live_queue').doc(slotId);
+  const snap = await ref.get();
+  if (!snap.exists) return;
+  const data = snap.data() || {};
+  if (data.status === 'live') {
+    await ref.set(
+      {
+        status: 'ready',
+        revertedAt: admin.firestore.FieldValue.serverTimestamp()
+      },
+      { merge: true }
+    );
+    console.log(`Reverted live_queue/${slotId} status=live -> ready.`);
+  } else {
+    console.log(`Slot live_queue/${slotId} status=${data.status}; not reverting.`);
+  }
 }
 
 async function main() {
@@ -369,6 +431,9 @@ async function main() {
     const slotId = getArgValue('--slot-id=', '');
     const assetDeleted = process.argv.includes('--asset-deleted');
     await completeSlot(fb, slotId, assetDeleted);
+  } else if (process.argv.includes('--revert-slot')) {
+    const slotId = getArgValue('--slot-id=', '');
+    await revertSlot(fb, slotId);
   } else if (process.argv.includes('--set-slot-status')) {
     const slotKey = getArgValue('--slot-key=', '');
     const slotStatus = getArgValue('--slot-status=', '');
@@ -391,6 +456,9 @@ if (require.main === module) {
 
 module.exports = {
   getSessionFromIST,
+  getIstNowParts,
+  getSlotDateStr,
+  selectSlotForIST,
   initFirebase,
   pushDraft,
   pushApproved,

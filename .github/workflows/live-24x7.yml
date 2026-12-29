@@ -128,24 +128,24 @@ jobs:
           fi
           kill $TICKER_PID 2>/dev/null || true
 
-      - name: Mark slot done, delete release live MP4 & clean local file
-        if: always() && steps.slot.outputs.empty != 'true'
+      - name: Mark slot done & clean local file (keep release MP4 for repeat)
+        if: success() && steps.slot.outputs.empty != 'true'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
-          GH_TOKEN: ${{ github.token }}
         run: |
-          DEL_FLAG=""
-          if gh release delete-asset "${{ steps.slot.outputs.release_tag }}" "${{ steps.slot.outputs.asset_name }}" -y; then
-            DEL_FLAG="--asset-deleted"
-            echo "Deleted ${{ steps.slot.outputs.asset_name }} from release ${{ steps.slot.outputs.release_tag }}."
-          else
-            echo "Warning: could not delete ${{ steps.slot.outputs.asset_name }} from release ${{ steps.slot.outputs.release_tag }}."
-          fi
-          node firebase-sync.js --complete-slot --slot-id="${{ steps.slot.outputs.slot_id }}" $DEL_FLAG
+          node firebase-sync.js --complete-slot --slot-id="${{ steps.slot.outputs.slot_id }}"
+          rm -f "${{ steps.slot.outputs.asset_name }}"
+
+      - name: Revert slot to ready on failure or cancel
+        if: (failure() || cancelled()) && steps.slot.outputs.empty != 'true'
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+        run: |
+          node firebase-sync.js --revert-slot --slot-id="${{ steps.slot.outputs.slot_id }}"
           rm -f "${{ steps.slot.outputs.asset_name }}"
 
       - name: Trigger next 3-hour slot rotation
         if: always() && steps.slot.outputs.empty != 'true'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run live-24x7.yml
+        run: gh workflow run live-24x7.yml --ref "${{ github.ref_name }}"

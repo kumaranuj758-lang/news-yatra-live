@@ -335,7 +335,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           echo "Triggering live-24x7.yml (concurrency cancel-in-progress=false protects active stream)..."
-          gh workflow run live-24x7.yml || true
+          gh workflow run live-24x7.yml --ref "${{ github.ref_name }}" || true
 
       - name: Verify Shorts audio files exist (short_*.mp3)
         if: inputs.render_shorts != false
@@ -379,7 +379,10 @@ jobs:
             const data = JSON.parse(fs.readFileSync(sPath, 'utf8'));
             const fData = fs.existsSync('selected_final.json') ? JSON.parse(fs.readFileSync('selected_final.json', 'utf8')) : {};
             const shortApprovals = fData.shortApprovals || {};
-            const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter(s => shortApprovals[s.id]?.status === 'approved' || s.approved === true);
+            const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter(s => {
+              const st = shortApprovals[s.id]?.status;
+              return st ? st === 'approved' : s.approved === true;
+            });
             for (const sh of shorts) {
               const outMp4 = path.join(process.argv[2], sh.id + '.mp4');
               console.log('=== Rendering Short ' + sh.id + ' (' + (sh.category || '') + ') ===');

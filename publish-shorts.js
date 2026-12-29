@@ -212,6 +212,15 @@ async function uploadInstagramReel(igUserId, accessToken, videoUrl, sh) {
   return pubData.id || creationId;
 }
 
+function isShortApproved(sh, shortApprovals = {}) {
+  if (!sh || !sh.id) return false;
+  const entry = shortApprovals && shortApprovals[sh.id];
+  if (entry && typeof entry.status === 'string' && entry.status.trim()) {
+    return entry.status.trim() === 'approved';
+  }
+  return sh.approved === true;
+}
+
 async function main() {
   const storiesPath = path.resolve(WORK_DIR, getArgValue('--stories=', 'stories.json'));
   const data = JSON.parse(fs.readFileSync(storiesPath, 'utf8'));
@@ -219,7 +228,12 @@ async function main() {
   const shortsDir = path.resolve(WORK_DIR, getArgValue('--shorts-dir=', path.join('output', `${istDate}_daily`, 'shorts')));
   const releaseTag = getArgValue('--release-tag=', `batch-${istDate}`);
   const ghRepo = (process.env.GITHUB_REPOSITORY || 'kumaranuj758-lang/news-yatra-live').trim();
-  const shorts = (Array.isArray(data.shorts) ? data.shorts : []).filter((s) => s.approved !== false).slice(0, MAX_FB_PER_DAY);
+  const finalPath = path.resolve(WORK_DIR, getArgValue('--final=', 'selected_final.json'));
+  const finalData = fs.existsSync(finalPath) ? JSON.parse(fs.readFileSync(finalPath, 'utf8')) : {};
+  const shortApprovals = finalData.shortApprovals || data.shortApprovals || {};
+  const shorts = (Array.isArray(data.shorts) ? data.shorts : [])
+    .filter((s) => isShortApproved(s, shortApprovals))
+    .slice(0, MAX_FB_PER_DAY);
 
   if (!shorts.length) {
     console.log('No approved shorts to publish.');
@@ -345,7 +359,11 @@ async function main() {
   console.log(`Done. YouTube scheduled=${ytUploaded}/${MAX_YT_PER_DAY}, Facebook scheduled=${fbUploaded}/${MAX_FB_PER_DAY}, Instagram scheduled=${igUploaded}/${MAX_IG_PER_DAY}.`);
 }
 
-main().catch((err) => {
-  console.error('PUBLISH SHORTS ERROR:', err);
-  process.exit(1);
-});
+if (require.main === module) {
+  main().catch((err) => {
+    console.error('PUBLISH SHORTS ERROR:', err);
+    process.exit(1);
+  });
+}
+
+module.exports = { isShortApproved };

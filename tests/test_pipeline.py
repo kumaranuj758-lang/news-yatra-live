@@ -76,6 +76,76 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("shortApprovals: shortApprovalsState", html)
         self.assertIn("slotApprovals: computedSlotApprovals", html)
 
+    def test_nfe_step_reaches_model_module_infer_process(self):
+        import types
+        mod_name = "mock_indicf5_model_mod"
+        mock_mod = types.ModuleType(mod_name)
+        captured = {}
+
+        def fake_infer_process(*args, **kwargs):
+            captured.update(kwargs)
+            return ("ok", 24000)
+
+        mock_mod.infer_process = fake_infer_process
+        sys.modules[mod_name] = mock_mod
+        try:
+            MockModel = type("MockIndicF5", (), {"__module__": mod_name})
+            m = MockModel()
+            patched = indicf5_core.patch_model_infer_process(m, 16)
+            self.assertTrue(patched)
+            mock_mod.infer_process("text", ref_audio="a.wav")
+            self.assertEqual(captured.get("nfe_step"), 16)
+        finally:
+            sys.modules.pop(mod_name, None)
+
+    def test_shorts_approval_and_rejection_rules_js(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { isShortApproved } = require('./publish-shorts');
+        // 1. Default approved:false from fetch-news.js, approved in shortApprovals -> MUST be approved
+        assert.strictEqual(isShortApproved({ id: 'short_01', approved: false }, { short_01: { status: 'approved' } }), true);
+        // 2. Rejected in shortApprovals -> MUST NOT be approved even if approved:true
+        assert.strictEqual(isShortApproved({ id: 'short_02', approved: true }, { short_02: { status: 'rejected' } }), false);
+        // 3. Pending in shortApprovals -> MUST NOT be approved
+        assert.strictEqual(isShortApproved({ id: 'short_03', approved: true }, { short_03: { status: 'pending' } }), false);
+        // 4. Missing shortApprovals, default approved:false -> MUST NOT be approved
+        assert.strictEqual(isShortApproved({ id: 'short_04', approved: false }, {}), false);
+        console.log('SHORTS_JS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("SHORTS_JS_OK", res.stdout)
+
+    def test_live_and_vps_never_play_future_date_or_time(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { selectSlotForIST } = require('./firebase-sync');
+        const { pickVpsVideo } = require('./vps-streamer');
+        // 2026-12-29 10:00 AM IST == 2026-12-29T04:30:00Z
+        const daytimeNow = new Date('2026-12-29T04:30:00Z');
+        const slots = [
+          { id: '2026-12-30_slot01_06-09', istDate: '2026-12-30', slotKey: 'slot01', startHr: 6, endHr: 9, status: 'ready', assetName: 'live_2026-12-30_slot01.mp4' },
+          { id: '2026-12-29_slot03_12-15', istDate: '2026-12-29', slotKey: 'slot03', startHr: 12, endHr: 15, status: 'ready', assetName: 'live_2026-12-29_slot03.mp4' },
+          { id: '2026-12-28_slot06_21-00', istDate: '2026-12-28', slotKey: 'slot06', startHr: 21, endHr: 24, status: 'done', assetName: 'live_2026-12-28_slot06.mp4' }
+        ];
+        // Neither future date (Dec 30) nor future slot (12-15 at 10 AM) may be claimed
+        const claimed = selectSlotForIST(slots, daytimeNow);
+        assert.strictEqual(claimed.empty, true);
+        // VPS streamer skips future date & future slot, repeats yesterday's last video
+        const vpsDay = pickVpsVideo(slots, daytimeNow);
+        assert.strictEqual(vpsDay.id, '2026-12-28_slot06_21-00');
+        assert.strictEqual(vpsDay.mode, 'repeat_last');
+        // Overnight 2026-12-29 02:00 AM IST == 2026-12-28T20:30:00Z -> repeats yesterday's last video
+        const overnightNow = new Date('2026-12-28T20:30:00Z');
+        const vpsNight = pickVpsVideo(slots, overnightNow);
+        assert.strictEqual(vpsNight.id, '2026-12-28_slot06_21-00');
+        assert.strictEqual(vpsNight.mode, 'overnight_repeat');
+        console.log('DATE_TIME_GUARD_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DATE_TIME_GUARD_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
