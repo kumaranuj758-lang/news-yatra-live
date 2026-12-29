@@ -348,6 +348,20 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("PREBOUNDARY_AND_RETRY_WAIT_OK", res.stdout)
 
+    def test_resolve_run_context_daily_session(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { resolveRunContext } = require('./ist-helper');
+        const ctx = resolveRunContext(process.cwd(), ['node', 'fetch-news.js', '--session=daily', '--date=2026-12-29'], 'fetch');
+        assert.strictEqual(ctx.session, 'daily');
+        assert.strictEqual(ctx.istDate, '2026-12-29');
+        assert.strictEqual(ctx.runFolder, '2026-12-29_daily');
+        console.log('DAILY_SESSION_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DAILY_SESSION_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
