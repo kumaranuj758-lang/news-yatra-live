@@ -413,11 +413,7 @@ window.__REVIEW_DATA__ = null;
       return /^\d{4}-\d{2}-\d{2}$/.test(dt) ? `${pref}${dt}_${session}` : `${pref}${session}`;
     }
 
-    function resetGhDispatchToken() {
-      localStorage.removeItem('ny_gh_dispatch_token');
-      const statusEl = document.getElementById('build-status');
-      if (statusEl) statusEl.textContent = '🔄 GH_DISPATCH_TOKEN क्लियर कर दिया गया। अगली बार नया टोकन पूछा जाएगा।';
-    }
+    const RENDER_TRIGGER_WORKER_URL = 'https://ny-render-trigger.kumaranuj758.workers.dev';
 
     async function patchFirestoreFields(fieldsObj) {
       const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
@@ -1390,46 +1386,32 @@ window.__REVIEW_DATA__ = null;
           const renderSession = getActiveSession();
           const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
           const renderBranch = String(reviewData?.branch || new URLSearchParams(location.search).get('branch') || 'main').trim();
-          let ghTok = (localStorage.getItem('ny_gh_dispatch_token') || '').trim();
-          if (!ghTok) {
-            ghTok = (prompt('GitHub Actions Auto-Trigger के लिए अपना fine-grained GH_DISPATCH_TOKEN (Actions: Read & Write) डालें (या Cancel दबाएं):') || '').trim();
-            if (ghTok) localStorage.setItem('ny_gh_dispatch_token', ghTok);
-          }
           let dispatched = false;
           let dispatchErr = '';
-          if (ghTok) {
-            try {
-              const dRes = await fetch('https://api.github.com/repos/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml/dispatches', {
-                method: 'POST',
-                headers: {
-                  Accept: 'application/vnd.github+json',
-                  Authorization: `Bearer ${ghTok}`,
-                  'Content-Type': 'application/json'
-                },
-                body: JSON.stringify({
-                  ref: renderBranch,
-                  inputs: {
-                    session: renderSession,
-                    batch_date: renderBatchDate,
-                    batch_id: renderBatchId
-                  }
-                })
-              });
-              if (dRes.status === 204) {
-                dispatched = true;
-              } else {
-                dispatchErr = `HTTP ${dRes.status}`;
-                if (dRes.status === 401 || dRes.status === 403) localStorage.removeItem('ny_gh_dispatch_token');
-              }
-            } catch (e) {
-              dispatchErr = e.message;
+          try {
+            const dRes = await fetch(RENDER_TRIGGER_WORKER_URL, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({
+                branch: renderBranch,
+                session: renderSession,
+                batch_date: renderBatchDate,
+                batch_id: renderBatchId
+              })
+            });
+            const wData = await dRes.json().catch(() => ({}));
+            if (dRes.ok && wData?.ok === true) {
+              dispatched = true;
+            } else {
+              dispatchErr = wData?.error ? `${dRes.status}: ${wData.error}` : `HTTP ${dRes.status}`;
             }
+          } catch (e) {
+            dispatchErr = e.message;
           }
-          const resetLink = `<a href="#" onclick="resetGhDispatchToken();return false;" style="color:#93c5fd;margin-left:10px;text-decoration:underline;">Reset GH Token</a>`;
           if (dispatched) {
-            statusEl.innerHTML = `✅ मंज़ूरी सेव हो गई और <b>render-and-schedule.yml</b> (branch=<code>${renderBranch}</code>, batch_id=<code>${renderBatchId}</code>) अपने-आप ट्रिगर हो गया! <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Actions में देखें</a> ${resetLink}`;
+            statusEl.innerHTML = `✅ मंज़ूरी सेव हो गई और <b>render-and-schedule.yml</b> (branch=<code>${renderBranch}</code>, batch_id=<code>${renderBatchId}</code>) अपने-आप ट्रिगर हो गया! <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Actions में देखें</a>`;
           } else {
-            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई${dispatchErr ? ` (Auto-trigger: ${dispatchErr})` : ''}! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a> ${resetLink}`;
+            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई${dispatchErr ? ` (Auto-trigger: ${dispatchErr})` : ''}! अब Render शुरू करने के लिए यहाँ क्लिक करें: <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">Run render-and-schedule.yml (branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a>`;
           }
         } catch (err) {
           statusEl.textContent = 'Firestore Error: ' + err.message;

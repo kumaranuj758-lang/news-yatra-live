@@ -899,11 +899,13 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("REVIEW_DOC_ID_OK", res.stdout)
 
-        self.assertIn("actions/workflows/render-and-schedule.yml/dispatches", rev_html)
-        self.assertIn("ref: renderBranch", rev_html)
+        self.assertIn("const RENDER_TRIGGER_WORKER_URL = 'https://ny-render-trigger.kumaranuj758.workers.dev';", rev_html)
+        self.assertIn("fetch(RENDER_TRIGGER_WORKER_URL", rev_html)
+        self.assertIn("branch: renderBranch", rev_html)
+        self.assertIn("session: renderSession", rev_html)
+        self.assertIn("batch_date: renderBatchDate", rev_html)
         self.assertIn("batch_id: renderBatchId", rev_html)
-        self.assertIn("resetGhDispatchToken", rev_html)
-        self.assertIn("dRes.status === 401 || dRes.status === 403", rev_html)
+        self.assertNotIn("ny_gh_dispatch_token", rev_html)
         self.assertIn("branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId}", rev_html)
 
         audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
