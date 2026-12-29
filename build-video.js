@@ -1,7 +1,6 @@
 const fs = require('fs');
 const path = require('path');
 const { execFileSync } = require('child_process');
-const { chromium } = require('playwright');
 const { resolveRunContext, formatIST } = require('./ist-helper');
 
 const envPath = path.join(__dirname, '.env');
@@ -276,6 +275,7 @@ async function main() {
   }
 
   const introDurationSec = Number(data.introDuration || 4);
+  const { chromium } = require('playwright');
   const browser = await chromium.launch({ headless: true });
   const clipMp4s = [];
 
