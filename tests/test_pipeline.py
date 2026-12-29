@@ -522,6 +522,9 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertNotIn("Waiting for Google Colab audio... attempt", audio_yml)
         render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
         self.assertIn("github.ref_name == 'main'", render_yml)
+        self.assertIn("preview_only", render_yml)
+        self.assertIn("Pull & verify exact batch audio from Hugging Face (strict ID, no fallback TTS)", render_yml)
+        self.assertNotIn('ALT_AUDIO=$(find output -type d -name "audio"', render_yml)
 
     def test_strict_news_dedup_and_audio_id_lock(self):
         import subprocess

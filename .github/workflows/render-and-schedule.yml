@@ -34,6 +34,11 @@ on:
         required: false
         default: ""
         type: string
+      preview_only:
+        description: "Preview only (render & upload artifact without publishing/scheduling to YouTube/FB/IG or Release)"
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   actions: write
@@ -145,37 +150,55 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --pull-approved --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }}
 
-      - name: Generate F5-TTS audio via Kaggle GPU (only if missing from draft artifact)
+      - name: Pull & verify exact batch audio from Hugging Face (strict ID, no fallback TTS)
         env:
-          KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
-          KAGGLE_KEY: ${{ secrets.KAGGLE_KEY }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
-          if ! ls "$RUN_AUDIO"/story_*.mp3 1> /dev/null 2>&1; then
-            ALT_AUDIO=$(find output -type d -name "audio" 2>/dev/null | head -n 1)
-            if [ -n "$ALT_AUDIO" ] && ls "$ALT_AUDIO"/story_*.mp3 1> /dev/null 2>&1; then
-              mkdir -p "$RUN_AUDIO"
-              cp -f "$ALT_AUDIO"/story_*.mp3 "$RUN_AUDIO"/
-              echo "Copied pre-generated audio from $ALT_AUDIO -> $RUN_AUDIO"
+          BATCH_ID="${{ steps.meta.outputs.batch_id }}"
+          SESSION="${{ steps.meta.outputs.session }}"
+          IST_DATE="${{ steps.meta.outputs.ist_date }}"
+          MISSING=$(node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const { getItemStoryId } = require('./batch-manifest');
+            const d = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
+            const adir = process.argv[1];
+            const miss = [];
+            for (const st of (d.stories || [])) {
+              const sid = getItemStoryId(st);
+              const p = path.join(adir, sid + '.mp3');
+              if (!sid || !fs.existsSync(p) || fs.statSync(p).size <= 5120) miss.push(p);
+            }
+            console.log(JSON.stringify(miss));
+          " "$RUN_AUDIO")
+          if [ "$MISSING" != "[]" ]; then
+            if [ -z "$HF_TOKEN" ]; then
+              echo "ERROR: Missing audio for batch_id=$BATCH_ID and HF_TOKEN is not set: $MISSING"
+              exit 1
             fi
+            pip install -q --upgrade huggingface_hub
+            python3 hf_audio_sync.py pull-completed --stories stories.json --audio-dir "$RUN_AUDIO" --batch-id "$BATCH_ID"
+            node generate-audio.js --session="$SESSION" --date="$IST_DATE" --batch-id="$BATCH_ID" --durations-only
           fi
-          if ls "$RUN_AUDIO"/story_*.mp3 1> /dev/null 2>&1; then
-            echo "Pre-generated story_*.mp3 already present from draft artifact; skipping Kaggle F5-TTS."
-          elif [ -n "$KAGGLE_USERNAME" ] && [ -n "$KAGGLE_KEY" ]; then
-            pip install -q kaggle
-            node generate-audio.js --session=${{ inputs.session || 'daily' }} --date=${{ steps.meta.outputs.ist_date }}
-          else
-            echo "Skipping Kaggle F5-TTS: missing secrets and no pre-generated audio."
-          fi
-
-      - name: Verify XTTS audio files exist (Kaggle or pre-generated)
-        run: |
-          RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
-          if ! ls "$RUN_AUDIO"/story_*.mp3 1> /dev/null 2>&1 && ! ls audio/story*.mp3 1> /dev/null 2>&1; then
-            echo "ERROR: XTTS audio files not found. Configure KAGGLE_USERNAME/KAGGLE_KEY or provide pre-generated story_*.mp3."
-            exit 1
-          fi
-          ls -lh "$RUN_AUDIO"/story_*.mp3 2>/dev/null || ls -lh audio/story*.mp3
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const { getItemStoryId } = require('./batch-manifest');
+            const d = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
+            const adir = process.argv[1];
+            const miss = [];
+            for (const st of (d.stories || [])) {
+              const sid = getItemStoryId(st);
+              const p = path.join(adir, sid + '.mp3');
+              if (!sid || !fs.existsSync(p) || fs.statSync(p).size <= 5120) miss.push(p);
+            }
+            if (miss.length) {
+              console.error('ERROR: Missing exact Colab/HF audio for batch_id=${BATCH_ID}:', miss.join(', '));
+              process.exit(1);
+            }
+            console.log('Verified all', (d.stories || []).length, 'story MP3s in', adir);
+          " "$RUN_AUDIO"
 
       - name: Verify every ID, script_hash, audio_hash & approval before render
         env:
@@ -409,7 +432,7 @@ jobs:
           echo "zip_url=https://github.com/${{ github.repository }}/releases/download/${{ steps.slots.outputs.release_tag }}/${ZIP_NAME}" >> "$GITHUB_OUTPUT"
 
       - name: Publish all slot MP4s & Upload ZIP to dated GitHub Release (batch-YYYY-MM-DD, main branch only)
-        if: steps.slots.outputs.slot_count != '0' && github.ref_name == 'main'
+        if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
@@ -420,7 +443,7 @@ jobs:
           echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG and removed local live_*.mp4 copies."
 
       - name: Push slot metadata to Firestore live_queue & mark audio IDs used
-        if: steps.slots.outputs.slot_count != '0'
+        if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main'
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
@@ -442,21 +465,13 @@ jobs:
             }
           "
 
-      - name: Verify Shorts audio files exist (short_*.mp3)
+      - name: Verify Shorts audio files exist (short_*.mp3 / sh_*.mp3)
         id: shorts_audio
         if: inputs.render_shorts != false
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           RUN_AUDIO="${{ steps.meta.outputs.run_dir }}/audio"
-          if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
-            ALT_AUDIO=$(find output -type d -name "audio" 2>/dev/null | head -n 1)
-            if [ -n "$ALT_AUDIO" ] && ls "$ALT_AUDIO"/short_*.mp3 1> /dev/null 2>&1; then
-              mkdir -p "$RUN_AUDIO"
-              cp -f "$ALT_AUDIO"/short_*.mp3 "$RUN_AUDIO"/
-              echo "Copied pre-generated Shorts audio from $ALT_AUDIO -> $RUN_AUDIO"
-            fi
-          fi
           if ! ls "$RUN_AUDIO"/short_*.mp3 1> /dev/null 2>&1 && ! ls "$RUN_AUDIO"/sh_*.mp3 1> /dev/null 2>&1 && [ -n "$HF_TOKEN" ]; then
             HAS_EXPECTED_SHORTS=$(node -e "try{const d=require('./stories.json'); console.log((d.shorts||[]).length>0?'true':'false')}catch{console.log('false')}")
             if [ "$HAS_EXPECTED_SHORTS" = "true" ]; then
@@ -507,7 +522,7 @@ jobs:
             }
           " "$RUN_DIR" "$SHORTS_DIR" "$SESSION" "$IST_DATE"
           if ls "$SHORTS_DIR"/*.mp4 1> /dev/null 2>&1; then
-            if [ "${{ github.ref_name }}" = "main" ]; then
+            if [ "${{ inputs.preview_only }}" != "true" ] && [ "${{ github.ref_name }}" = "main" ]; then
               gh release view "$TAG" || gh release create "$TAG" --title "News Yatra Batch ${IST_DATE}" --notes "3-hour slots & Pan-India Shorts"
               gh release upload "$TAG" "$SHORTS_DIR"/*.mp4 --clobber
               if [ -n "$YOUTUBE_TOKEN_JSON" ] || [ -n "$FB_PAGE_ACCESS_TOKEN" ]; then
@@ -529,7 +544,9 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: news-yatra-rendered-${{ steps.meta.outputs.ist_date }}-${{ inputs.session || 'daily' }}
-          path: ${{ steps.meta.outputs.run_dir }}/upload_*.mp4
+          path: |
+            ${{ steps.meta.outputs.run_dir }}/upload_*.mp4
+            ${{ steps.meta.outputs.run_dir }}/live_*.mp4
           retention-days: 7
 
       - name: Post-publish cleanup (remove >3d output folders, temp files, and old release assets; keep kaggle-xtts)
