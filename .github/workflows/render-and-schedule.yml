@@ -346,14 +346,6 @@ jobs:
             }
           "
 
-      - name: Auto-wake live-24x7 stream when new slots are ready
-        if: steps.slots.outputs.slot_count != '0'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          echo "Triggering live-24x7.yml (concurrency cancel-in-progress=false protects active stream)..."
-          gh workflow run live-24x7.yml --ref "${{ github.ref_name }}" || true
-
       - name: Verify Shorts audio files exist (short_*.mp3)
         if: inputs.render_shorts != false
         run: |

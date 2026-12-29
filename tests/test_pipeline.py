@@ -199,9 +199,8 @@ class TestIndicF5Core(unittest.TestCase):
 
         render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
         self.assertIn("Will NOT fall back to another date", render_yml)
-        live_yml = (ROOT / ".github/workflows/live-24x7.yml").read_text(encoding="utf-8")
-        self.assertIn("if: success() && steps.slot.outputs.empty != 'true'", live_yml)
-        self.assertNotIn("if: always() && steps.slot.outputs.empty != 'true'", live_yml)
+        self.assertNotIn("live-24x7.yml", render_yml)
+        self.assertFalse((ROOT / ".github/workflows/live-24x7.yml").exists())
         rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
         self.assertIn("batch_date=${renderBatchDate}", rev_html)
         gen_audio = (ROOT / "generate-audio.js").read_text(encoding="utf-8")
