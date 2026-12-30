@@ -973,7 +973,7 @@ window.__REVIEW_DATA__ = null;
       grid.innerHTML = manifest.map((m) => {
         const st = slotApprovalsState[m.slotKey]?.status || m.status || 'pending';
         const isSel = activeSlotFilter === m.slotKey;
-        const badgeIcon = st === 'ready' ? '✅ Ready' : st === 'rendering' ? '⏳ Rendering' : st === 'approved' ? '✓ Approved' : '🕒 Pending';
+        const badgeIcon = (st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'rendering' ? '⏳ Rendering' : st === 'approved' ? '✓ Approved' : '🕒 Pending';
         return `
           <div style="background:#061838;border:2px solid ${isSel ? '#facc15' : (m.themeColor || '#1e3a8a')};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-width:190px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;" onclick="selectSlotFilter('${m.slotKey}')">
@@ -981,7 +981,7 @@ window.__REVIEW_DATA__ = null;
               <span class="badge" style="background:${m.themeColor || '#1e3a8a'};color:#fff;">${badgeIcon}</span>
             </div>
             <div style="font-size:11px;color:#cbd5e1;">${m.windowLabel || m.title}</div>
-            <button class="btn-approve ${st === 'approved' || st === 'ready' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${st === 'approved' ? '✓ Verified &amp; Approved' : '✓ Verify / Approve Slot'}</button>
+            <button class="btn-approve ${st === 'approved' || st === 'ready' || st === 'rendered' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${(st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'approved' ? '✓ Approved' : '✓ Approve Slot'}</button>
           </div>
         `;
       }).join('');
@@ -990,6 +990,14 @@ window.__REVIEW_DATA__ = null;
     async function approveSingleSlot(slotKey) {
       const slotStories = (reviewData?.stories || []).filter((s) => (s.slotKey || 'slot01') === slotKey);
       if (!slotStories.length) return;
+      const statusEl = document.getElementById('build-status');
+      const missingPhotos = slotStories
+        .filter((s) => !s.dropped && !manualPhotosState[s.story_id || String(s.id || '')]?.dataUrl && !(Array.isArray(s.images) && s.images.length))
+        .map((s) => s.story_id || String(s.id || ''));
+      if (missingPhotos.length) {
+        if (statusEl) statusEl.textContent = `❌ ${slotKey} में फोटो कम हैं: [${missingPhotos.join(', ')}] — पहले हर खबर की फोटो अपलोड करें।`;
+        return;
+      }
       for (const s of slotStories) {
         s.needs_fix = false;
         s.approved = true;
@@ -1022,7 +1030,6 @@ window.__REVIEW_DATA__ = null;
       slotApprovalsState[slotKey] = slotPayload;
       renderSlotsControlBar();
       render();
-      const statusEl = document.getElementById('build-status');
       if (IS_LOCAL_SERVER) {
         await fetch('/api/approve', {
           method: 'POST',
@@ -1034,6 +1041,7 @@ window.__REVIEW_DATA__ = null;
         try {
           await patchFirestoreFields({
             session: getActiveSession(),
+            status: 'approved',
             slotApprovals: slotApprovalsState,
             approvedAt: new Date().toISOString()
           });

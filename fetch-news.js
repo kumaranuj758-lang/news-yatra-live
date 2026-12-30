@@ -774,6 +774,15 @@ function hasEnoughArticleDetails(headline = '', cleanDesc = '', bodyText = '') {
   return words.length >= 12;
 }
 
+function hasConcretePriceDetails(headline = '', cleanDesc = '', bodyText = '') {
+  const combined = `${headline} ${cleanDesc} ${bodyText}`.trim();
+  const isPriceStory = /(सोना|चांदी|गोल्ड|सिल्वर|पेट्रोल|डीजल|डीज़ल|एलपीजी|गैस|सर्राफा|मंडी|भाव|दाम|कीमत|रेट्स|gold|silver|petrol|diesel)/i.test(combined);
+  if (!isPriceStory) return true;
+  const facts = String(bodyText || cleanDesc || '').trim();
+  const hasNumbers = /₹\s*\d|\d[\d,.]*\s*(?:रुपये|प्रति|लीटर|ग्राम|तोला|किग्रा|क्विंटल|फीसदी|%)/i.test(facts);
+  return hasNumbers;
+}
+
 async function buildAnchorNarration(headline, description, articleBody, bullets, loc, options = {}) {
   const cleanDesc = stripPublisher(articleBody || description || '');
   const rssFallback = cleanDesc ? `${headline}। ${cleanDesc.slice(0, 180)}` : headline;
@@ -799,7 +808,7 @@ Emotion rules:
 - "normal": standard government updates, weather, education, schemes, routine civic news.
 
 STYLE & STRUCTURE RULES:
-1. Length: 60 to 90 words, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. If the source has very few facts, write a shorter story (do NOT pad).
+1. Length: 60 to 90 words, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. For price/rate news (gold, silver, fuel, mandi), you MUST include concrete numbers (₹ amount, change amount, city/source) from Article Facts. If the source has very few facts, write a shorter story (do NOT pad).
 2. Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 3. For crime, deaths, and accidents: stay strictly factual and add NO tips.
 4. Simple everyday Hindi: each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never say both "हड़कंप मच गया है" and "खलबली मच गई है"). Zero literal English-to-Hindi translations, no dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं", "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. Name the real source (${options.sourceName || 'स्रोत'}) instead of saying "मीडिया रिपोर्ट्स". Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
@@ -880,7 +889,7 @@ Return ONLY valid JSON:
 {"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
 
 STYLE & ACCURACY RULES:
-- 60 to 90 words per story, 4 to 6 short sentences. If source facts are few, write a shorter story (do NOT pad).
+- 60 to 90 words per story, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. For price/rate news (gold, silver, fuel, mandi), you MUST include concrete numbers (₹ amount, change amount, city/source) from the source facts. Never invent dates, times, durations, causes, or official statements. If source facts are few, write a shorter story (do NOT pad).
 - Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 - For crime, deaths, and accidents: stay strictly factual and add NO tips.
 - Each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never write both "हड़कंप मच गया है" and "खलबली मच गई है"), and avoid awkward literal translations. No dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं"), no forced question. Name the real source (from sourceName) instead of saying "मीडिया रिपोर्ट्स". Never turn clickbait question headlines into questions — write calm factual statements without "?".
@@ -1194,6 +1203,36 @@ function recordSeenNews(selectedStories = [], filePath = SEEN_NEWS_PATH, istDate
   fs.writeFileSync(filePath, JSON.stringify({ updatedAt: nowIso, entries: Array.from(byId.values()) }, null, 2) + '\n', 'utf8');
 }
 
+const OVERNIGHT_WINDOW = {
+  slotKey: 'overnight_live_only',
+  title: 'Overnight Live-Only Recap & Breaking Ticker',
+  windowLabel: '12:00 AM - 05:00 AM',
+  startHr: 0,
+  endHr: 5,
+  mode: 'overnight_live_only',
+  features: ['recap', 'live_ist_clock', 'jharkhand_breaking_ticker']
+};
+
+const SLOTS_META = [
+  { slotKey: 'slot00_morning_special', title: 'सुबह विशेष — राशिफल, पंचांग, व्रत व मौसम', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6, focus: 'horoscope, panchang, festivals/vrats, weather alert' },
+  { slotKey: 'slot01', title: 'Morning Update (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'rules, govt schemes, weather, gold/silver & fuel rates, state/central decisions, local news' },
+  { slotKey: 'slot02', title: 'Mid-Morning (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'scheme updates, weather, mandi/crop rates, govt news, local/entertainment' },
+  { slotKey: 'slot03', title: 'Afternoon (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'applications, govt job vacancies/admit cards, weather, local city news' },
+  { slotKey: 'slot04', title: 'Late Afternoon (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'market rates, train/traffic diversions, weather shifts, local news' },
+  { slotKey: 'slot05', title: 'Prime Time Bulletin (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top schemes, weather, major state decisions, key local events' },
+  { slotKey: 'slot06', title: 'Evening Recap (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: 'key decisions, tomorrow weather/festival forecast, final fuel rates, highlights' }
+];
+
+function computeSlotTimestampsIst(istDate, startHr, endHr) {
+  const pad = (n) => String(n).padStart(2, '0');
+  const slotStartIst = `${istDate}T${pad(startHr)}:00:00+05:30`;
+  const startMs = Date.parse(slotStartIst);
+  const slotEndMs = startMs + Math.max(1, Number(endHr) - Number(startHr)) * 3600 * 1000;
+  const endDate = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date(slotEndMs));
+  const slotEndIst = `${endDate}T${pad(Number(endHr) % 24)}:00:00+05:30`;
+  return { slotStartIst, slotEndIst, slotStartMs: startMs, slotEndMs };
+}
+
 async function main() {
   const workDir = __dirname;
   // Clean Cache First (MANDATORY)
@@ -1334,6 +1373,11 @@ async function main() {
       if (!hasEnoughArticleDetails(cleanHeadline, cleanDesc, details.bodyText)) {
         skippedThinStories.push({ headline: cleanHeadline, sourceName: item.sourceName, reason: 'too_few_details' });
         console.warn(`[Skipped Thin Story] "${cleanHeadline}" (source=${item.sourceName || 'unknown'}): details too short beyond headline.`);
+        continue;
+      }
+      if (!hasConcretePriceDetails(cleanHeadline, cleanDesc, details.bodyText)) {
+        skippedThinStories.push({ headline: cleanHeadline, sourceName: item.sourceName, reason: 'missing_price_numbers' });
+        console.warn(`[Skipped Thin Price Story] "${cleanHeadline}" (source=${item.sourceName || 'unknown'}): missing concrete ₹/numbers in source facts.`);
         continue;
       }
       const loc = detectLocation(fullText);
@@ -1576,16 +1620,6 @@ function isIndiaRelevantEntertainment(text = '') {
   if (!isHollywood) return true; // Bollywood & Indian influencers pass
   return /india|भारत|इंडिया|हिंदी|रिलीज़|release|बॉक्स ऑफिस|box office|netflix|prime|hotstar|ट्रेलर/i.test(t);
 }
-
-const SLOTS_META = [
-  { slotKey: 'slot00_morning_special', title: 'सुबह विशेष — राशिफल, पंचांग व मौसम', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6 },
-  { slotKey: 'slot01', title: 'सुबह 6-9 बड़ी खबरें', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9 },
-  { slotKey: 'slot02', title: 'सुबह 9-12 बड़ी खबरें', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12 },
-  { slotKey: 'slot03', title: 'दोपहर 12-3 बड़ी खबरें', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15 },
-  { slotKey: 'slot04', title: 'शाम 3-6 बड़ी खबरें', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18 },
-  { slotKey: 'slot05', title: 'प्राइम टाइम 6-9 टॉप 25', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21 },
-  { slotKey: 'slot06', title: 'रात 9-12 डेली रीकैप', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24 }
-];
 
 async function buildMorningSpecialStories(istDate, rssContextText) {
   const dayName = new Date(`${istDate}T06:00:00+05:30`).toLocaleDateString('hi-IN', { weekday: 'long' });
@@ -1854,15 +1888,21 @@ function shouldIncludeMorningSpecial(env = process.env) {
   for (const meta of SLOTS_META) {
     const slotStories = slotMap[meta.slotKey] || [];
     if (!slotStories.length) continue;
+    const ts = computeSlotTimestampsIst(ctx.istDate, meta.startHr, meta.endHr);
     const slotTop = slotStories[0]?.headline || meta.title;
     const slotBullets = slotStories.slice(0, 6).map((s) => `• ${s.headline}`).join('\n');
     slotsManifest.push({
       slotKey: meta.slotKey,
       title: meta.title,
       windowLabel: meta.windowLabel,
+      focus: meta.focus || '',
       themeColor: meta.themeColor,
       startHr: meta.startHr,
       endHr: meta.endHr,
+      slotStartIst: ts.slotStartIst,
+      slotEndIst: ts.slotEndIst,
+      slotStartMs: ts.slotStartMs,
+      slotEndMs: ts.slotEndMs,
       storyIds: slotStories.map((s) => s.story_id),
       story_ids: slotStories.map((s) => s.story_id),
       storyCount: slotStories.length,
@@ -1889,6 +1929,7 @@ function shouldIncludeMorningSpecial(env = process.env) {
     ytTitle: seoMeta.ytTitle,
     ytDescription: seoMeta.ytDescription,
     ytTags: seoMeta.ytTags,
+    overnightWindow: OVERNIGHT_WINDOW,
     slotsManifest,
     stories: finalStories,
     shorts
@@ -1987,5 +2028,9 @@ module.exports = {
   isDuplicateAgainstSeen,
   recordSeenNews,
   stripMetaPhrases,
-  hasEnoughArticleDetails
+  hasEnoughArticleDetails,
+  hasConcretePriceDetails,
+  SLOTS_META,
+  OVERNIGHT_WINDOW,
+  computeSlotTimestampsIst
 };

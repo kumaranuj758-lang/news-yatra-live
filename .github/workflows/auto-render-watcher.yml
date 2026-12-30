@@ -59,11 +59,12 @@ jobs:
             BATCH_ID=$(node -e "console.log(JSON.parse(process.argv[1]).batches[Number(process.argv[2])].batch_id||'')" "$FOUND_JSON" "$i")
             IST_DATE=$(node -e "console.log(JSON.parse(process.argv[1]).batches[Number(process.argv[2])].istDate||'')" "$FOUND_JSON" "$i")
             BATCH_SESSION=$(node -e "console.log(JSON.parse(process.argv[1]).batches[Number(process.argv[2])].session||'daily')" "$FOUND_JSON" "$i")
-            echo "Dispatching render-and-schedule.yml: ref=${{ github.ref_name }}, session=$BATCH_SESSION, batch_date=$IST_DATE, batch_id=$BATCH_ID"
-            if gh workflow run render-and-schedule.yml --ref "${{ github.ref_name }}" -f session="$BATCH_SESSION" -f batch_date="$IST_DATE" -f batch_id="$BATCH_ID"; then
-              node firebase-sync.js --mark-render-triggered --session="$BATCH_SESSION" --date="$IST_DATE" --batch-id="$BATCH_ID"
+            SLOT_KEY=$(node -e "console.log(JSON.parse(process.argv[1]).batches[Number(process.argv[2])].slotKey||'all_approved')" "$FOUND_JSON" "$i")
+            echo "Dispatching render-and-schedule.yml: ref=${{ github.ref_name }}, session=$BATCH_SESSION, batch_date=$IST_DATE, batch_id=$BATCH_ID, slot_key=$SLOT_KEY"
+            if gh workflow run render-and-schedule.yml --ref "${{ github.ref_name }}" -f session="$BATCH_SESSION" -f batch_date="$IST_DATE" -f batch_id="$BATCH_ID" -f slot_key="$SLOT_KEY"; then
+              node firebase-sync.js --mark-render-triggered --session="$BATCH_SESSION" --date="$IST_DATE" --batch-id="$BATCH_ID" --slot-key="$SLOT_KEY"
             else
-              echo "ERROR: gh workflow run failed for batch_id=$BATCH_ID; NOT marking render_triggered."
+              echo "ERROR: gh workflow run failed for batch_id=$BATCH_ID slot_key=$SLOT_KEY; NOT marking render_triggered."
               FAILED=1
             fi
           done

@@ -289,16 +289,33 @@ async function findApprovedUntriggered(fb, session, explicitDate = '') {
     const docSession = String(data.session || '').trim();
     if (checkAll && !VALID_SESSIONS.has(docSession)) continue;
     if (explicitDate && data.istDate !== explicitDate) continue;
-    if (data.status !== 'approved' && data.status !== 'ready_for_render') continue;
     const bid = String(data.batch_id || '').trim();
-    if (!bid || data.renderTriggeredBatchId === bid) continue;
-    candidates.push({
-      found: true,
-      docId: d.id,
-      batch_id: bid,
-      session: docSession || session,
-      istDate: String(data.istDate || '')
-    });
+    if (!bid) continue;
+    const trigSlots = (data.renderTriggeredSlots && typeof data.renderTriggeredSlots === 'object') ? data.renderTriggeredSlots : {};
+    const slotApprovals = (data.slotApprovals && typeof data.slotApprovals === 'object') ? data.slotApprovals : {};
+    const slotEntries = Object.entries(slotApprovals).filter(([, sa]) => sa && sa.status === 'approved');
+    if (slotEntries.length > 0) {
+      for (const [sk] of slotEntries) {
+        if (trigSlots[sk] === bid) continue;
+        candidates.push({
+          found: true,
+          docId: d.id,
+          batch_id: bid,
+          session: docSession || session,
+          istDate: String(data.istDate || ''),
+          slotKey: sk
+        });
+      }
+    } else if ((data.status === 'approved' || data.status === 'ready_for_render') && data.renderTriggeredBatchId !== bid) {
+      candidates.push({
+        found: true,
+        docId: d.id,
+        batch_id: bid,
+        session: docSession || session,
+        istDate: String(data.istDate || ''),
+        slotKey: 'all_approved'
+      });
+    }
   }
   candidates.sort((a, b) => a.istDate.localeCompare(b.istDate));
   if (!candidates.length) {
@@ -308,19 +325,21 @@ async function findApprovedUntriggered(fb, session, explicitDate = '') {
   }
 }
 
-async function markRenderTriggered(fb, session, batchId, explicitDate = '') {
+async function markRenderTriggered(fb, session, batchId, explicitDate = '', slotKey = '') {
   const { db, admin } = fb;
   if (!batchId) throw new Error('--batch-id is required for --mark-render-triggered');
   const docId = getBulletinDocId(session, explicitDate);
-  await db.collection('news_yatra_bulletins').doc(docId).set(
-    {
-      status: 'render_triggered',
-      renderTriggeredBatchId: batchId,
-      renderTriggeredAt: admin.firestore.FieldValue.serverTimestamp()
-    },
-    { merge: true }
-  );
-  console.log(`Marked render_triggered for ${docId} (batch_id=${batchId}).`);
+  const payload = {
+    renderTriggeredAt: admin.firestore.FieldValue.serverTimestamp()
+  };
+  if (slotKey && slotKey !== 'all_approved') {
+    payload.renderTriggeredSlots = { [slotKey]: batchId };
+  } else {
+    payload.status = 'render_triggered';
+    payload.renderTriggeredBatchId = batchId;
+  }
+  await db.collection('news_yatra_bulletins').doc(docId).set(payload, { merge: true });
+  console.log(`Marked render_triggered for ${docId} (batch_id=${batchId}, slotKey=${slotKey || 'all'}).`);
 }
 
 async function setSlotStatus(fb, session, slotKey, slotStatus, explicitDate = '') {
@@ -621,7 +640,7 @@ async function main() {
   } else if (process.argv.includes('--find-approved-untriggered')) {
     await findApprovedUntriggered(fb, session, explicitDate);
   } else if (process.argv.includes('--mark-render-triggered')) {
-    await markRenderTriggered(fb, session, getArgValue('--batch-id=', ''), explicitDate);
+    await markRenderTriggered(fb, session, getArgValue('--batch-id=', ''), explicitDate, getArgValue('--slot-key=', ''));
   } else {
     throw new Error('Specify --push-draft, --push-approved, --pull-approved, --push-rendered, --push-live-queue, --claim-next-slot, or --complete-slot');
   }

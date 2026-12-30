@@ -1047,6 +1047,57 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("PHOTO_GATE_OK", res.stdout)
 
+    def test_one_batch_24h_timetable_per_slot_approval_and_pronunciation(self):
+        import subprocess
+
+        # 1) Pronunciation dict: रेट्स->भाव, इन्वेस्टमेंट->निवेश, लेटेस्ट->ताज़ा
+        p_chunks = indicf5_core.chunk_hindi("आज गोल्ड के लेटेस्ट रेट्स और इन्वेस्टमेंट पर बड़ी अपडेट आई है।")
+        joined = " ".join(p_chunks)
+        self.assertIn("ताज़ा", joined)
+        self.assertIn("भाव", joined)
+        self.assertIn("निवेश", joined)
+        self.assertNotIn("रेट्स", joined)
+        self.assertNotIn("इन्वेस्टमेंट", joined)
+        self.assertNotIn("लेटेस्ट", joined)
+
+        # 2) Exact 24h IST timetable + price concrete number check
+        js = r"""
+        const assert = require('assert');
+        const { SLOTS_META, OVERNIGHT_WINDOW, computeSlotTimestampsIst, hasConcretePriceDetails } = require('./fetch-news');
+        assert.strictEqual(OVERNIGHT_WINDOW.startHr, 0);
+        assert.strictEqual(OVERNIGHT_WINDOW.endHr, 5);
+        assert.deepStrictEqual(
+          SLOTS_META.map((m) => [m.slotKey, m.startHr, m.endHr]),
+          [
+            ['slot00_morning_special', 5, 6],
+            ['slot01', 6, 9],
+            ['slot02', 9, 12],
+            ['slot03', 12, 15],
+            ['slot04', 15, 18],
+            ['slot05', 18, 21],
+            ['slot06', 21, 24]
+          ]
+        );
+        const ts = computeSlotTimestampsIst('2026-12-30', 6, 9);
+        assert.strictEqual(ts.slotStartIst, '2026-12-30T06:00:00+05:30');
+        assert.ok(ts.slotStartMs > 0);
+        assert.strictEqual(hasConcretePriceDetails('आज सोने के दाम में बदलाव', '', 'बाज़ार में सोने के भाव में बदलाव देखा गया है।'), false);
+        assert.strictEqual(hasConcretePriceDetails('रांची में सोने के भाव', '', 'रांची सर्राफा बाजार में सोना ₹76500 प्रति दस ग्राम पर पहुंचा।'), true);
+        console.log('TIMETABLE_PRICE_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("TIMETABLE_PRICE_OK", res.stdout)
+
+        # 3) Per-slot independent approval & watcher slot_key dispatch
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("Approve Slot", rev_html)
+        self.assertIn("Rendered", rev_html)
+        fb_js = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
+        self.assertIn("renderTriggeredSlots", fb_js)
+        watcher_yml = (ROOT / ".github/workflows/auto-render-watcher.yml").read_text(encoding="utf-8")
+        self.assertIn('-f slot_key="$SLOT_KEY"', watcher_yml)
+        self.assertIn('--slot-key="$SLOT_KEY"', watcher_yml)
+
     def test_part1_audio_chunk_quality_pronunciation_dict_and_script_facts(self):
         import subprocess
         # 1) Pronunciation dictionary converts "द्विपक्षीय" -> "दो तरफ़ा"
