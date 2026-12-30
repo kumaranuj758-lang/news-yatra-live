@@ -680,6 +680,17 @@ jobs:
             })().catch(e => console.warn('Artifact cleanup warning:', e.message));
           "
 
+      - name: Cleanup completed batch from Hugging Face
+        if: success() && steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main' && secrets.HF_TOKEN != ''
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          BATCH_ID="${{ steps.meta.outputs.batch_id }}"
+          if [ -n "$HF_TOKEN" ] && [ -n "$BATCH_ID" ]; then
+            pip install -q --upgrade huggingface_hub
+            python3 hf_audio_sync.py cleanup-batch --batch-id "$BATCH_ID"
+          fi
+
       - name: Send Telegram success notification
         if: success()
         env:

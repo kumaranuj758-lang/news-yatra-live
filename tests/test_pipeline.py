@@ -1396,6 +1396,47 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("DYNAMIC_LOCATION_OK", res.stdout)
 
+    def test_hf_cleanup_batch_deletes_only_target_and_preserves_other_active(self):
+        import os
+        import types
+        import hf_audio_sync
+        from unittest import mock
+
+        with tempfile.TemporaryDirectory() as tmp:
+            active_json = Path(tmp) / "active.json"
+            active_json.write_text(json.dumps({"batch_id": "b_other_active", "session": "daily"}), encoding="utf-8")
+
+            fake_api = mock.Mock()
+            fake_api.whoami.return_value = {"name": "u"}
+            fake_api.list_repo_files.return_value = [
+                "active_batch.json",
+                "completed/b_done/st_1.mp3",
+                "completed/b_done/_batch_meta.json",
+                "pending/b_done/stories.json",
+                "completed/b_other_active/st_2.mp3",
+                "pending/b_other_active/stories.json",
+            ]
+            fake_hf = types.ModuleType("huggingface_hub")
+            fake_hf.HfApi = lambda token=None: fake_api
+            fake_hf.hf_hub_download = lambda **kw: str(active_json)
+
+            with mock.patch.dict("sys.modules", {"huggingface_hub": fake_hf}), mock.patch.dict(
+                os.environ, {"HF_TOKEN": "tok", "GITHUB_REF_NAME": "main"}
+            ):
+                res = hf_audio_sync.cleanup_batch("b_done")
+
+            self.assertEqual(res["deleted_completed"], 2)
+            self.assertEqual(res["deleted_pending"], 1)
+            self.assertFalse(res["cleared_active_batch"])
+            deleted_paths = [c.kwargs["path_in_repo"] for c in fake_api.delete_file.call_args_list]
+            self.assertEqual(
+                sorted(deleted_paths),
+                ["completed/b_done/_batch_meta.json", "completed/b_done/st_1.mp3", "pending/b_done/stories.json"],
+            )
+
+        render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("hf_audio_sync.py cleanup-batch --batch-id", render_yml)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

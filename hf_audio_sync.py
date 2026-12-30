@@ -219,6 +219,51 @@ def cancel_active_batch(batch_id: str):
     return True
 
 
+def cleanup_batch(batch_id: str) -> dict:
+    from huggingface_hub import hf_hub_download
+    bid = str(batch_id or "").strip()
+    if not bid:
+        raise RuntimeError("cleanup_batch: --batch-id is strictly required")
+    api, repo_id, token = get_api_and_repo()
+    pref = _branch_prefix()
+    files = api.list_repo_files(repo_id=repo_id, repo_type="dataset")
+
+    cleared_active = False
+    active_file = f"{pref}active_batch.json"
+    if active_file in files:
+        dl = hf_hub_download(repo_id=repo_id, filename=active_file, repo_type="dataset", token=token)
+        existing = json.loads(Path(dl).read_text(encoding="utf-8"))
+        actual_bid = str(existing.get("batch_id") or "").strip()
+        if actual_bid == bid:
+            api.delete_file(path_in_repo=active_file, repo_id=repo_id, repo_type="dataset")
+            cleared_active = True
+        else:
+            print(f"Preserved {active_file} (belongs to different batch_id={actual_bid!r} != {bid!r})")
+
+    completed_prefix = f"{pref}completed/{bid}/"
+    pending_prefix = f"{pref}pending/{bid}/"
+    deleted_completed = 0
+    deleted_pending = 0
+    for f in files:
+        if f.startswith(completed_prefix):
+            api.delete_file(path_in_repo=f, repo_id=repo_id, repo_type="dataset")
+            deleted_completed += 1
+        elif f.startswith(pending_prefix):
+            api.delete_file(path_in_repo=f, repo_id=repo_id, repo_type="dataset")
+            deleted_pending += 1
+
+    print(
+        f"HF cleanup-batch complete for batch_id={bid} in {repo_id}/{pref}: "
+        f"deleted_completed={deleted_completed}, deleted_pending={deleted_pending}, cleared_active_batch={cleared_active}"
+    )
+    return {
+        "batch_id": bid,
+        "deleted_completed": deleted_completed,
+        "deleted_pending": deleted_pending,
+        "cleared_active_batch": cleared_active,
+    }
+
+
 def list_pending_batches():
     from huggingface_hub import hf_hub_download
     api, repo_id, token = get_api_and_repo()
@@ -543,7 +588,7 @@ def pull_completed(stories_path: str, audio_dir: str, batch_id: str = ""):
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed", "list-pending", "set-lock", "clear-lock", "set-active-batch", "get-active-batch", "cancel-batch", "mark-audio-used", "pull-state", "push-state", "verify-manifest"])
+    parser.add_argument("action", choices=["push-pending", "pull-pending", "pull-completed", "list-pending", "set-lock", "clear-lock", "set-active-batch", "get-active-batch", "cancel-batch", "cleanup-batch", "mark-audio-used", "pull-state", "push-state", "verify-manifest"])
     parser.add_argument("--stories", default="stories.json")
     parser.add_argument("--session", default="")
     parser.add_argument("--date", default="")
@@ -574,6 +619,8 @@ def main():
         get_active_batch()
     elif args.action == "cancel-batch":
         cancel_active_batch(args.batch_id)
+    elif args.action == "cleanup-batch":
+        cleanup_batch(args.batch_id)
     elif args.action == "mark-audio-used":
         mark_audio_used(args.stories, args.audio_dir)
     elif args.action == "pull-state":
