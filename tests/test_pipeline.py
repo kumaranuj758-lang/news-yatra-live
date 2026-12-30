@@ -905,15 +905,20 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertNotIn("RENDER_TRIGGER_WORKER_URL", rev_html)
         self.assertNotIn("ny_gh_dispatch_token", rev_html)
         self.assertIn("Auto-Render Watcher", rev_html)
-        self.assertIn("branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId}", rev_html)
+        self.assertIn("main", rev_html)
+        self.assertIn("Manual Steps", rev_html)
+        self.assertIn("Branch: ${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId}", rev_html)
 
         watcher_yml = (ROOT / ".github/workflows/auto-render-watcher.yml").read_text(encoding="utf-8")
+        self.assertIn('default: "all"', watcher_yml)
         self.assertIn("--find-approved-untriggered", watcher_yml)
         self.assertIn("--mark-render-triggered", watcher_yml)
-        self.assertIn('gh workflow run render-and-schedule.yml --ref "${{ github.ref_name }}"', watcher_yml)
+        self.assertIn('if gh workflow run render-and-schedule.yml --ref "${{ github.ref_name }}"', watcher_yml)
+        self.assertIn("NOT marking render_triggered", watcher_yml)
         fb_js = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
         self.assertIn("render_triggered", fb_js)
         self.assertIn("renderTriggeredBatchId", fb_js)
+        self.assertIn("checkAll", fb_js)
 
     def test_part1_audio_chunk_quality_pronunciation_dict_and_script_facts(self):
         import subprocess

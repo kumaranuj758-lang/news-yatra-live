@@ -1387,7 +1387,12 @@ window.__REVIEW_DATA__ = null;
           const renderSession = getActiveSession();
           const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
           const renderBranch = String(reviewData?.branch || new URLSearchParams(location.search).get('branch') || 'main').trim();
-          statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! Auto-Render Watcher कुछ ही मिनटों में Render अपने-आप शुरू कर देगा। <a href="https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml" target="_blank" style="color:#facc15;text-decoration:underline;">(तुरंत चलाना हो तो: branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a>`;
+          const manualHref = `https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml`;
+          if (renderBranch === 'main') {
+            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! Auto-Render Watcher कुछ ही मिनटों में Render अपने-आप शुरू कर देगा (यह ऑटो-रेंडर तभी चलता है जब <code>auto-render-watcher.yml</code> <b>main</b> पर हो)। <a href="${manualHref}" target="_blank" style="color:#facc15;text-decoration:underline;">Manual Run: branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId}</a>`;
+          } else {
+            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! ध्यान दें: Auto-Render Watcher तभी अपने-आप चलता है जब वह <b>main</b> ब्रांच पर हो। अभी आप <code>${renderBranch}</code> पर हैं, इसलिए Render शुरू करने के लिए Manual Steps अपनाएँ: <a href="${manualHref}" target="_blank" style="color:#facc15;text-decoration:underline;">GitHub Actions → Render and Schedule → Run workflow (Branch: ${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a>`;
+          }
         } catch (err) {
           statusEl.textContent = 'Firestore Error: ' + err.message;
         } finally {

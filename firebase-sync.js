@@ -249,12 +249,17 @@ async function markColabNotified(fb, session, batchId, explicitDate = '') {
 async function findApprovedUntriggered(fb, session, explicitDate = '') {
   const { db } = fb;
   const pref = getTestBranchPrefix();
-  const snap = await db.collection('news_yatra_bulletins').where('session', '==', session).get();
+  const checkAll = !session || session === 'all';
+  const snap = checkAll
+    ? await db.collection('news_yatra_bulletins').get()
+    : await db.collection('news_yatra_bulletins').where('session', '==', session).get();
   const candidates = [];
   for (const d of snap.docs) {
     if (pref && !d.id.startsWith(pref)) continue;
     if (!pref && d.id.startsWith('test_')) continue;
     const data = d.data() || {};
+    const docSession = String(data.session || '').trim();
+    if (checkAll && !VALID_SESSIONS.has(docSession)) continue;
     if (explicitDate && data.istDate !== explicitDate) continue;
     if (data.status !== 'approved' && data.status !== 'ready_for_render') continue;
     const bid = String(data.batch_id || '').trim();
@@ -263,12 +268,16 @@ async function findApprovedUntriggered(fb, session, explicitDate = '') {
       found: true,
       docId: d.id,
       batch_id: bid,
-      session: String(data.session || session),
+      session: docSession || session,
       istDate: String(data.istDate || '')
     });
   }
   candidates.sort((a, b) => a.istDate.localeCompare(b.istDate));
-  console.log(JSON.stringify(candidates.length ? candidates[candidates.length - 1] : { found: false }));
+  if (!candidates.length) {
+    console.log(JSON.stringify({ found: false, batches: [] }));
+  } else {
+    console.log(JSON.stringify({ ...candidates[candidates.length - 1], batches: candidates }));
+  }
 }
 
 async function markRenderTriggered(fb, session, batchId, explicitDate = '') {

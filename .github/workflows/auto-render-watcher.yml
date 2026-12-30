@@ -1,5 +1,5 @@
 name: Auto Render Watcher (News Yatra)
-# Polls Firestore every 10 minutes for approved batches not yet rendered and dispatches render-and-schedule.yml automatically.
+# Polls Firestore every 10 minutes across all sessions (daily, morning, afternoon, evening) and dispatches render-and-schedule.yml.
 
 permissions:
   actions: write
@@ -11,11 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       session:
-        description: "Broadcast cycle (default: daily)"
+        description: "Broadcast cycle (default: all sessions)"
         required: false
-        default: "daily"
+        default: "all"
         type: choice
         options:
+          - all
           - daily
           - morning
           - afternoon
@@ -40,22 +41,30 @@ jobs:
       - name: Install firebase-admin
         run: npm install --no-save firebase-admin
 
-      - name: Check Firestore for approved untriggered batch & dispatch render-and-schedule.yml
+      - name: Check Firestore for approved untriggered batches & dispatch render-and-schedule.yml
         env:
           GH_TOKEN: ${{ github.token }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
-          SESSION="${{ inputs.session || 'daily' }}"
-          FOUND_JSON=$(node firebase-sync.js --find-approved-untriggered --session="$SESSION" 2>/dev/null | tail -n 1 || echo '{"found":false}')
+          SESSION="${{ inputs.session || 'all' }}"
+          FOUND_JSON=$(node firebase-sync.js --find-approved-untriggered --session="$SESSION" 2>/dev/null | tail -n 1 || echo '{"found":false,"batches":[]}')
           echo "Watcher result: $FOUND_JSON"
-          FOUND=$(node -e "try{console.log(JSON.parse(process.argv[1]).found?'true':'false')}catch{console.log('false')}" "$FOUND_JSON")
-          if [ "$FOUND" != "true" ]; then
+          BATCH_COUNT=$(node -e "try{const j=JSON.parse(process.argv[1]); console.log((j.batches||[]).length);}catch{console.log(0)}" "$FOUND_JSON")
+          if [ "$BATCH_COUNT" = "0" ]; then
             echo "No approved untriggered batch found for branch=${{ github.ref_name }} session=$SESSION."
             exit 0
           fi
-          BATCH_ID=$(node -e "console.log(JSON.parse(process.argv[1]).batch_id||'')" "$FOUND_JSON")
-          IST_DATE=$(node -e "console.log(JSON.parse(process.argv[1]).istDate||'')" "$FOUND_JSON")
-          BATCH_SESSION=$(node -e "console.log(JSON.parse(process.argv[1]).session||'daily')" "$FOUND_JSON")
-          echo "Dispatching render-and-schedule.yml: ref=${{ github.ref_name }}, session=$BATCH_SESSION, batch_date=$IST_DATE, batch_id=$BATCH_ID"
-          gh workflow run render-and-schedule.yml --ref "${{ github.ref_name }}" -f session="$BATCH_SESSION" -f batch_date="$IST_DATE" -f batch_id="$BATCH_ID"
-          node firebase-sync.js --mark-render-triggered --session="$BATCH_SESSION" --date="$IST_DATE" --batch-id="$BATCH_ID"
+          FAILED=0
+          for i in $(seq 0 $((BATCH_COUNT - 1))); do
+            BATCH_ID=$(node -e "console.log(JSON.parse(process.argv[1]).batches[Number(process.argv[2])].batch_id||'')" "$FOUND_JSON" "$i")
+            IST_DATE=$(node -e "console.log(JSON.parse(process.argv[1]).batches[Number(process.argv[2])].istDate||'')" "$FOUND_JSON" "$i")
+            BATCH_SESSION=$(node -e "console.log(JSON.parse(process.argv[1]).batches[Number(process.argv[2])].session||'daily')" "$FOUND_JSON" "$i")
+            echo "Dispatching render-and-schedule.yml: ref=${{ github.ref_name }}, session=$BATCH_SESSION, batch_date=$IST_DATE, batch_id=$BATCH_ID"
+            if gh workflow run render-and-schedule.yml --ref "${{ github.ref_name }}" -f session="$BATCH_SESSION" -f batch_date="$IST_DATE" -f batch_id="$BATCH_ID"; then
+              node firebase-sync.js --mark-render-triggered --session="$BATCH_SESSION" --date="$IST_DATE" --batch-id="$BATCH_ID"
+            else
+              echo "ERROR: gh workflow run failed for batch_id=$BATCH_ID; NOT marking render_triggered."
+              FAILED=1
+            fi
+          done
+          exit "$FAILED"
