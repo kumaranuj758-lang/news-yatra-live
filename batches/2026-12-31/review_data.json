@@ -1,0 +1,12 @@
+{
+  "status": "audio_pending",
+  "session": "daily",
+  "istDate": "2026-12-31",
+  "branch": "main",
+  "batch_id": "2026-12-31_daily_1798644936666",
+  "firestoreDocId": "2026-12-31_daily",
+  "draftedAt": "30/12/2026, 9:08:17 pm IST",
+  "firebaseProjectId": "news-yatra-live",
+  "stories": [],
+  "shorts": []
+}
