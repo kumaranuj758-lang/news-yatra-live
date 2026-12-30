@@ -1341,9 +1341,16 @@ class TestIndicF5Core(unittest.TestCase):
     def test_four_focus_districts_feeds_and_even_balancing(self):
         import subprocess
         sources = json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
-        all_feeds = (sources.get("jharkhand") or []) + (sources.get("dhanbad_local") or [])
+        dist_feeds = sources.get("jharkhand_districts") or []
+        self.assertEqual(len(dist_feeds), 24)
+        all_feeds = dist_feeds + (sources.get("jharkhand") or []) + (sources.get("dhanbad_local") or [])
         names_and_urls = " ".join(f"{f.get('name','')} {f.get('url','')}" for f in all_feeds).lower()
-        for dist in ("dhanbad", "giridih", "bokaro", "hazaribagh"):
+        for dist in (
+            "ranchi", "dhanbad", "jamshedpur", "bokaro", "giridih", "hazaribagh",
+            "deoghar", "dumka", "palamu", "garhwa", "latehar", "chatra",
+            "koderma", "ramgarh", "lohardaga", "gumla", "simdega", "khunti",
+            "chaibasa", "seraikela", "jamtara", "godda", "sahibganj", "pakur",
+        ):
             self.assertIn(dist, names_and_urls)
 
         js = r"""
@@ -1352,18 +1359,19 @@ class TestIndicF5Core(unittest.TestCase):
         const items = [
           { headline: 'धनबाद में कोयला खदान अपडेट 1', canonical_url: 'https://ex.com/d1' },
           { headline: 'धनबाद में कोयला खदान अपडेट 2', canonical_url: 'https://ex.com/d2' },
-          { headline: 'धनबाद में कोयला खदान अपडेट 3', canonical_url: 'https://ex.com/d3' },
+          { headline: 'रांची में ट्रैफिक प्लान', canonical_url: 'https://ex.com/r1' },
           { headline: 'गिरिडीह में सड़क निर्माण शुरू', canonical_url: 'https://ex.com/g1' },
           { headline: 'बोकारो स्टील प्लांट नया आदेश', canonical_url: 'https://ex.com/b1' },
-          { headline: 'हजारीबाग में मौसम का हाल', canonical_url: 'https://ex.com/h1' }
+          { headline: 'हजारीबाग में मौसम का हाल', canonical_url: 'https://ex.com/h1' },
+          { headline: 'पाकुड़ में स्वास्थ्य शिविर', canonical_url: 'https://ex.com/p1' }
         ];
         const balanced = balanceDistrictBuckets(items);
-        const firstFour = balanced.slice(0, 4).map(x => detectFocusDistrict(x.headline));
-        assert.deepStrictEqual(firstFour, ['dhanbad', 'giridih', 'bokaro', 'hazaribagh']);
-        console.log('FOUR_DISTRICTS_BALANCED_OK');
+        const firstFive = balanced.slice(0, 5).map(x => detectFocusDistrict(x.headline));
+        assert.deepStrictEqual(firstFive, ['ranchi', 'dhanbad', 'bokaro', 'giridih', 'hazaribagh']);
+        console.log('ALL_24_DISTRICTS_BALANCED_OK');
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
-        self.assertIn("FOUR_DISTRICTS_BALANCED_OK", res.stdout)
+        self.assertIn("ALL_24_DISTRICTS_BALANCED_OK", res.stdout)
 
 
 if __name__ == "__main__":

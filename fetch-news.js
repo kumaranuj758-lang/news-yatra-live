@@ -1096,13 +1096,29 @@ async function fetchRss(source, categoryKey) {
         sourceUrl: link,
         publishedAt: pubDate || new Date().toISOString(),
         image,
-        categoryKey
+        categoryKey,
+        districtKey: source.district || ''
       };
     }).filter((x) => x.headline && x.sourceUrl);
-    return { ok: true, items, categoryKey, sourceName: source.name };
+    return { ok: true, items, categoryKey, sourceName: source.name, districtKey: source.district || '' };
   } catch (err) {
-    return { ok: false, items: [], categoryKey, sourceName: source.name, error: err.message };
+    return { ok: false, items: [], categoryKey, sourceName: source.name, districtKey: source.district || '', error: err.message };
   }
+}
+
+async function mapWithConcurrency(items, limit, fn) {
+  const results = new Array(items.length);
+  let nextIdx = 0;
+  const workerCount = Math.max(1, Math.min(limit, items.length));
+  async function worker() {
+    while (true) {
+      const idx = nextIdx++;
+      if (idx >= items.length) break;
+      results[idx] = await fn(items[idx], idx);
+    }
+  }
+  await Promise.all(Array.from({ length: workerCount }, () => worker()));
+  return results;
 }
 
 async function downloadVerifiedImages(urls, imagesDir, storyId, usedImageUrls, usedImageHashes) {
@@ -1285,12 +1301,12 @@ const OVERNIGHT_WINDOW = {
 
 const SLOTS_META = [
   { slotKey: 'slot00_morning_special', title: 'सुबह विशेष — राशिफल, पंचांग, व्रत व मौसम', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6, focus: 'horoscope, panchang, festivals/vrats, weather alert', categories: ['morning_special', 'markets_weather'] },
-  { slotKey: 'slot01', title: 'Morning Update (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'rules, govt schemes, weather, gold/silver & fuel rates, state/central decisions, local news', categories: ['markets_weather', 'jobs_schemes', 'national_central', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot02', title: 'Mid-Morning (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'scheme updates, weather, mandi/crop rates, govt news, local/entertainment', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'jharkhand', 'entertainment_trends'] },
-  { slotKey: 'slot03', title: 'Afternoon (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'applications, govt job vacancies/admit cards, weather, local city news', categories: ['jobs_schemes', 'markets_weather', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot04', title: 'Late Afternoon (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'market rates, train/traffic diversions, weather shifts, local news', categories: ['markets_weather', 'jharkhand', 'dhanbad_local', 'national_central'] },
-  { slotKey: 'slot05', title: 'Prime Time Bulletin (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top schemes, weather, major state decisions, key local events', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'jharkhand'] },
-  { slotKey: 'slot06', title: 'Evening Recap (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: 'key decisions, tomorrow weather/festival forecast, final fuel rates, highlights', categories: ['national_central', 'markets_weather', 'morning_special', 'jharkhand', 'entertainment_trends'] }
+  { slotKey: 'slot01', title: 'Morning Update (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'rules, govt schemes, weather, gold/silver & fuel rates, state/central decisions, local news', categories: ['markets_weather', 'jobs_schemes', 'national_central', 'jharkhand_districts', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot02', title: 'Mid-Morning (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'scheme updates, weather, mandi/crop rates, govt news, local/entertainment', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'jharkhand_districts', 'jharkhand', 'entertainment_trends'] },
+  { slotKey: 'slot03', title: 'Afternoon (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'applications, govt job vacancies/admit cards, weather, local city news', categories: ['jobs_schemes', 'markets_weather', 'jharkhand_districts', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot04', title: 'Late Afternoon (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'market rates, train/traffic diversions, weather shifts, local news', categories: ['markets_weather', 'jharkhand_districts', 'jharkhand', 'dhanbad_local', 'national_central'] },
+  { slotKey: 'slot05', title: 'Prime Time Bulletin (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top schemes, weather, major state decisions, key local events', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'jharkhand_districts', 'jharkhand'] },
+  { slotKey: 'slot06', title: 'Evening Recap (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: 'key decisions, tomorrow weather/festival forecast, final fuel rates, highlights', categories: ['national_central', 'markets_weather', 'morning_special', 'jharkhand_districts', 'jharkhand', 'entertainment_trends'] }
 ];
 
 function computeSlotTimestampsIst(istDate, startHr, endHr) {
@@ -1323,20 +1339,49 @@ function resolveRunLimits(env = process.env) {
   };
 }
 
+const ALL_24_DISTRICTS = [
+  'ranchi', 'dhanbad', 'east_singhbhum', 'bokaro', 'giridih', 'hazaribagh',
+  'deoghar', 'dumka', 'palamu', 'garhwa', 'latehar', 'chatra',
+  'koderma', 'ramgarh', 'lohardaga', 'gumla', 'simdega', 'khunti',
+  'west_singhbhum', 'seraikela_kharsawan', 'jamtara', 'godda', 'sahibganj', 'pakur'
+];
+
 function detectFocusDistrict(text = '') {
   const t = String(text || '').toLowerCase();
+  if (/ranchi|रांची/.test(t)) return 'ranchi';
   if (/dhanbad|धनबाद|jharia|झरिया|nirsa|निरसा|sindri|सिंदरी/.test(t)) return 'dhanbad';
-  if (/giridih|गिरिडीह|dumri|डुमरी|bagodar|बगोदर/.test(t)) return 'giridih';
+  if (/east[\s_]*singhbhum|jamshedpur|जमशेदपुर|पूर्वी सिंहभूम/.test(t)) return 'east_singhbhum';
   if (/bokaro|बोकारो|chas|चास|bermo|बेरमो/.test(t)) return 'bokaro';
-  if (/hazaribagh|हजारीबाग|barhi|बरही|katkamsandi/.test(t)) return 'hazaribagh';
+  if (/giridih|गिरिडीह|dumri|डुमरी|bagodar|बगोदर/.test(t)) return 'giridih';
+  if (/hazaribagh|हजारीबाग|हज़ारीबाग|barhi|बरही/.test(t)) return 'hazaribagh';
+  if (/deoghar|देवघर/.test(t)) return 'deoghar';
+  if (/dumka|दुमका/.test(t)) return 'dumka';
+  if (/palamu|medininagar|पलामू|मेदिनीनगर/.test(t)) return 'palamu';
+  if (/garhwa|गढ़वा/.test(t)) return 'garhwa';
+  if (/latehar|लातेहार/.test(t)) return 'latehar';
+  if (/chatra|चतरा/.test(t)) return 'chatra';
+  if (/koderma|कोडरमा/.test(t)) return 'koderma';
+  if (/ramgarh|रामगढ़/.test(t)) return 'ramgarh';
+  if (/lohardaga|लोहरदगा/.test(t)) return 'lohardaga';
+  if (/gumla|गुमला/.test(t)) return 'gumla';
+  if (/simdega|सिमडेगा/.test(t)) return 'simdega';
+  if (/khunti|खूंटी/.test(t)) return 'khunti';
+  if (/west[\s_]*singhbhum|chaibasa|चाईबासा|पश्चिमी सिंहभूम/.test(t)) return 'west_singhbhum';
+  if (/seraikela|kharsawan|सरायकेला|खरसावां/.test(t)) return 'seraikela_kharsawan';
+  if (/jamtara|जामताड़ा/.test(t)) return 'jamtara';
+  if (/godda|गोड्डा/.test(t)) return 'godda';
+  if (/sahibganj|साहिबगंज/.test(t)) return 'sahibganj';
+  if (/pakur|पाकुड़/.test(t)) return 'pakur';
   return 'other';
 }
 
 function balanceDistrictBuckets(items = []) {
-  const order = ['dhanbad', 'giridih', 'bokaro', 'hazaribagh', 'other'];
+  const order = [...ALL_24_DISTRICTS, 'other'];
   const groups = new Map(order.map((k) => [k, []]));
   for (const it of items) {
-    const d = detectFocusDistrict(`${it.headline || ''} ${it.sourceName || ''} ${it.location || ''}`);
+    const d = (it.districtKey && groups.has(it.districtKey))
+      ? it.districtKey
+      : detectFocusDistrict(`${it.headline || ''} ${it.sourceName || ''} ${it.location || ''}`);
     groups.get(d).push(it);
   }
   const balanced = [];
@@ -1383,7 +1428,7 @@ function assignStoriesToSlots(specialStories, generalStories, options = {}) {
       if (!categoryBuckets.has(cat)) categoryBuckets.set(cat, []);
       categoryBuckets.get(cat).push(st);
     }
-    for (const localCat of ['dhanbad_local', 'jharkhand']) {
+    for (const localCat of ['jharkhand_districts', 'dhanbad_local', 'jharkhand']) {
       if (categoryBuckets.has(localCat)) {
         categoryBuckets.set(localCat, balanceDistrictBuckets(categoryBuckets.get(localCat)));
       }
@@ -1493,11 +1538,11 @@ async function main() {
     official: 'सरकारी अपडेट'
   };
 
-  const tasks = [];
+  const taskSpecs = [];
   for (const [catKey, list] of Object.entries(sources)) {
     if (catKey === 'sensitiveKeywords' || !Array.isArray(list)) continue;
     for (const src of list) {
-      tasks.push(fetchRss(src, catKey));
+      taskSpecs.push({ src, catKey });
     }
   }
 
@@ -1530,10 +1575,11 @@ async function main() {
     console.log(`Cross-session dedup: loaded ${prevHeadlines.length} earlier stories from ${earlyCtx.istDate}.`);
   }
 
-  const feedResults = await Promise.all(tasks);
+  const feedResults = await mapWithConcurrency(taskSpecs, 8, ({ src, catKey }) => fetchRss(src, catKey));
   let succeededFeeds = 0;
   let failedFeeds = 0;
   const rawByCategory = {};
+  const districtFeedStats = {};
   const results = [];
   for (const fr of feedResults) {
     if (Array.isArray(fr)) {
@@ -1544,6 +1590,14 @@ async function main() {
       }
       continue;
     }
+    if (fr && fr.districtKey) {
+      districtFeedStats[fr.districtKey] = {
+        ok: Boolean(fr.ok),
+        raw: (fr.items || []).length,
+        kept: 0,
+        sourceName: fr.sourceName || fr.districtKey
+      };
+    }
     if (fr && fr.ok) {
       succeededFeeds++;
       for (const it of fr.items || []) {
@@ -1552,6 +1606,9 @@ async function main() {
       }
     } else {
       failedFeeds++;
+      if (fr && fr.districtKey) {
+        console.warn(`[District Feed Failed] ${fr.sourceName || fr.districtKey}: ${fr.error || fr.status || 'unknown'}`);
+      }
     }
   }
   console.log(`[Feed Summary] total=${feedResults.length}, succeeded=${succeededFeeds}, failed=${failedFeeds}, raw_total=${results.length}`);
@@ -1594,10 +1651,16 @@ async function main() {
     seen.add(norm);
     unique.push(item);
     keptByCategory[item.categoryKey] = (keptByCategory[item.categoryKey] || 0) + 1;
+    if (item.districtKey && districtFeedStats[item.districtKey]) {
+      districtFeedStats[item.districtKey].kept++;
+    }
     if (runMaxStories <= 6 && unique.length >= runMaxStories) break;
   }
   for (const catKey of new Set([...Object.keys(rawByCategory), ...Object.keys(keptByCategory)])) {
     console.log(`[Category Pool] ${catKey}: raw=${rawByCategory[catKey] || 0}, kept=${keptByCategory[catKey] || 0}`);
+  }
+  for (const [dKey, st] of Object.entries(districtFeedStats)) {
+    console.log(`[District Feed] ${dKey}: ok=${st.ok}, raw=${st.raw}, kept=${st.kept}`);
   }
 
   const total = unique.length;
@@ -1738,6 +1801,7 @@ async function main() {
       id: idx + 1,
       orderKey,
       categoryKey: item.categoryKey || '',
+      districtKey: item.districtKey || '',
       canonical_url: item.canonical_url || '',
       base_story_id: item.story_id || '',
       index: `खबर ${idx + 1}/${total}`,
