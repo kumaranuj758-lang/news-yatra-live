@@ -801,6 +801,8 @@ def process_story_for_review(story: dict, output_dir: str, hashes_file: str, log
         "slotThemeColor": story.get("slotThemeColor", "#1d4ed8"),
         "headline": headline,
         "sourceUrl": story.get("sourceUrl") or story.get("canonical_url") or story.get("url") or story.get("source_url") or "",
+        "sourceName": story.get("sourceName") or "",
+        "sourceFacts": story.get("sourceFacts") or story.get("description") or "",
         "canonical_url": story.get("canonical_url") or "",
         "story_id": story.get("story_id") or "",
         "category": story.get("category", ""),

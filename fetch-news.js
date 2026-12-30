@@ -653,7 +653,9 @@ function stripLeadingEnglishPrefix(str = '') {
   return str.replace(/^[A-Za-z0-9\s/.,&-]+:\s*/, '').trim();
 }
 
-function stripMetaPhrases(str = '', allowBulletinClosing = false) {
+function stripMetaPhrases(str = '', allowBulletinClosing = false, sourceName = '') {
+  const realSource = String(sourceName || '').trim();
+  const useSource = realSource && !/^(Google News|News Yatra|RSS|Unknown)$/i.test(realSource) ? realSource : '';
   let cleaned = (str || '')
     .replace(/Comprehensive up-to-date news coverage,?\s*aggregated from sources all over the world by Google News\.?/gi, ' ')
     .replace(/aggregated from sources all over the world by Google News\.?/gi, ' ')
@@ -662,6 +664,11 @@ function stripMetaPhrases(str = '', allowBulletinClosing = false) {
     .replace(/\[[^\]]{1,80}\]/g, ' ')
     .replace(/\b(emotion|script)\s*[:=]\s*(normal|aggressive|emotional)?\s*,?/gi, ' ')
     .replace(/\bemotion\s+(normal|aggressive|emotional)\s*,?\s*script\b\s*[:,-]?/gi, ' ')
+    // Remove common filler phrases & replace generic "मीडिया रिपोर्ट्स" with actual source name
+    .replace(/(?:यह\s+)?(?:तस्वीर|खबर|बात|चीज़)?\s*(?:लोगों\s+को\s+)?बहुत\s+लुभा\s+रही\s+है[।,]?/gi, ' ')
+    .replace(/(?:लोग|यूज़र्स|दर्शक)\s+(?:इसे\s+)?तलाश\s+रहे\s+हैं[।,]?/gi, ' ')
+    .replace(/चर्चा\s+का\s+विषय\s+बनी\s+हुई\s+है[।,]?/gi, ' ')
+    .replace(/मीडिया\s+रिपोर्ट्स?(?:\s+के\s+मुताबिक|\s+के\s+अनुसार)?/gi, useSource ? `${useSource} के मुताबिक` : 'ताज़ा जानकारी के मुताबिक')
     // Strip stray English duplicate number helpers like "thirty-one यानी"
     .replace(/\b[a-z-]+(?:\s+[a-z-]+)?\s+यानी\s+/gi, '')
     // Strip time-specific spoken intros/hours so audio stays 100% time-agnostic
@@ -732,8 +739,9 @@ function stripLeadingJharkhand(str = '') {
 async function fetchArticleDetails(url) {
   try {
     const res = await fetch(url, {
+      redirect: 'follow',
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
-      signal: AbortSignal.timeout(5000)
+      signal: AbortSignal.timeout(7000)
     });
     if (!res.ok) return { ogImage: '', bodyText: '' };
     const html = await res.text();
@@ -745,9 +753,9 @@ async function fetchArticleDetails(url) {
       html.match(/<meta[^>]+name=["']description["'][^>]+content=["']([^"']+)["']/i);
     const paras = [...html.matchAll(/<p\b[^>]*>([\s\S]*?)<\/p>/gi)]
       .map((m) => decodeHtml(m[1]))
-      .filter((p) => p.length > 35)
-      .slice(0, 4);
-    const bodyText = [descMatch ? decodeHtml(descMatch[1]) : '', ...paras].filter(Boolean).join(' ').slice(0, 1200);
+      .filter((p) => p.length > 30 && !/cookie|subscribe|sign in|login|newsletter|copyright|all rights reserved/i.test(p))
+      .slice(0, 14);
+    const bodyText = [descMatch ? decodeHtml(descMatch[1]) : '', ...paras].filter(Boolean).join(' ').slice(0, 3000);
     return {
       ogImage: imgMatch && isCleanImageUrl(imgMatch[1]) ? imgMatch[1] : '',
       bodyText: stripPublisher(bodyText)
@@ -755,6 +763,15 @@ async function fetchArticleDetails(url) {
   } catch {
     return { ogImage: '', bodyText: '' };
   }
+}
+
+function hasEnoughArticleDetails(headline = '', cleanDesc = '', bodyText = '') {
+  const details = String(bodyText || cleanDesc || '').replace(/\s+/g, ' ').trim();
+  const h = String(headline || '').replace(/\s+/g, ' ').trim();
+  if (!details || details.length < 80) return false;
+  if (details === h) return false;
+  const words = details.split(/\s+/).filter(Boolean);
+  return words.length >= 12;
 }
 
 async function buildAnchorNarration(headline, description, articleBody, bullets, loc, options = {}) {
@@ -782,10 +799,10 @@ Emotion rules:
 - "normal": standard government updates, weather, education, schemes, routine civic news.
 
 STYLE & STRUCTURE RULES:
-1. Length: 60 to 90 words, 4 to 6 short sentences. If the source has very few facts, write a shorter story (do NOT pad).
+1. Length: 60 to 90 words, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. If the source has very few facts, write a shorter story (do NOT pad).
 2. Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 3. For crime, deaths, and accidents: stay strictly factual and add NO tips.
-4. Simple everyday Hindi: each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never say both "हड़कंप मच गया है" and "खलबली मच गई है"). Zero literal English-to-Hindi translations, no dramatic words, no filler ("नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
+4. Simple everyday Hindi: each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never say both "हड़कंप मच गया है" and "खलबली मच गई है"). Zero literal English-to-Hindi translations, no dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं", "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. Name the real source (${options.sourceName || 'स्रोत'}) instead of saying "मीडिया रिपोर्ट्स". Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
 5. Natural link & varied opening: Start naturally (e.g., "अब जमशेदपुर चलते हैं," or "और बोकारो से ज़रूरी खबर —") and NEVER repeat any of these already-used openings: ${JSON.stringify(avoidOpenings)}.
 6. Numbers and times MUST be written in Hindi words (e.g. दस, पंद्रह, सुबह छह बजे), NOT digits. Never write raw website URLs/domains (like sbi.bank.in — say "आधिकारिक वेबसाइट"), and never write slash codes like "01/2026" or "स्लेश" (write "एक दो हज़ार छब्बीस"). End every sentence with "।".
 7. Bulletin position:
@@ -850,13 +867,14 @@ async function buildAnchorNarrationBatch(batchItems, usedOpenings = [], totalSto
     idx: it.idx,
     position: it.idx === 0 ? 'first_in_bulletin' : (it.idx === totalStoriesCount - 1 ? 'last_in_bulletin' : 'middle'),
     loc: it.loc,
+    sourceName: it.sourceName || '',
     headline: it.headline,
-    facts: stripPublisher(it.bodyText || it.cleanDesc || '').slice(0, 650)
+    facts: stripPublisher(it.bodyText || it.cleanDesc || '').slice(0, 900)
   }));
   const avoidOpenings = usedOpenings.slice(-12);
 
   const prompt = `You are a calm neighbour explaining today's news in simple spoken Hindi for "News Yatra".
-Rewrite EACH of the ${compactInput.length} news stories below using ONLY facts from the source article. Never invent dates, times, durations, causes, or official statements.
+Rewrite EACH of the ${compactInput.length} news stories below using ONLY facts from the source article. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. Never invent dates, times, durations, causes, or official statements.
 
 Return ONLY valid JSON:
 {"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
@@ -865,7 +883,7 @@ STYLE & ACCURACY RULES:
 - 60 to 90 words per story, 4 to 6 short sentences. If source facts are few, write a shorter story (do NOT pad).
 - Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 - For crime, deaths, and accidents: stay strictly factual and add NO tips.
-- Each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never write both "हड़कंप मच गया है" and "खलबली मच गई है"), and avoid awkward literal translations. No dramatic words, no filler, no forced question. Never turn clickbait question headlines into questions — write calm factual statements without "?".
+- Each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never write both "हड़कंप मच गया है" and "खलबली मच गई है"), and avoid awkward literal translations. No dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं"), no forced question. Name the real source (from sourceName) instead of saying "मीडिया रिपोर्ट्स". Never turn clickbait question headlines into questions — write calm factual statements without "?".
 - Link stories naturally and vary openings (e.g., "अब जमशेदपुर चलते हैं", "और बोकारो से ज़रूरी खबर"). NEVER repeat any opening in this list or within this batch: ${JSON.stringify(avoidOpenings)}
 - Write numbers and times in Hindi words (e.g. दस, छह बजे), NOT digits. Never write raw URLs/domains (say "आधिकारिक वेबसाइट") or slash codes/"स्लेश" (say "एक दो हज़ार छब्बीस"). End every sentence with "।".
 - Bulletin rules:
@@ -1302,6 +1320,7 @@ async function main() {
   try {
     const preparedMeta = [];
     const pendingAi = [];
+    const skippedThinStories = [];
     for (let idx = 0; idx < unique.length; idx++) {
       const item = unique[idx];
       const rawCleanHeadline = stripLeadingEnglishPrefix(
@@ -1311,12 +1330,21 @@ async function main() {
       const cleanDesc = stripLeadingEnglishPrefix(stripPublisher(item.description));
       const fullText = `${cleanHeadline} ${cleanDesc}`;
       const details = await fetchArticleDetails(item.sourceUrl);
+      if (!hasEnoughArticleDetails(cleanHeadline, cleanDesc, details.bodyText)) {
+        skippedThinStories.push({ headline: cleanHeadline, sourceName: item.sourceName, reason: 'too_few_details' });
+        console.warn(`[Skipped Thin Story] "${cleanHeadline}" (source=${item.sourceName || 'unknown'}): details too short beyond headline.`);
+        continue;
+      }
       const loc = detectLocation(fullText);
+      const prepIdx = preparedMeta.length;
       preparedMeta.push({ item, cleanHeadline, cleanDesc, fullText, details, loc });
       if (aiRewritesCount < MAX_AI_REWRITES) {
         aiRewritesCount++;
-        pendingAi.push({ idx, headline: cleanHeadline, cleanDesc, bodyText: details.bodyText, loc });
+        pendingAi.push({ idx: prepIdx, headline: cleanHeadline, cleanDesc, bodyText: details.bodyText, loc, sourceName: item.sourceName || '' });
       }
+    }
+    if (skippedThinStories.length) {
+      console.log(`[Thin Story Filter] Skipped ${skippedThinStories.length} story/stories with too few source details:`, skippedThinStories.map((x) => x.headline));
     }
 
     const narrationByIdx = new Map();
@@ -1332,7 +1360,7 @@ async function main() {
       await polishAnchorScriptsBatch(narrationByIdx, pendingAi.length);
     }
 
-    for (let idx = 0; idx < unique.length; idx++) {
+    for (let idx = 0; idx < preparedMeta.length; idx++) {
     const { item, cleanHeadline, cleanDesc, fullText, details, loc } = preparedMeta[idx];
     const orderKey = classifyStory(fullText, item.categoryKey);
     const orderObj = BROADCAST_ORDER.find((o) => o.key === orderKey) || BROADCAST_ORDER[0];
@@ -1443,6 +1471,7 @@ async function main() {
       credit: `फोटो/स्रोत: ${item.sourceName}`,
       sourceName: item.sourceName,
       sourceUrl: item.sourceUrl,
+      sourceFacts: (details.bodyText || cleanDesc || '').slice(0, 1200),
       publishedAt: item.publishedAt,
       ogImage: ogCandidate,
       imageMode: 'photo',
@@ -1904,10 +1933,18 @@ function shouldIncludeMorningSpecial(env = process.env) {
   fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ batch_id: batchId, istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'shorts.json'), JSON.stringify({ batch_id: batchId, istDate: ctx.istDate, session: sessionKey, shorts }, null, 2) + '\n', 'utf8');
   recordSeenNews(finalStories, SEEN_NEWS_PATH, ctx.istDate);
+  const previewLines = finalStories.map((s, i) => (
+    `=== ${i + 1}. [${s.story_id}] ${s.headline} (${s.sourceName || 'Source'}) ===\n` +
+    `SOURCE FACTS: ${s.sourceFacts || s.description || '(none)'}\n` +
+    `ANCHOR SCRIPT: ${s.anchorScript}\n`
+  ));
+  fs.writeFileSync(path.join(ctx.runDir, 'script_vs_facts_preview.txt'), previewLines.join('\n'), 'utf8');
+  console.log('--- Script vs Source Facts Preview ---\n' + previewLines.slice(0, 5).join('\n'));
   console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots + ${shorts.length} Pan-India shorts -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
   console.log(`[LLM Summary] Stories processed: ${finalStories.length} (+ ${shorts.length} shorts) | Total LLM calls: ${totalLlmCalls} (Gemini: ${geminiLlmCalls}, Groq: ${groqLlmCalls})`);
+  const skippedNote = skippedThinStories.length ? `\n⚠️ Skipped ${skippedThinStories.length} thin stories (too few details): ${skippedThinStories.slice(0, 3).map((x) => x.headline).join(' | ')}` : '';
   await notifyTelegram(
-    `Scripts DONE [${sessionKey}]: ${finalStories.length} scripts ready across ${slotsManifest.length} slots. Starting Kaggle IndicF5 audio generation...`
+    `Scripts DONE [${sessionKey}]: ${finalStories.length} scripts ready across ${slotsManifest.length} slots. Starting Kaggle IndicF5 audio generation...${skippedNote}`
   );
   for (const s of finalStories) {
     console.log(`  [${s.id}] (${s.imageMode}) ${s.headline}`);
@@ -1930,5 +1967,7 @@ module.exports = {
   computeStoryId,
   loadSeenNews,
   isDuplicateAgainstSeen,
-  recordSeenNews
+  recordSeenNews,
+  stripMetaPhrases,
+  hasEnoughArticleDetails
 };

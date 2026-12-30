@@ -11,7 +11,10 @@ from pathlib import Path
 INDICF5_COMMIT = "13f7c4d627cc10111aea8fe9c0039462cacacdc7"
 INDICF5_MODEL_ID = "ai4bharat/IndicF5"
 DEFAULT_TTS_SPEED = float(os.getenv("TTS_SPEED", "0.88") or "0.88")
+DEFAULT_TTS_SEED = int(os.getenv("TTS_SEED", "42") or "42")
+DEFAULT_SENTENCE_PAUSE_MS = int(os.getenv("SENTENCE_PAUSE_MS", "350") or "350")
 CANONICAL_REF_WAV = "anchor_normal.wav"
+PRONUNCIATION_DICT_PATH = Path(__file__).resolve().parent / "data" / "pronunciation_dict.json"
 
 EMOTION_MAP = {
     "normal": "anchor_normal.wav",
@@ -209,9 +212,30 @@ def convert_symbols_to_hindi(text: str) -> str:
     return out
 
 
-def fix_hindi_pronunciation_and_punctuation(text: str) -> str:
-    """Clean stray punctuation and add slight clarity pause around words easily swallowed by TTS."""
+def load_pronunciation_dict(dict_path: Path | None = None) -> dict[str, str]:
+    p = Path(dict_path) if dict_path else PRONUNCIATION_DICT_PATH
+    if not p.is_file():
+        return {}
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(raw, dict):
+            return {str(k).strip(): str(v).strip() for k, v in raw.items() if str(k).strip() and str(v).strip()}
+    except Exception:
+        pass
+    return {}
+
+
+def apply_pronunciation_dict(text: str, dict_map: dict[str, str] | None = None) -> str:
+    mapping = dict_map if dict_map is not None else load_pronunciation_dict()
     out = text or ""
+    for src, dst in mapping.items():
+        out = re.sub(rf"(?<!\S){re.escape(src)}(?=[।,.!?\s]|$)", dst, out)
+    return out
+
+
+def fix_hindi_pronunciation_and_punctuation(text: str) -> str:
+    """Clean stray punctuation, apply pronunciation dict, and add clarity pause around words easily swallowed by TTS."""
+    out = apply_pronunciation_dict(text or "")
     out = re.sub(r"\s*([।,?!])\s*", r"\1 ", out)
     # Give "कलह" a gentle comma pause so IndicF5 articulates the final 'ह' clearly instead of "कल"
     out = re.sub(r"\bकलह\b(?!\s*[।,])", "कलह,", out)
@@ -219,7 +243,29 @@ def fix_hindi_pronunciation_and_punctuation(text: str) -> str:
     return out
 
 
-def chunk_hindi(text: str, max_chars: int = 135, min_chars: int = 40) -> list[str]:
+def is_bad_audio_chunk(wav_arr, sample_rate: int, chunk_text: str) -> tuple[bool, str]:
+    """Detect clipping, abnormal duration, or near-silence in a synthesized audio chunk."""
+    import numpy as np
+    arr = np.asarray(wav_arr, dtype=np.float32).squeeze()
+    if arr.size == 0 or sample_rate <= 0:
+        return True, "empty_audio"
+    peak = float(np.max(np.abs(arr)))
+    if peak >= 0.995 or float(np.mean(np.abs(arr) >= 0.98)) > 0.01:
+        return True, f"clipping(peak={peak:.3f})"
+    dur = float(arr.size) / float(sample_rate)
+    t_len = len((chunk_text or "").strip())
+    if t_len >= 8 and dur < 0.25:
+        return True, f"too_short({dur:.2f}s)"
+    max_dur = max(6.0, t_len * 0.28)
+    if dur > max_dur:
+        return True, f"too_long({dur:.2f}s>{max_dur:.1f}s)"
+    rms = float(np.sqrt(np.mean(arr ** 2)))
+    if rms < 0.002:
+        return True, f"too_quiet(rms={rms:.5f})"
+    return False, "ok"
+
+
+def chunk_hindi(text: str, max_chars: int = 180, min_chars: int = 40) -> list[str]:
     clean = convert_symbols_to_hindi(text or "")
     clean = re.sub(r"\[[^\]]{1,80}\]", " ", clean)
     clean = re.sub(r"(?:^|[\s|—:-]+)खास\s+रिपोर्ट\s*[:|—-]*", " ", clean)
@@ -241,17 +287,31 @@ def chunk_hindi(text: str, max_chars: int = 135, min_chars: int = 40) -> list[st
         if len(s_clean) <= max_chars:
             out.append(s_clean)
         else:
-            words = s_clean.split()
+            # Split ONLY at comma/semicolon/dash boundaries so phrases never break mid-clause
+            clauses = [c.strip() for c in re.split(r"(?<=[,;—–])\s+", s_clean) if c.strip()]
             buf = ""
-            for w in words:
-                cand = f"{buf} {w}".strip()
+            for cl in clauses:
+                cand = f"{buf} {cl}".strip()
                 if len(cand) > max_chars and buf:
-                    out.append(buf.rstrip(",") + "।")
-                    buf = w
+                    out.append(buf)
+                    buf = cl
                 else:
                     buf = cand
             if buf:
-                out.append(buf)
+                if len(buf) > 260:
+                    words = buf.split()
+                    wbuf = ""
+                    for w in words:
+                        wc = f"{wbuf} {w}".strip()
+                        if len(wc) > max_chars and wbuf:
+                            out.append(wbuf)
+                            wbuf = w
+                        else:
+                            wbuf = wc
+                    if wbuf:
+                        out.append(wbuf)
+                else:
+                    out.append(buf)
     merged: list[str] = []
     for seg in out:
         if merged and (len(seg) < min_chars or len(merged[-1]) < min_chars) and (len(merged[-1]) + 1 + len(seg) <= max_chars):
@@ -460,6 +520,8 @@ def run_batch_synthesis(
     speed: float | None = None,
     apply_atempo: bool | None = None,
     force_regen_files: set[str] | None = None,
+    seed: int | None = None,
+    sentence_pause_ms: int | None = None,
 ) -> dict:
     import numpy as np
     import torch
@@ -523,7 +585,9 @@ def run_batch_synthesis(
     call_params = inspect.signature(model.__call__).parameters
     supports_nfe_step = "nfe_step" in call_params
     supports_speed = "speed" in call_params
-    print(f"[IndicF5] nfe_step={nfe_step}, speed={tts_speed}, apply_atempo={use_atempo} (direct_nfe={supports_nfe_step}, direct_speed={supports_speed}, infer_process_patched={patched_infer})")
+    eff_seed = DEFAULT_TTS_SEED if seed is None else int(seed)
+    pause_ms = DEFAULT_SENTENCE_PAUSE_MS if sentence_pause_ms is None else max(0, int(sentence_pause_ms))
+    print(f"[IndicF5] nfe_step={nfe_step}, speed={tts_speed}, seed={eff_seed}, sentence_pause_ms={pause_ms}, apply_atempo=False (direct_nfe={supports_nfe_step}, direct_speed={supports_speed}, infer_process_patched={patched_infer})")
 
     start_ts = time.time()
     succeeded: list[str] = []
@@ -556,48 +620,62 @@ def run_batch_synthesis(
             break
 
         try:
-            emotion = str(story.get("emotion", "normal")).strip().lower()
-            if emotion not in EMOTION_PROFILES:
-                emotion = "normal"
-            prof = EMOTION_PROFILES[emotion]
+            emotion = "normal"
             raw_ref = resolve_voice_ref(emotion, ref_roots)
             ref_text = get_ref_transcript(raw_ref, ref_texts)
-            ref_wav = prepare_ref_clip(raw_ref, emotion, ref_cache_dir)
+            ref_wav = prepare_ref_clip(raw_ref, "normal", ref_cache_dir)
             text = story.get("anchorScript") or story.get("script") or story.get("headline") or ""
             chunks = chunk_hindi(text)
             parts = []
             target_sr = 24000
 
             for c_i, chk in enumerate(chunks):
-                call_kwargs = {"ref_audio_path": str(ref_wav), "ref_text": ref_text}
-                if supports_nfe_step:
-                    call_kwargs["nfe_step"] = nfe_step
-                if supports_speed:
-                    call_kwargs["speed"] = tts_speed
-                audio_out = model(chk, **call_kwargs)
-                if isinstance(audio_out, tuple):
-                    arr, sr = audio_out[0], int(audio_out[1])
-                    target_sr = sr
-                else:
-                    arr = audio_out
-                if hasattr(arr, "detach"):
-                    arr = arr.detach().cpu().numpy()
-                f_arr = np.asarray(arr, dtype=np.float32).squeeze()
-                if f_arr.ndim > 1:
-                    f_arr = f_arr[:, 0]
-                if f_arr.dtype == np.int16 or np.max(np.abs(f_arr)) > 1.5:
-                    f_arr = f_arr / 32768.0
-                parts.append(f_arr)
-                if c_i < len(chunks) - 1:
-                    parts.append(np.zeros(int(target_sr * 0.12), dtype=np.float32))
-                del audio_out, arr, f_arr
+                print(f"  [{mp3_name}] [Chunk {c_i + 1}/{len(chunks)}] ({len(chk)} chars): {chk}")
+                best_arr = None
+                last_reason = ""
+                for attempt in range(3):
+                    chunk_seed = eff_seed + attempt
+                    torch.manual_seed(chunk_seed)
+                    if device.startswith("cuda"):
+                        torch.cuda.manual_seed_all(chunk_seed)
+                    call_kwargs = {"ref_audio_path": str(ref_wav), "ref_text": ref_text}
+                    if supports_nfe_step:
+                        call_kwargs["nfe_step"] = nfe_step
+                    if supports_speed:
+                        call_kwargs["speed"] = tts_speed
+                    audio_out = model(chk, **call_kwargs)
+                    if isinstance(audio_out, tuple):
+                        arr, sr = audio_out[0], int(audio_out[1])
+                        target_sr = sr
+                    else:
+                        arr = audio_out
+                    if hasattr(arr, "detach"):
+                        arr = arr.detach().cpu().numpy()
+                    f_arr = np.asarray(arr, dtype=np.float32).squeeze()
+                    if f_arr.ndim > 1:
+                        f_arr = f_arr[:, 0]
+                    if f_arr.dtype == np.int16 or np.max(np.abs(f_arr)) > 1.5:
+                        f_arr = f_arr / 32768.0
+                    bad, reason = is_bad_audio_chunk(f_arr, target_sr, chk)
+                    best_arr = f_arr
+                    last_reason = reason
+                    del audio_out, arr
+                    if not bad:
+                        break
+                    print(f"  ⚠️ [{mp3_name}] Bad chunk {c_i + 1}/{len(chunks)} ({reason}), regenerating (attempt {attempt + 1}/3)...")
+                if last_reason != "ok":
+                    print(f"  ⚠️ [{mp3_name}] Chunk {c_i + 1}/{len(chunks)} kept after retries ({last_reason}).")
+                parts.append(best_arr)
+                if c_i < len(chunks) - 1 and pause_ms > 0:
+                    parts.append(np.zeros(int(target_sr * pause_ms / 1000.0), dtype=np.float32))
+                del best_arr
 
             joined_wav = out_dir / f"_joined_{idx}.wav"
             concat_arr = np.clip(np.concatenate(parts), -0.99, 0.99)
             wavfile.write(str(joined_wav), target_sr, (concat_arr * 32767.0).astype(np.int16))
             del parts, concat_arr
 
-            af = build_anchor_master_filter(atempo=prof["atempo"], apply_atempo=use_atempo)
+            af = build_anchor_master_filter(atempo=1.0, apply_atempo=False)
             subprocess.run(
                 ["ffmpeg", "-y", "-i", str(joined_wav), "-af", af, "-ar", "44100", "-ac", "2", "-b:a", "128k", str(mp3_out)],
                 check=True,

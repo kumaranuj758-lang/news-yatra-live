@@ -859,7 +859,7 @@ class TestIndicF5Core(unittest.TestCase):
             nb = json.loads((ROOT / "colab_f5_tts.ipynb").read_text(encoding="utf-8"))
             for c_idx, cell in enumerate(nb.get("cells", [])):
                 if cell.get("cell_type") == "code":
-                    py_lines = [ln for ln in cell.get("source", []) if not ln.lstrip().startswith("!")]
+                    py_lines = [ln for ln in cell.get("source", []) if not ln.lstrip().startswith(("!", "%"))]
                     ast.parse("".join(py_lines), filename=f"colab_cell_{c_idx}.py")
             c2 = "".join(nb["cells"][2]["source"])
             c3 = "".join(nb["cells"][3]["source"])
@@ -914,6 +914,63 @@ class TestIndicF5Core(unittest.TestCase):
         fb_js = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
         self.assertIn("render_triggered", fb_js)
         self.assertIn("renderTriggeredBatchId", fb_js)
+
+    def test_part1_audio_chunk_quality_pronunciation_dict_and_script_facts(self):
+        import subprocess
+        # 1) Pronunciation dictionary converts "द्विपक्षीय" -> "दो तरफ़ा"
+        chunks = indicf5_core.chunk_hindi("भारत और बांग्लादेश के बीच द्विपक्षीय बातचीत हुई।")
+        self.assertTrue(any("दो तरफ़ा" in c for c in chunks))
+        self.assertFalse(any("द्विपक्षीय" in c for c in chunks))
+
+        # 2) Sentence/comma-only chunking (no mid-phrase word break)
+        long_sent = "भारत और बांग्लादेश के बीच कई महत्वपूर्ण तस्वीरों के साथ बातचीत आगे बढ़ी, जिसमें सीमा सुरक्षा और व्यापार पर चर्चा हुई, और दोनों देशों ने सहमति जताई।"
+        c_list = indicf5_core.chunk_hindi(long_sent, max_chars=95)
+        for seg in c_list:
+            self.assertTrue(seg[-1] in (",", "।", ".", "?", "!"), f"Chunk broke mid-phrase: {seg}")
+
+        # 3) Bad chunk detection catches clipping, too_short, too_long, too_quiet
+        try:
+            import numpy as np
+        except ImportError:
+            np = None
+        if np is not None:
+            sr = 24000
+            clip_wav = np.ones(sr, dtype=np.float32)
+            bad_c, r_c = indicf5_core.is_bad_audio_chunk(clip_wav, sr, "यह सही वाक्य है।")
+            self.assertTrue(bad_c and "clipping" in r_c)
+
+            short_wav = np.full(int(sr * 0.1), 0.1, dtype=np.float32)
+            bad_s, r_s = indicf5_core.is_bad_audio_chunk(short_wav, sr, "यह बहुत बड़ा वाक्य है।")
+            self.assertTrue(bad_s and "too_short" in r_s)
+
+            ok_wav = np.sin(np.linspace(0, 200, sr, dtype=np.float32)) * 0.25
+            bad_ok, _ = indicf5_core.is_bad_audio_chunk(ok_wav, sr, "यह एक सामान्य खबर है।")
+            self.assertFalse(bad_ok)
+
+        # 4) Seed + configurable sentence pause defaults
+        self.assertEqual(indicf5_core.DEFAULT_TTS_SEED, 42)
+        self.assertEqual(indicf5_core.DEFAULT_SENTENCE_PAUSE_MS, 350)
+
+        # 5) fetch-news.js: strip filler + replace "मीडिया रिपोर्ट्स" with real source + thin story filter
+        js = r"""
+        const assert = require('assert');
+        const { stripMetaPhrases, hasEnoughArticleDetails } = require('./fetch-news');
+        const cleaned = stripMetaPhrases('यह खबर लोगों को बहुत लुभा रही है। लोग इसे तलाश रहे हैं। मीडिया रिपोर्ट्स के मुताबिक आज बैठक हुई।', false, 'दैनिक भास्कर');
+        assert.ok(!cleaned.includes('बहुत लुभा रही है'));
+        assert.ok(!cleaned.includes('तलाश रहे हैं'));
+        assert.ok(!cleaned.includes('मीडिया रिपोर्ट्स'));
+        assert.ok(cleaned.includes('दैनिक भास्कर के मुताबिक'));
+        assert.strictEqual(hasEnoughArticleDetails('सिर्फ़ हेडलाइन', '', 'सिर्फ़ हेडलाइन'), false);
+        assert.strictEqual(hasEnoughArticleDetails('रांची खबर', '', 'रांची में आज सुबह नगर निगम की बैठक में सड़क और पानी के काम के लिए पचास करोड़ रुपये पास किए गए।'), true);
+        console.log('FETCH_PART1_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("FETCH_PART1_OK", res.stdout)
+
+        # 6) review.html shows sourceFacts beside script
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("story.sourceFacts", rev_html)
+        self.assertIn("Script vs Source Facts", rev_html)
 
         audio_yml = (ROOT / ".github/workflows/generate-audio-only.yml").read_text(encoding="utf-8")
         fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")

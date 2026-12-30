@@ -977,11 +977,14 @@ window.__REVIEW_DATA__ = null;
               ${srcLinkHtml}
             </div>
           </div>
-          <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>
-          ${story.script ? `
-            <details class="script-box">
-              <summary>स्क्रिप्ट पढ़ें (Show Script)</summary>
-              <p>${story.script}</p>
+          <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}${story.sourceName ? ` &nbsp;|&nbsp; <strong>स्रोत:</strong> ${story.sourceName}` : ''}</div>
+          ${(story.script || story.sourceFacts) ? `
+            <details class="script-box" open>
+              <summary>स्क्रिप्ट और स्रोत तथ्य (Script vs Source Facts)</summary>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:6px;">
+                ${story.script ? `<div><strong style="color:#93c5fd;">स्क्रिप्ट:</strong><p>${story.script}</p></div>` : ''}
+                ${story.sourceFacts ? `<div><strong style="color:#86efac;">स्रोत तथ्य (${story.sourceName || 'Source'}):</strong><p>${story.sourceFacts}</p></div>` : ''}
+              </div>
             </details>
           ` : ''}
           <div class="scenes-grid" id="grid-${sIdx}"></div>
