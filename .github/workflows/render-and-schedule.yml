@@ -455,8 +455,7 @@ jobs:
           TAG="${{ steps.slots.outputs.release_tag }}"
           gh release view "$TAG" || gh release create "$TAG" --title "News Yatra Batch ${{ steps.meta.outputs.ist_date }}" --notes "Unique-ID 3-hour rotation slot videos"
           gh release upload "$TAG" "${{ steps.meta.outputs.run_dir }}"/live_*.mp4 "${{ steps.meta.outputs.run_dir }}"/upload_*.mp4 "${{ steps.bundle.outputs.zip_name }}" live_queue.json --clobber
-          rm -f "${{ steps.meta.outputs.run_dir }}"/live_*.mp4
-          echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG and removed local live_*.mp4 copies."
+          echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG."
 
       - name: Push slot metadata to Firestore live_queue & mark audio IDs used
         if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main'
@@ -605,6 +604,40 @@ jobs:
               console.warn('Release cleanup skipped:', e.message);
             }
           "
+
+      - name: Upload rendered slot MP4s & live_queue.json to Oracle VPS
+        if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main' && secrets.ORACLE_VPS_HOST != '' && secrets.ORACLE_VPS_USER != '' && secrets.ORACLE_VPS_SSH_KEY != ''
+        env:
+          ORACLE_VPS_HOST: ${{ secrets.ORACLE_VPS_HOST }}
+          ORACLE_VPS_USER: ${{ secrets.ORACLE_VPS_USER }}
+          ORACLE_VPS_SSH_KEY: ${{ secrets.ORACLE_VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          if [ -z "$ORACLE_VPS_HOST" ] || [ -z "$ORACLE_VPS_USER" ] || [ -z "$ORACLE_VPS_SSH_KEY" ]; then
+            echo "Oracle VPS secrets missing; skipping VPS upload."
+            exit 0
+          fi
+          RUN_DIR="${{ steps.meta.outputs.run_dir }}"
+          REMOTE_DIR="/home/${ORACLE_VPS_USER}/news_yatra/queue"
+          mkdir -p ~/.ssh
+          KEY_FILE="$(mktemp ~/.ssh/oracle_vps_XXXXXX)"
+          trap 'rm -f "$KEY_FILE"' EXIT
+          printf '%s\n' "$ORACLE_VPS_SSH_KEY" > "$KEY_FILE"
+          chmod 600 "$KEY_FILE"
+          SSH_OPTS="-i $KEY_FILE -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
+
+          ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "mkdir -p '${REMOTE_DIR}'"
+          rsync -avz -e "ssh $SSH_OPTS" "${RUN_DIR}"/live_*.mp4 live_queue.json "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}:${REMOTE_DIR}/"
+
+          # Verify remote live_queue.json and every uploaded live_*.mp4 exist and are non-empty
+          ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "test -s '${REMOTE_DIR}/live_queue.json'"
+          for f in "${RUN_DIR}"/live_*.mp4; do
+            [ -e "$f" ] || continue
+            base="$(basename "$f")"
+            ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "test -s '${REMOTE_DIR}/${base}'"
+            echo "Verified remote Oracle VPS file: ${REMOTE_DIR}/${base}"
+          done
+          echo "Oracle VPS pre-storage upload & verification complete."
 
       - name: Cleanup current run artifacts & local temp files after safe transfer
         if: success() && inputs.preview_only != true

@@ -1181,6 +1181,42 @@ class TestIndicF5Core(unittest.TestCase):
                 self.assertIn("retention-days: 1", txt)
                 self.assertNotIn("retention-days: 7", txt)
 
+    def test_oracle_vps_upload_step_and_slot_player(self):
+        render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("ORACLE_VPS_HOST", render_yml)
+        self.assertIn("ORACLE_VPS_USER", render_yml)
+        self.assertIn("ORACLE_VPS_SSH_KEY", render_yml)
+        self.assertIn("/news_yatra/queue", render_yml)
+        self.assertIn("test -s", render_yml)
+
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("oracle_slot_player", str(ROOT / "scripts/oracle_slot_player.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        with tempfile.TemporaryDirectory() as tmp:
+            q_dir = Path(tmp)
+            mp4 = q_dir / "live_slot01.mp4"
+            mp4.write_bytes(b"FAKE_MP4")
+            q_path = q_dir / "live_queue.json"
+            s_path = q_dir / "played_slots.json"
+            t_start = 1798600000000
+            q_path.write_text(json.dumps([
+                {
+                    "slotKey": "slot01",
+                    "batchId": "b_123",
+                    "liveAssetName": "live_slot01.mp4",
+                    "slotStartMs": t_start,
+                    "slotEndMs": t_start + 10800000,
+                }
+            ]), encoding="utf-8")
+            # Before slotStartMs -> nothing triggered
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=t_start - 1000), [])
+            # At slotStartMs -> triggered once
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=t_start), ["b_123__slot01"])
+            # Second tick in same window -> deduplicated
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=t_start + 60000), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
