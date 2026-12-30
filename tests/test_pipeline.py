@@ -865,7 +865,7 @@ class TestIndicF5Core(unittest.TestCase):
             c3 = "".join(nb["cells"][3]["source"])
             c4 = "".join(nb["cells"][4]["source"])
             self.assertIn("active_batch.json", c2)
-            self.assertIn("BRANCH_NAME = 'feat/strict-id-pipeline'", c2)
+            self.assertIn("BRANCH_NAME = 'main'", c2)
             self.assertIn("importlib.reload(indicf5_core)", c2)
             self.assertIn("DEFAULT_TTS_SPEED", c3)
             self.assertIn("GH_DISPATCH_TOKEN", c4)
