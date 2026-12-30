@@ -1373,6 +1373,29 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("ALL_24_DISTRICTS_BALANCED_OK", res.stdout)
 
+    def test_dynamic_location_badge_no_hardcoded_ranchi(self):
+        import subprocess
+        index_html = (ROOT / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn('<span id="location">रांची (झारखंड)</span>', index_html)
+        bv = (ROOT / "build-video.js").read_text(encoding="utf-8")
+        self.assertIn("location: s.location || 'झारखंड'", bv)
+        up_html = (ROOT / "index-upload.html").read_text(encoding="utf-8")
+        self.assertIn("data.location", up_html)
+
+        js = r"""
+        const assert = require('assert');
+        const { detectLocation } = require('./fetch-news');
+        assert.strictEqual(detectLocation('सड़क निर्माण कार्य तेज हुआ', 'jharkhand_districts', 'giridih'), 'गिरिडीह');
+        assert.strictEqual(detectLocation('स्वास्थ्य शिविर आयोजित', 'jharkhand_districts', 'pakur'), 'पाकुड़');
+        assert.strictEqual(detectLocation('बोकारो में नया प्लांट शुरू', 'jharkhand', ''), 'बोकारो');
+        assert.strictEqual(detectLocation('सुप्रीम कोर्ट का बड़ा फैसला', 'national_central', ''), 'नई दिल्ली');
+        assert.strictEqual(detectLocation('देशभर में नया नियम लागू', 'national_central', ''), 'भारत');
+        assert.strictEqual(detectLocation('राज्य सरकार की नई बैठक', 'jharkhand', ''), 'झारखंड');
+        console.log('DYNAMIC_LOCATION_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("DYNAMIC_LOCATION_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

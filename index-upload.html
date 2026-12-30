@@ -693,7 +693,11 @@
           sumLabel.style.color = '#ffffff';
         }
       }
-      if (data.category) document.getElementById('categoryTag').textContent = data.category;
+      if (data.location || data.category) {
+        document.getElementById('categoryTag').textContent = data.location
+          ? `📍 ${data.location}${data.category ? ` • ${data.category}` : ''}`
+          : data.category;
+      }
       if (data.index != null && data.total != null) {
         document.getElementById('storyCounter').textContent = `ख़बर ${data.index} / ${data.total}`;
       }

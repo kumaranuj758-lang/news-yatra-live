@@ -401,7 +401,36 @@ function extractEntityQuery(text) {
   return '';
 }
 
-function detectLocation(text) {
+const DISTRICT_KEY_TO_HINDI = {
+  ranchi: 'रांची',
+  dhanbad: 'धनबाद',
+  east_singhbhum: 'जमशेदपुर',
+  bokaro: 'बोकारो',
+  giridih: 'गिरिडीह',
+  hazaribagh: 'हज़ारीबाग',
+  deoghar: 'देवघर',
+  dumka: 'दुमका',
+  palamu: 'पलामू',
+  garhwa: 'गढ़वा',
+  latehar: 'लातेहार',
+  chatra: 'चतरा',
+  koderma: 'कोडरमा',
+  ramgarh: 'रामगढ़',
+  lohardaga: 'लोहरदगा',
+  gumla: 'गुमला',
+  simdega: 'सिमडेगा',
+  khunti: 'खूंटी',
+  west_singhbhum: 'चाईबासा',
+  seraikela_kharsawan: 'सरायकेला',
+  jamtara: 'जामताड़ा',
+  godda: 'गोड्डा',
+  sahibganj: 'साहिबगंज',
+  pakur: 'पाकुड़'
+};
+
+function detectLocation(text = '', categoryKey = '', districtKey = '') {
+  const srcText = String(text || '');
+  const lowerText = srcText.toLowerCase();
   const localAreas = [
     ['हीरापुर', 'हीरापुर, धनबाद'],
     ['भूली', 'भूली, धनबाद'],
@@ -426,42 +455,47 @@ function detectLocation(text) {
     ['नामकुम', 'नामकुम, रांची']
   ];
   for (const [k, v] of localAreas) {
-    if (text.includes(k)) return v;
+    if (srcText.includes(k)) return v;
   }
   const districts = [
-    ['धनबाद', 'धनबाद'],
-    ['रांची', 'रांची'],
-    ['जमशेदपुर', 'जमशेदपुर'],
-    ['बोकारो', 'बोकारो'],
-    ['देवघर', 'देवघर'],
-    ['गिरिडीह', 'गिरिडीह'],
-    ['हजारीबाग', 'हजारीबाग'],
-    ['दुमका', 'दुमका'],
-    ['पलामू', 'पलामू'],
-    ['मेदिनीनगर', 'मेदिनीनगर, पलामू'],
-    ['चाईबासा', 'चाईबासा'],
-    ['सरायकेला', 'सरायकेला'],
-    ['रामगढ़', 'रामगढ़'],
-    ['चतरा', 'चतरा'],
-    ['कोडरमा', 'कोडरमा'],
-    ['गोड्डा', 'गोड्डा'],
-    ['साहिबगंज', 'साहिबगंज'],
-    ['पाकुड़', 'पाकुड़'],
-    ['जामताड़ा', 'जामताड़ा'],
-    ['लातेहार', 'लातेहार'],
-    ['लोहरदगा', 'लोहरदगा'],
-    ['गुमला', 'गुमला'],
-    ['सिमडेगा', 'सिमडेगा'],
-    ['खूंटी', 'खूंटी'],
-    ['गढ़वा', 'गढ़वा'],
-    ['Ranchi', 'रांची'],
-    ['Dhanbad', 'धनबाद'],
-    ['Jamshedpur', 'जमशेदपुर'],
-    ['Bokaro', 'बोकारो'],
-    ['Deoghar', 'देवघर']
+    ['धनबाद', 'धनबाद'], ['dhanbad', 'धनबाद'],
+    ['रांची', 'रांची'], ['ranchi', 'रांची'],
+    ['जमशेदपुर', 'जमशेदपुर'], ['jamshedpur', 'जमशेदपुर'], ['east singhbhum', 'जमशेदपुर'],
+    ['बोकारो', 'बोकारो'], ['bokaro', 'बोकारो'],
+    ['देवघर', 'देवघर'], ['deoghar', 'देवघर'],
+    ['गिरिडीह', 'गिरिडीह'], ['giridih', 'गिरिडीह'],
+    ['हजारीबाग', 'हज़ारीबाग'], ['हज़ारीबाग', 'हज़ारीबाग'], ['hazaribagh', 'हज़ारीबाग'],
+    ['दुमका', 'दुमका'], ['dumka', 'दुमका'],
+    ['मेदिनीनगर', 'मेदिनीनगर, पलामू'], ['medininagar', 'मेदिनीनगर, पलामू'],
+    ['पलामू', 'पलामू'], ['palamu', 'पलामू'],
+    ['चाईबासा', 'चाईबासा'], ['chaibasa', 'चाईबासा'], ['west singhbhum', 'चाईबासा'],
+    ['सरायकेला', 'सरायकेला'], ['seraikela', 'सरायकेला'],
+    ['रामगढ़', 'रामगढ़'], ['ramgarh', 'रामगढ़'],
+    ['चतरा', 'चतरा'], ['chatra', 'चतरा'],
+    ['कोडरमा', 'कोडरमा'], ['koderma', 'कोडरमा'],
+    ['गोड्डा', 'गोड्डा'], ['godda', 'गोड्डा'],
+    ['साहिबगंज', 'साहिबगंज'], ['sahibganj', 'साहिबगंज'],
+    ['पाकुड़', 'पाकुड़'], ['pakur', 'पाकुड़'],
+    ['जामताड़ा', 'जामताड़ा'], ['jamtara', 'जामताड़ा'],
+    ['लातेहार', 'लातेहार'], ['latehar', 'लातेहार'],
+    ['लोहरदगा', 'लोहरदगा'], ['lohardaga', 'लोहरदगा'],
+    ['गुमला', 'गुमला'], ['gumla', 'गुमला'],
+    ['सिमडेगा', 'सिमडेगा'], ['simdega', 'सिमडेगा'],
+    ['खूंटी', 'खूंटी'], ['khunti', 'खूंटी'],
+    ['गढ़वा', 'गढ़वा'], ['garhwa', 'गढ़वा']
   ];
   for (const [k, v] of districts) {
-    if (text.includes(k)) return v;
+    if (lowerText.includes(k)) return v;
+  }
+  if (districtKey && DISTRICT_KEY_TO_HINDI[districtKey]) {
+    return DISTRICT_KEY_TO_HINDI[districtKey];
+  }
+  if (['national_central', 'entertainment_trends', 'jobs_schemes', 'markets_weather'].includes(categoryKey)) {
+    if (/नई दिल्ली|दिल्ली|delhi|सुप्रीम कोर्ट|संसद|कैबिनेट|केंद्र सरकार|पीएम मोदी|rbi/i.test(srcText)) {
+      return 'नई दिल्ली';
+    }
+    if (/मुंबई|mumbai|बॉलीवुड/i.test(srcText)) return 'मुंबई';
+    return 'भारत';
   }
   return 'झारखंड';
 }
@@ -1707,7 +1741,7 @@ async function main() {
         console.warn(`[Skipped Thin Price Story] "${cleanHeadline}" (source=${item.sourceName || 'unknown'}): missing concrete ₹/numbers in source facts.`);
         continue;
       }
-      const loc = detectLocation(fullText);
+      const loc = detectLocation(fullText, item.categoryKey, item.districtKey);
       const prepIdx = preparedMeta.length;
       preparedMeta.push({ item, cleanHeadline, cleanDesc, fullText, details, loc });
       if (aiRewritesCount < MAX_AI_REWRITES) {
@@ -2380,5 +2414,6 @@ module.exports = {
   assignStoriesToSlots,
   rewriteCrossSlotFallback,
   detectFocusDistrict,
-  balanceDistrictBuckets
+  balanceDistrictBuckets,
+  detectLocation
 };
