@@ -109,6 +109,54 @@ def trigger_slot(slot_info, play_cmd_template="", current_slot_path=None):
         subprocess.run(cmd_str, shell=True, check=True)
 
 
+def find_overnight_replay_candidates(queue_items, queue_dir):
+    candidates = []
+    seen_paths = set()
+    ordered = sorted(
+        [it for it in queue_items if isinstance(it, dict)],
+        key=lambda x: (int(x.get("slotStartMs") or 0), str(x.get("slotKey") or x.get("id") or "")),
+    )
+    for item in ordered:
+        asset_name = str(item.get("liveAssetName") or item.get("assetName") or "").strip()
+        if not asset_name or not os.path.basename(asset_name).startswith("live_"):
+            continue
+        video_path = os.path.join(queue_dir, asset_name)
+        if not os.path.isfile(video_path) or os.path.getsize(video_path) <= 0:
+            continue
+        if video_path in seen_paths:
+            continue
+        seen_paths.add(video_path)
+        slot_key = str(item.get("slotKey") or item.get("id") or os.path.basename(asset_name)).strip()
+        batch_id = str(item.get("batchId") or item.get("batch_id") or "").strip()
+        candidates.append({
+            "dedupKey": f"overnight_replay::{os.path.basename(asset_name)}",
+            "slotKey": slot_key,
+            "batchId": batch_id,
+            "videoPath": video_path,
+            "slotStartMs": item.get("slotStartMs"),
+            "slotEndMs": item.get("slotEndMs"),
+            "item": item,
+            "isOvernightReplay": True,
+        })
+    if not candidates and os.path.isdir(queue_dir):
+        for fname in sorted(os.listdir(queue_dir)):
+            if not (fname.startswith("live_") and fname.endswith(".mp4")):
+                continue
+            video_path = os.path.join(queue_dir, fname)
+            if os.path.isfile(video_path) and os.path.getsize(video_path) > 0:
+                candidates.append({
+                    "dedupKey": f"overnight_replay::{fname}",
+                    "slotKey": fname,
+                    "batchId": "overnight",
+                    "videoPath": video_path,
+                    "slotStartMs": None,
+                    "slotEndMs": None,
+                    "item": {},
+                    "isOvernightReplay": True,
+                })
+    return candidates
+
+
 def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
     if now_ms is None:
         now_ms = int(time.time() * 1000)
@@ -134,6 +182,26 @@ def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
         }
         save_json_atomic(state_path, played_state)
         triggered.append(slot_info["dedupKey"])
+
+    if not triggered:
+        ist_now = datetime.fromtimestamp(now_ms / 1000.0, tz=IST)
+        if 0 <= ist_now.hour < 6:
+            candidates = find_overnight_replay_candidates(queue_items, queue_dir)
+            if candidates:
+                replay_meta = played_state.get("__overnight_replay__") or {}
+                last_idx = int(replay_meta.get("lastIndex", -1))
+                next_idx = (last_idx + 1) % len(candidates)
+                chosen = candidates[next_idx]
+                trigger_slot(chosen, play_cmd_template=play_cmd_template, current_slot_path=current_slot_path)
+                played_state["__overnight_replay__"] = {
+                    "lastIndex": next_idx,
+                    "lastVideo": chosen["videoPath"],
+                    "istDate": ist_now.strftime("%Y-%m-%d"),
+                    "playedAtIst": ist_now.isoformat(),
+                    "playedAtMs": now_ms,
+                }
+                save_json_atomic(state_path, played_state)
+                triggered.append(chosen["dedupKey"])
     return triggered
 
 

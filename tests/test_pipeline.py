@@ -1218,6 +1218,56 @@ class TestIndicF5Core(unittest.TestCase):
             # Second tick in same window -> deduplicated
             self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=t_start + 60000), [])
 
+    def test_oracle_slot_player_overnight_replay_00_to_06_ist(self):
+        import importlib.util
+        from datetime import datetime, timezone, timedelta
+
+        spec = importlib.util.spec_from_file_location("oracle_slot_player", str(ROOT / "scripts/oracle_slot_player.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+        ist = timezone(timedelta(hours=5, minutes=30))
+
+        with tempfile.TemporaryDirectory() as tmp:
+            q_dir = Path(tmp)
+            (q_dir / "live_slot01.mp4").write_bytes(b"MP4_1")
+            (q_dir / "live_slot02.mp4").write_bytes(b"MP4_2")
+            q_path = q_dir / "live_queue.json"
+            s_path = q_dir / "played_slots.json"
+
+            # Previous day's daytime slots (06-09 and 09-12 IST on 2026-12-29)
+            s1_start = int(datetime(2026, 12, 29, 6, 0, tzinfo=ist).timestamp() * 1000)
+            s2_start = int(datetime(2026, 12, 29, 9, 0, tzinfo=ist).timestamp() * 1000)
+            q_path.write_text(json.dumps([
+                {
+                    "slotKey": "slot01",
+                    "batchId": "b_prev",
+                    "liveAssetName": "live_slot01.mp4",
+                    "slotStartMs": s1_start,
+                    "slotEndMs": s1_start + 10800000,
+                },
+                {
+                    "slotKey": "slot02",
+                    "batchId": "b_prev",
+                    "liveAssetName": "live_slot02.mp4",
+                    "slotStartMs": s2_start,
+                    "slotEndMs": s2_start + 10800000,
+                },
+            ]), encoding="utf-8")
+
+            # Daytime at 14:00 IST on 2026-12-30 (no active slot, outside 00-06) -> nothing plays
+            day_ms = int(datetime(2026, 12, 30, 14, 0, tzinfo=ist).timestamp() * 1000)
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=day_ms), [])
+
+            # Overnight at 01:30 IST on 2026-12-30 -> loops live_slot01.mp4, then live_slot02.mp4, then wraps to live_slot01.mp4
+            night_ms = int(datetime(2026, 12, 30, 1, 30, tzinfo=ist).timestamp() * 1000)
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=night_ms), ["overnight_replay::live_slot01.mp4"])
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=night_ms + 60000), ["overnight_replay::live_slot02.mp4"])
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=night_ms + 120000), ["overnight_replay::live_slot01.mp4"])
+
+            # Daytime slot deduplication remains intact
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=s1_start + 1000), ["b_prev__slot01"])
+            self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=s1_start + 61000), [])
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
