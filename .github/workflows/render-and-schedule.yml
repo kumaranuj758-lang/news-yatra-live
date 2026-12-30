@@ -563,7 +563,7 @@ jobs:
           path: |
             ${{ steps.meta.outputs.run_dir }}/upload_*.mp4
             ${{ steps.meta.outputs.run_dir }}/live_*.mp4
-          retention-days: 7
+          retention-days: 1
 
       - name: Post-publish cleanup (remove >3d output folders, temp files, and old release assets; keep kaggle-xtts)
         if: success()
@@ -604,6 +604,46 @@ jobs:
             } catch (e) {
               console.warn('Release cleanup skipped:', e.message);
             }
+          "
+
+      - name: Cleanup current run artifacts & local temp files after safe transfer
+        if: success() && inputs.preview_only != true
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          rm -rf "${{ steps.meta.outputs.run_dir }}"/upload_*.mp4 "${{ steps.meta.outputs.run_dir }}"/live_*.mp4 "${{ steps.meta.outputs.run_dir }}"/shorts .tmp-clips .tmp-kaggle-xtts .tmp-draft-sync || true
+          node -e "
+            (async () => {
+              const repo = process.env.GITHUB_REPOSITORY;
+              const runId = process.env.GITHUB_RUN_ID;
+              const token = process.env.GH_TOKEN;
+              if (!repo || !runId || !token) return;
+              const headers = {
+                Authorization: 'Bearer ' + token,
+                Accept: 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28'
+              };
+              const res = await fetch('https://api.github.com/repos/' + repo + '/actions/runs/' + runId + '/artifacts?per_page=100', { headers });
+              if (!res.ok) {
+                console.warn('Could not list run artifacts:', res.status, await res.text());
+                return;
+              }
+              const data = await res.json();
+              const artifacts = Array.isArray(data.artifacts) ? data.artifacts : [];
+              let deleted = 0;
+              let freedBytes = 0;
+              for (const art of artifacts) {
+                const delRes = await fetch('https://api.github.com/repos/' + repo + '/actions/artifacts/' + art.id, { method: 'DELETE', headers });
+                if (delRes.ok || delRes.status === 204) {
+                  deleted++;
+                  freedBytes += Number(art.size_in_bytes || 0);
+                  console.log('Deleted run artifact:', art.name, '(' + art.id + ', ' + (Number(art.size_in_bytes || 0) / (1024 * 1024)).toFixed(2) + ' MB)');
+                } else {
+                  console.warn('Failed to delete artifact ' + art.id + ':', delRes.status);
+                }
+              }
+              console.log('Run artifact cleanup complete: deleted=' + deleted + ', freed_mb=' + (freedBytes / (1024 * 1024)).toFixed(2));
+            })().catch(e => console.warn('Artifact cleanup warning:', e.message));
           "
 
       - name: Send Telegram success notification

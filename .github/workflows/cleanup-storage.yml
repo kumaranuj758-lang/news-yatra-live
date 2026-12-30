@@ -1,0 +1,99 @@
+name: Cleanup GitHub Actions Storage
+
+on:
+  schedule:
+    # 2:00 AM IST = 20:30 UTC
+    - cron: '30 20 * * *'
+  workflow_dispatch:
+    inputs:
+      retention_days:
+        description: "Delete artifacts older than this many days (default: 1)"
+        required: false
+        default: "1"
+        type: string
+
+permissions:
+  actions: write
+  contents: read
+
+jobs:
+  cleanup-artifacts:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Delete GitHub Actions artifacts older than retention_days
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RETENTION_DAYS: ${{ inputs.retention_days || '1' }}
+        run: |
+          node -e "
+            (async () => {
+              const repo = process.env.GITHUB_REPOSITORY;
+              const token = process.env.GH_TOKEN;
+              const retentionDays = Math.max(0, Number(process.env.RETENTION_DAYS || 1));
+              const cutoffMs = Date.now() - retentionDays * 86400 * 1000;
+              const headers = {
+                Authorization: 'Bearer ' + token,
+                Accept: 'application/vnd.github+json',
+                'X-GitHub-Api-Version': '2022-11-28'
+              };
+
+              // Keep artifacts belonging to any currently active/pending workflow runs
+              const activeRunIds = new Set();
+              for (const status of ['in_progress', 'queued', 'waiting', 'requested']) {
+                const r = await fetch('https://api.github.com/repos/' + repo + '/actions/runs?status=' + status + '&per_page=50', { headers });
+                if (r.ok) {
+                  const j = await r.json();
+                  for (const run of (j.workflow_runs || [])) activeRunIds.add(run.id);
+                }
+              }
+
+              let page = 1;
+              let totalChecked = 0;
+              let deletedCount = 0;
+              let freedBytes = 0;
+              let keptCount = 0;
+
+              while (true) {
+                const res = await fetch('https://api.github.com/repos/' + repo + '/actions/artifacts?per_page=100&page=' + page, { headers });
+                if (!res.ok) {
+                  throw new Error('Failed to list artifacts (HTTP ' + res.status + '): ' + await res.text());
+                }
+                const data = await res.json();
+                const artifacts = Array.isArray(data.artifacts) ? data.artifacts : [];
+                if (!artifacts.length) break;
+
+                for (const art of artifacts) {
+                  totalChecked++;
+                  const createdMs = Date.parse(art.created_at || '');
+                  const runId = art.workflow_run && art.workflow_run.id;
+                  if (runId && activeRunIds.has(runId)) {
+                    keptCount++;
+                    continue;
+                  }
+                  if (!Number.isFinite(createdMs) || createdMs >= cutoffMs) {
+                    keptCount++;
+                    continue;
+                  }
+                  const delRes = await fetch('https://api.github.com/repos/' + repo + '/actions/artifacts/' + art.id, {
+                    method: 'DELETE',
+                    headers
+                  });
+                  if (delRes.ok || delRes.status === 204) {
+                    deletedCount++;
+                    freedBytes += Number(art.size_in_bytes || 0);
+                    console.log('Deleted artifact:', art.name, 'id=' + art.id, 'created=' + art.created_at, 'size=' + (Number(art.size_in_bytes || 0) / (1024 * 1024)).toFixed(2) + ' MB');
+                  } else {
+                    console.warn('Failed to delete artifact id=' + art.id + ': HTTP ' + delRes.status);
+                  }
+                }
+                if (artifacts.length < 100) break;
+                page++;
+              }
+
+              const freedMb = (freedBytes / (1024 * 1024)).toFixed(2);
+              console.log('Cleanup summary: checked=' + totalChecked + ', deleted=' + deletedCount + ', kept=' + keptCount + ', freed=' + freedMb + ' MB (' + freedBytes + ' bytes)');
+            })().catch(err => {
+              console.error(err);
+              process.exit(1);
+            });
+          "

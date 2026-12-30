@@ -145,7 +145,7 @@ jobs:
             output/*/shorts.json
             output/*/manifest.json
             output/*/script_vs_facts_preview.txt
-          retention-days: 7
+          retention-days: 1
 
       - name: Prepare & deploy audio_pending review placeholder to GitHub Pages
         if: steps.cycle.outputs.should_run == 'true'

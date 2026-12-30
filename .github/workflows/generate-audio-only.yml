@@ -340,7 +340,7 @@ jobs:
             output/*/manifest.json
             output/*/stories.json
             output/*/shorts.json
-          retention-days: 7
+          retention-days: 1
 
       - name: Prepare public-review bundle for GitHub Pages (preserve previous dates)
         if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')

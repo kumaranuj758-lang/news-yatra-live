@@ -1160,6 +1160,27 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("d.firestoreDocId", audio_yml)
         self.assertIn("firestoreDocId", fetch_yml)
 
+    def test_github_actions_storage_cleanup_and_retention(self):
+        cleanup_yml = (ROOT / ".github/workflows/cleanup-storage.yml").read_text(encoding="utf-8")
+        self.assertIn("cron: '30 20 * * *'", cleanup_yml)
+        self.assertIn("workflow_dispatch:", cleanup_yml)
+        self.assertIn("actions: write", cleanup_yml)
+        self.assertIn("/actions/artifacts/", cleanup_yml)
+        self.assertIn("method: 'DELETE'", cleanup_yml)
+        self.assertIn("freed", cleanup_yml)
+
+        render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
+        self.assertIn("actions: write", render_yml)
+        self.assertIn("/actions/artifacts/", render_yml)
+        self.assertIn("retention-days: 1", render_yml)
+        self.assertNotIn("retention-days: 7", render_yml)
+
+        for wf in ("fetch-and-draft.yml", "generate-audio-only.yml", "render-and-schedule.yml"):
+            txt = (ROOT / ".github/workflows" / wf).read_text(encoding="utf-8")
+            if "actions/upload-artifact" in txt:
+                self.assertIn("retention-days: 1", txt)
+                self.assertNotIn("retention-days: 7", txt)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
