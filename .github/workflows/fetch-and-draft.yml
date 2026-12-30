@@ -29,10 +29,18 @@ on:
           - auto
           - kaggle
           - colab
-      max_stories:
-        description: "Max stories to fetch (default: 50, use 2 for quick test)"
+      run_mode:
+        description: "Run mode (today_news = auto 150 stories + 12 shorts | custom = manual max_stories/max_shorts)"
         required: false
-        default: "50"
+        default: "today_news"
+        type: choice
+        options:
+          - today_news
+          - custom
+      max_stories:
+        description: "Max stories to fetch in custom mode (today_news auto-sets 150; use 2 for quick test)"
+        required: false
+        default: "150"
         type: string
       max_shorts:
         description: "Max Pan-India Shorts to draft (default: 12, use 0 or 2 for quick test)"
@@ -106,8 +114,10 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          MAX_STORIES: ${{ inputs.max_stories || '50' }}
-          MAX_SHORTS: ${{ inputs.max_shorts || '12' }}
+          RUN_MODE: ${{ github.event_name == 'schedule' && 'today_news' || inputs.run_mode || 'today_news' }}
+          MAX_STORIES: ${{ (github.event_name == 'schedule' || inputs.run_mode != 'custom') && '150' || inputs.max_stories || '150' }}
+          MAX_SHORTS: ${{ (github.event_name == 'schedule' || inputs.run_mode != 'custom') && '12' || inputs.max_shorts || '12' }}
+          YOUTUBE_SHORTS_LIMIT: "5"
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
           TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
           HF_TOKEN: ${{ secrets.HF_TOKEN }}

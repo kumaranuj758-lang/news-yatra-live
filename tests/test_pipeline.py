@@ -1268,6 +1268,34 @@ class TestIndicF5Core(unittest.TestCase):
             self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=s1_start + 1000), ["b_prev__slot01"])
             self.assertEqual(mod.run_tick(str(q_path), str(s_path), now_ms=s1_start + 61000), [])
 
+    def test_today_news_run_mode_150_stories_12_shorts_5_yt(self):
+        import subprocess
+        fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
+        self.assertIn('cron: "0 23 * * *"', fetch_yml)
+        self.assertIn("run_mode:", fetch_yml)
+        self.assertIn("today_news", fetch_yml)
+        self.assertIn("custom", fetch_yml)
+        self.assertIn('YOUTUBE_SHORTS_LIMIT: "5"', fetch_yml)
+
+        js = r"""
+        const assert = require('assert');
+        const { resolveRunLimits } = require('./fetch-news');
+        const autoLimits = resolveRunLimits({ RUN_MODE: 'today_news', MAX_STORIES: '10', MAX_SHORTS: '2' });
+        assert.strictEqual(autoLimits.runMode, 'today_news');
+        assert.strictEqual(autoLimits.maxStories, 150);
+        assert.strictEqual(autoLimits.maxShorts, 12);
+        assert.strictEqual(autoLimits.youtubeShortsLimit, 5);
+
+        const customLimits = resolveRunLimits({ RUN_MODE: 'custom', MAX_STORIES: '2', MAX_SHORTS: '0' });
+        assert.strictEqual(customLimits.runMode, 'custom');
+        assert.strictEqual(customLimits.maxStories, 2);
+        assert.strictEqual(customLimits.maxShorts, 0);
+        assert.strictEqual(customLimits.youtubeShortsLimit, 5);
+        console.log('TODAY_NEWS_LIMITS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("TODAY_NEWS_LIMITS_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1233,6 +1233,26 @@ function computeSlotTimestampsIst(istDate, startHr, endHr) {
   return { slotStartIst, slotEndIst, slotStartMs: startMs, slotEndMs };
 }
 
+function resolveRunLimits(env = process.env) {
+  const rawMode = String(env.RUN_MODE || '').trim().toLowerCase();
+  const runMode = rawMode === 'custom' ? 'custom' : (rawMode === 'today_news' ? 'today_news' : '');
+  const youtubeShortsLimit = Math.max(0, Number(env.YOUTUBE_SHORTS_LIMIT ?? 5));
+  if (runMode === 'today_news') {
+    return {
+      runMode: 'today_news',
+      maxStories: 150,
+      maxShorts: 12,
+      youtubeShortsLimit
+    };
+  }
+  return {
+    runMode: runMode || 'custom',
+    maxStories: Math.max(1, Number(env.MAX_STORIES || 150)),
+    maxShorts: Math.max(0, Number(env.MAX_SHORTS ?? 12)),
+    youtubeShortsLimit
+  };
+}
+
 async function main() {
   const workDir = __dirname;
   // Clean Cache First (MANDATORY)
@@ -1332,7 +1352,7 @@ async function main() {
     item.story_id = computeStoryId(urlKey, item.headline, earlyCtx.istDate);
     seen.add(norm);
     unique.push(item);
-    const maxStories = Math.max(1, Number(process.env.MAX_STORIES || 50));
+    const { maxStories } = resolveRunLimits();
     if (unique.length >= maxStories) break;
   }
 
@@ -1391,7 +1411,7 @@ async function main() {
     if (skippedThinStories.length) {
       console.log(`[Thin Story Filter] Skipped ${skippedThinStories.length} story/stories with too few source details:`, skippedThinStories.map((x) => x.headline));
     }
-    const maxStoriesReq = Math.max(1, Number(process.env.MAX_STORIES || 50));
+    const { maxStories: maxStoriesReq } = resolveRunLimits();
     if (preparedMeta.length === 0) {
       await notifyTelegram(`❌ News Yatra [${earlyCtx.session}]: 0 stories remained after filtering thin articles (requested ${maxStoriesReq}). Stopping.`);
       throw new Error(`No stories remained after thin-story filter (requested ${maxStoriesReq}).`);
@@ -1750,7 +1770,7 @@ function computeStaggeredIstIso(istDate, idx) {
 }
 
 async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
-  const maxShorts = Math.max(0, Number(process.env.MAX_SHORTS ?? 12));
+  const { maxShorts, youtubeShortsLimit } = resolveRunLimits();
   if (maxShorts === 0) return [];
   const picked = [];
   const seenNorm = new Set();
@@ -1796,7 +1816,7 @@ async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
       ytTitle: `${hShort} #Shorts #NewsYatra`.slice(0, 95),
       ytDescription: `${p.headline}\n\n${p.description || ''}\n\n#Shorts #NewsYatra #HindiNews #BreakingNews #IndiaNews`,
       ytTags: 'Shorts, News Yatra, Hindi News, Breaking News, India News, Viral News',
-      publishToYouTube: idx < 5,
+      publishToYouTube: idx < youtubeShortsLimit,
       scheduledAt: computeStaggeredIstIso(istDate, idx),
       approved: false
     };
@@ -1861,7 +1881,7 @@ function shouldIncludeMorningSpecial(env = process.env) {
   const raw = String(env.INCLUDE_MORNING_SPECIAL ?? '').trim().toLowerCase();
   if (raw === 'false' || raw === '0' || raw === 'no') return false;
   if (raw === 'true' || raw === '1' || raw === 'yes') return true;
-  return Number(env.MAX_STORIES || 50) > 5;
+  return resolveRunLimits(env).maxStories > 5;
 }
 
   const baseCtx = resolveRunContext(workDir, process.argv, 'fetch');
@@ -1920,10 +1940,13 @@ function shouldIncludeMorningSpecial(env = process.env) {
     sh.story_id = permanentId;
     sh.id = permanentId;
   });
+  const limits = resolveRunLimits();
   const out = {
     batch_id: batchId,
     istDate: ctx.istDate,
     session: sessionKey,
+    run_mode: limits.runMode,
+    youtube_shorts_limit: limits.youtubeShortsLimit,
     title: ctx.sessionTitle,
     introDuration: 4,
     ytTitle: seoMeta.ytTitle,
@@ -2032,5 +2055,6 @@ module.exports = {
   hasConcretePriceDetails,
   SLOTS_META,
   OVERNIGHT_WINDOW,
-  computeSlotTimestampsIst
+  computeSlotTimestampsIst,
+  resolveRunLimits
 };
