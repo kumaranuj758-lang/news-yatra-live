@@ -1,0 +1,197 @@
+{
+  "batch_id": "2026-12-30_daily_1798604388893",
+  "istDate": "2026-12-30",
+  "session": "daily",
+  "title": "आज की बड़ी खबरें",
+  "introDuration": 4,
+  "ytTitle": "हजारीबाग हत्याकांड: अंधविश्वास में देवर ने की भाभी की हत्या | सोने-चांदी के दाम गिरे | News ",
+  "ytDescription": "झारखंड की बड़ी खबरें: हजारीबाग में डायन-बिसाही के अंधविश्वास में हत्या और झारखंड में सोने-चांदी के लेटेस्ट रेट्स में भारी गिरावट। जानिए आज की ताजा खबरें News Yatra पर।\n\n- हजारीबाग में अंधविश्वास के चलते देवर ने की भाभी की हत्या, बहू घायल\n- झारखंड में सोना-चांदी के दाम धड़ाम, खरीदारी से पहले चेक करें नए रेट्स\n- आज की बड़ी आपराधिक और बाजार की खबरें\n\nNews Yatra is your trusted destination for breaking news, political updates, crime stories, and major headlines from Jharkhand and across India in Hindi.\n\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #HazaribaghNews #GoldPriceToday #SilverPriceToday #CrimeNews #AajKiKhabar #HindiSamachar",
+  "ytTags": "News Yatra, Hindi News, Breaking News, Hazaribagh crime news, Hazaribagh murder case, झारखंड समाचार, Gold price today India, Silver price today, सोना चांदी के भाव, झारखंड न्यूज, अंधविश्वास हत्या, Aaj ki taja khabar, Dainik Samachar, Hindi breaking news, Jharkhand crime, gold rate drop, latest news Hindi",
+  "slotsManifest": [
+    {
+      "slotKey": "slot01",
+      "title": "सुबह 6-9 बड़ी खबरें",
+      "windowLabel": "06:00 AM - 09:00 AM",
+      "themeColor": "#1d4ed8",
+      "startHr": 6,
+      "endHr": 9,
+      "storyIds": [
+        "st_c609de4ebe43"
+      ],
+      "story_ids": [
+        "st_c609de4ebe43"
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स | सुबह 6-9 बड़ी खबरे",
+      "ytDescription": "सुबह 6-9 बड़ी खबरें (06:00 AM - 09:00 AM • 2026-12-30)\n\n• सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स\n\n\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #HazaribaghNews #GoldPriceToday #SilverPriceToday #CrimeNews #AajKiKhabar #HindiSamachar",
+      "ytTags": "News Yatra, Hindi News, Breaking News, Hazaribagh crime news, Hazaribagh murder case, झारखंड समाचार, Gold price today India, Silver price today, सोना चांदी के भाव, झारखंड न्यूज, अंधविश्वास हत्या, Aaj ki taja khabar, Dainik Samachar, Hindi breaking news, Jharkhand crime, gold rate drop, latest news Hindi"
+    },
+    {
+      "slotKey": "slot02",
+      "title": "सुबह 9-12 बड़ी खबरें",
+      "windowLabel": "09:00 AM - 12:00 PM",
+      "themeColor": "#0f766e",
+      "startHr": 9,
+      "endHr": 12,
+      "storyIds": [
+        "st_bc7d833fc415"
+      ],
+      "story_ids": [
+        "st_bc7d833fc415"
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या",
+      "ytDescription": "सुबह 9-12 बड़ी खबरें (09:00 AM - 12:00 PM • 2026-12-30)\n\n• हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या; बहू को भी किया घायल\n\n\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #HazaribaghNews #GoldPriceToday #SilverPriceToday #CrimeNews #AajKiKhabar #HindiSamachar",
+      "ytTags": "News Yatra, Hindi News, Breaking News, Hazaribagh crime news, Hazaribagh murder case, झारखंड समाचार, Gold price today India, Silver price today, सोना चांदी के भाव, झारखंड न्यूज, अंधविश्वास हत्या, Aaj ki taja khabar, Dainik Samachar, Hindi breaking news, Jharkhand crime, gold rate drop, latest news Hindi"
+    }
+  ],
+  "stories": [
+    {
+      "id": 1,
+      "orderKey": "gold_silver",
+      "index": "खबर 1/2",
+      "duration": 15.157,
+      "category": "सोना-चांदी के भाव",
+      "location": "झारखंड",
+      "credit": "फोटो/स्रोत: Head Topics",
+      "sourceName": "Head Topics",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMibEFVX3lxTFB6Y3JUNllCZDFyVGVvVFNjOUtvczVMN1R5U3ZtdjFWTFN5UDhEM3licWJtYUxfNUNhb2N1czdwalhUZm5rSkZ3Y1ExNXRWSDhwTnNDTHVYRGZWT0oyY0JiQ3ZJWWt5eVpXZjYzbg?oc=5",
+      "sourceFacts": "सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स - gold silver price today rates fall whats next for 2027 Head Topics",
+      "publishedAt": "Wed, 30 Dec 2026 04:12:00 GMT",
+      "ogImage": "",
+      "imageMode": "photo",
+      "imageSource": "Safe Fallback",
+      "namedEntities": [],
+      "imageDetails": [],
+      "beatAudit": [],
+      "images": [
+        "images/default-news.jpg"
+      ],
+      "headline": "सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स",
+      "bullets": [
+        "सोना-चांदी फिर धड़ाम",
+        "क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स - gold silver price today rates fall whats next for 2027 Head Topics",
+        "क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स"
+      ],
+      "anchorScript": "झारखंड में सोना और चांदी के दाम कम हो गए हैं। इस गिरावट के बाद लोग बाजार में नए रेट देख रहे हैं। इससे कीमती धातु खरीदने वालों को फायदा मिल रहा है। खरीदारी करने से पहले आधिकारिक वेबसाइट पर आज के ताजा भाव जरूर जांच लें।",
+      "emotion": "normal",
+      "aiStatus": "Gemini OK",
+      "wordCount": 47,
+      "impactLabel": "📍 मुख्य अपडेट",
+      "impactValue": "ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण",
+      "searchQuery": "",
+      "slotKey": "slot01",
+      "slotLabel": "सुबह 6-9 बड़ी खबरें",
+      "slotThemeColor": "#1d4ed8",
+      "story_id": "st_c609de4ebe43",
+      "audioFile": "output/2026-12-30_daily_1798604388893/audio/st_c609de4ebe43.mp3",
+      "audioMs": 15157
+    },
+    {
+      "id": 2,
+      "orderKey": "crime_safety",
+      "index": "खबर 2/2",
+      "duration": 16.043,
+      "category": "अपराध / सुरक्षा",
+      "location": "हजारीबाग",
+      "credit": "फोटो/स्रोत: Jagran",
+      "sourceName": "Jagran",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiugFBVV95cUxOMGpvYUlVSTl3aVk0Y0hQZXI3aUtaVThabFdoZkl1X0l3MExLQ053M1FxYnJqUDBxQWIzSFdCVGNJaE1UT3puUHlPQXZua3RZT3h0b1IxSGVCbU9nckJiTDVsSmpiQnpBMFRDUk1mZDRoMmxhTHZKUS1BZ1l3Zk42MlhuUnhwV3prV1NKMjk0bVpuYlI4OWYySkpseGgzdWFWYUlDY3lvY3BQNFBLR291eXpHYWJVVko2NWc?oc=5",
+      "sourceFacts": "हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या; बहू को भी किया घायल - hazaribagh man kills sister in law over witchcraft suspicion",
+      "publishedAt": "Wed, 30 Dec 2026 04:00:00 GMT",
+      "ogImage": "",
+      "imageMode": "photo",
+      "imageSource": "Safe Fallback",
+      "namedEntities": [],
+      "imageDetails": [],
+      "beatAudit": [],
+      "images": [
+        "images/default-news.jpg"
+      ],
+      "headline": "हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या; बहू को भी किया घायल",
+      "bullets": [
+        "डायन-बिसाही के अंधविश्वास में देवर ने की हत्या",
+        "बहू को भी किया घायल - hazaribagh man kills sister in law over witchcraft suspicion",
+        "हजारीबाग में बेटी की बीमारी का भाभी पर था शक"
+      ],
+      "anchorScript": "हजारीबाग से एक घटना सामने आई है। बीमारी के शक और अंधविश्वास के चलते एक देवर ने अपनी भाभी की हत्या कर दी। इस हमले में बहू भी घायल हो गई है। अगर आपको आज की यह जानकारी उपयोगी लगी, तो न्यूज़ यात्रा को लाइक करें और सब्सक्राइब करें।",
+      "emotion": "aggressive",
+      "aiStatus": "Gemini OK",
+      "wordCount": 49,
+      "impactLabel": "📍 मुख्य अपडेट",
+      "impactValue": "ताज़ा क्षेत्रीय समाचार और प्रमुख विवरण",
+      "searchQuery": "",
+      "slotKey": "slot02",
+      "slotLabel": "सुबह 9-12 बड़ी खबरें",
+      "slotThemeColor": "#0f766e",
+      "story_id": "st_bc7d833fc415",
+      "audioFile": "output/2026-12-30_daily_1798604388893/audio/st_bc7d833fc415.mp3",
+      "audioMs": 16043
+    }
+  ],
+  "shorts": [
+    {
+      "id": "sh_90b7a50dfe7d",
+      "category": "बाज़ार भाव",
+      "slotLabel": "सोना-चांदी व भाव ★",
+      "headline": "सोना-चांदी के दाम फिर हुए धड़ाम, क्या और गिरेंगे आज के नए रेट्स?।",
+      "points": [
+        "सोना और चांदी की कीमतों में फिर दर्ज की गई बड़ी गिरावट।",
+        "ग्लोबल मार्केट और स्थानीय मांग के दबाव से गिरे दोनों के रेट्स।",
+        "खरीददारों और निवेशकों के लिए खरीदारी का यह एक अच्छा मौका।",
+        "विशेषज्ञों के मुताबिक आने वाले दिनों में भी रहेगा उतार-चढ़ाव।"
+      ],
+      "summary": "सोना और चांदी के दामों में एक बार फिर गिरावट दर्ज की गई है। अगर आप खरीदारी की सोच रहे हैं तो आज के ताजा रेट्स और आगे का रुख जरूर जान लें।",
+      "script": "अगर आप सोना या चांदी खरीदने का मन बना रहे हैं, तो आपके लिए एक काम की खबर है! सर्राफा बाजार में सोना और चांदी दोनों के दाम एक बार फिर धड़ाम से गिर गए हैं। ग्लोबल मार्केट में जारी बिकवाली और घरेलू बाजार में सुस्ती के चलते कीमतों में यह गिरावट देखने को मिल रही है। 24 कैरेट और 22 कैरेट सोने के रेट्स नीचे आ चुके हैं, वहीं चांदी की कीमतों में भी भारी नरमी दर्ज की गई है। बाजार के जानकारों का मानना है कि आने वाले दिनों में कीमतों में और उतार-चढ़ाव देखने को मिल सकता है। तो अगर आप शादी की खरीदारी या इन्वेस्टमेंट का प्लान कर रहे हैं, तो आज के लेटेस्ट रेट्स जरूर चेक कर लें!",
+      "anchorScript": "अगर आप सोना या चांदी खरीदने का मन बना रहे हैं, तो आपके लिए एक काम की खबर है! सर्राफा बाजार में सोना और चांदी दोनों के दाम एक बार फिर धड़ाम से गिर गए हैं। ग्लोबल मार्केट में जारी बिकवाली और घरेलू बाजार में सुस्ती के चलते कीमतों में यह गिरावट देखने को मिल रही है। 24 कैरेट और 22 कैरेट सोने के रेट्स नीचे आ चुके हैं, वहीं चांदी की कीमतों में भी भारी नरमी दर्ज की गई है। बाजार के जानकारों का मानना है कि आने वाले दिनों में कीमतों में और उतार-चढ़ाव देखने को मिल सकता है। तो अगर आप शादी की खरीदारी या इन्वेस्टमेंट का प्लान कर रहे हैं, तो आज के लेटेस्ट रेट्स जरूर चेक कर लें!",
+      "emotion": "normal",
+      "bottomText": "सोना-चांदी, पेट्रोल-डीजल और आम आदमी के बजट की बड़ी ख़बरें",
+      "images": [],
+      "ytTitle": "सोना-चांदी फिर हुए धड़ाम! Gold Silver Price Drop Today | आज के रेट्स #Shorts",
+      "ytDescription": "सोना और चांदी की कीमतों में फिर बड़ी गिरावट दर्ज की गई है। जानिए आज के लेटेस्ट रेट्स और आगे का ट्रेंड।\n\n#Shorts #NewsYatra #GoldPriceToday #SilverPrice #GoldRates #HindiNews",
+      "ytTags": "gold price today, silver price today, gold rate drop, today gold price hindi, sarafa bazar rate, gold price news, news yatra shorts, gold rate update, silver price news, gold rate drop today",
+      "publishToYouTube": true,
+      "scheduledAt": "2026-12-31T07:00:00+05:30",
+      "approved": false,
+      "story_id": "sh_90b7a50dfe7d",
+      "audioFile": "output/2026-12-30_daily_1798604388893/audio/sh_90b7a50dfe7d.mp3",
+      "audioMs": 38791,
+      "duration": 38.791
+    }
+  ],
+  "manifest": {
+    "batch_id": "2026-12-30_daily_1798604388893",
+    "istDate": "2026-12-30",
+    "session": "daily",
+    "createdAt": "2026-12-30T04:21:06.987Z",
+    "updatedAt": "2026-12-30T04:29:16.649Z",
+    "items": {
+      "st_c609de4ebe43": {
+        "story_id": "st_c609de4ebe43",
+        "kind": "story",
+        "slotKey": "slot01",
+        "script_hash": "9542046501fd44efa5fc7736b8e3de5f85e49475b4efa1aa26471cdb56dc2d7e",
+        "audio_hash": "82dee443bb9bd90fe8d08de3c4ff0a96ed4bd891112aa6bb6e888d59012dc314",
+        "status": "audio_ready"
+      },
+      "st_bc7d833fc415": {
+        "story_id": "st_bc7d833fc415",
+        "kind": "story",
+        "slotKey": "slot02",
+        "script_hash": "5be2272d3ccf76133173caee7e618e8767a755884ab9aa072f1654491f97af40",
+        "audio_hash": "3ec97f7aa09d885d6b45dabc8fac9b1e06b273867c1e9cf4ae70aab06592b131",
+        "status": "audio_ready"
+      },
+      "sh_90b7a50dfe7d": {
+        "story_id": "sh_90b7a50dfe7d",
+        "kind": "short",
+        "slotKey": "shorts",
+        "script_hash": "685d0bb2d11f1e8f668316a0bfdb690f2ffb9d3ef78e3099813a2d334cbc947c",
+        "audio_hash": "b284401be1f5ba5dc298e4ad4b3dd040ec551e9aea52b14d8ab149a2eb1d4199",
+        "status": "audio_ready"
+      }
+    }
+  }
+}

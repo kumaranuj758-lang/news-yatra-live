@@ -1,12 +1,320 @@
 {
-  "status": "audio_pending",
+  "generated_at": "2026-12-30 04:21:33",
+  "title": "आज की बड़ी खबरें",
+  "ytTitle": "हजारीबाग हत्याकांड: अंधविश्वास में देवर ने की भाभी की हत्या | सोने-चांदी के दाम गिरे | News ",
+  "ytDescription": "झारखंड की बड़ी खबरें: हजारीबाग में डायन-बिसाही के अंधविश्वास में हत्या और झारखंड में सोने-चांदी के लेटेस्ट रेट्स में भारी गिरावट। जानिए आज की ताजा खबरें News Yatra पर।\n\n- हजारीबाग में अंधविश्वास के चलते देवर ने की भाभी की हत्या, बहू घायल\n- झारखंड में सोना-चांदी के दाम धड़ाम, खरीदारी से पहले चेक करें नए रेट्स\n- आज की बड़ी आपराधिक और बाजार की खबरें\n\nNews Yatra is your trusted destination for breaking news, political updates, crime stories, and major headlines from Jharkhand and across India in Hindi.\n\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #HazaribaghNews #GoldPriceToday #SilverPriceToday #CrimeNews #AajKiKhabar #HindiSamachar",
+  "ytTags": "News Yatra, Hindi News, Breaking News, Hazaribagh crime news, Hazaribagh murder case, झारखंड समाचार, Gold price today India, Silver price today, सोना चांदी के भाव, झारखंड न्यूज, अंधविश्वास हत्या, Aaj ki taja khabar, Dainik Samachar, Hindi breaking news, Jharkhand crime, gold rate drop, latest news Hindi",
+  "slotsManifest": [
+    {
+      "slotKey": "slot01",
+      "title": "सुबह 6-9 बड़ी खबरें",
+      "windowLabel": "06:00 AM - 09:00 AM",
+      "themeColor": "#1d4ed8",
+      "startHr": 6,
+      "endHr": 9,
+      "storyIds": [
+        "st_c609de4ebe43"
+      ],
+      "story_ids": [
+        "st_c609de4ebe43"
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स | सुबह 6-9 बड़ी खबरे",
+      "ytDescription": "सुबह 6-9 बड़ी खबरें (06:00 AM - 09:00 AM • 2026-12-30)\n\n• सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स\n\n\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #HazaribaghNews #GoldPriceToday #SilverPriceToday #CrimeNews #AajKiKhabar #HindiSamachar",
+      "ytTags": "News Yatra, Hindi News, Breaking News, Hazaribagh crime news, Hazaribagh murder case, झारखंड समाचार, Gold price today India, Silver price today, सोना चांदी के भाव, झारखंड न्यूज, अंधविश्वास हत्या, Aaj ki taja khabar, Dainik Samachar, Hindi breaking news, Jharkhand crime, gold rate drop, latest news Hindi"
+    },
+    {
+      "slotKey": "slot02",
+      "title": "सुबह 9-12 बड़ी खबरें",
+      "windowLabel": "09:00 AM - 12:00 PM",
+      "themeColor": "#0f766e",
+      "startHr": 9,
+      "endHr": 12,
+      "storyIds": [
+        "st_bc7d833fc415"
+      ],
+      "story_ids": [
+        "st_bc7d833fc415"
+      ],
+      "storyCount": 1,
+      "status": "pending",
+      "ytTitle": "हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या",
+      "ytDescription": "सुबह 9-12 बड़ी खबरें (09:00 AM - 12:00 PM • 2026-12-30)\n\n• हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या; बहू को भी किया घायल\n\n\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #HazaribaghNews #GoldPriceToday #SilverPriceToday #CrimeNews #AajKiKhabar #HindiSamachar",
+      "ytTags": "News Yatra, Hindi News, Breaking News, Hazaribagh crime news, Hazaribagh murder case, झारखंड समाचार, Gold price today India, Silver price today, सोना चांदी के भाव, झारखंड न्यूज, अंधविश्वास हत्या, Aaj ki taja khabar, Dainik Samachar, Hindi breaking news, Jharkhand crime, gold rate drop, latest news Hindi"
+    }
+  ],
+  "stories": [
+    {
+      "id": 1,
+      "slotKey": "slot01",
+      "slotLabel": "सुबह 6-9 बड़ी खबरें",
+      "slotThemeColor": "#1d4ed8",
+      "headline": "सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMibEFVX3lxTFB6Y3JUNllCZDFyVGVvVFNjOUtvczVMN1R5U3ZtdjFWTFN5UDhEM3licWJtYUxfNUNhb2N1czdwalhUZm5rSkZ3Y1ExNXRWSDhwTnNDTHVYRGZWT0oyY0JiQ3ZJWWt5eVpXZjYzbg?oc=5",
+      "sourceName": "Head Topics",
+      "sourceFacts": "सोना-चांदी फिर धड़ाम, क्या और गिरेंगे दाम? चेक करें आज के लेटेस्ट रेट्स - gold silver price today rates fall whats next for 2027 Head Topics",
+      "canonical_url": "",
+      "story_id": "st_c609de4ebe43",
+      "category": "सोना-चांदी के भाव",
+      "audioFile": "output/2026-12-30_daily_1798604388893/audio/st_c609de4ebe43.mp3",
+      "audioDuration": 15.157,
+      "script": "झारखंड में सोना और चांदी के दाम कम हो गए हैं। इस गिरावट के बाद लोग बाजार में नए रेट देख रहे हैं। इससे कीमती धातु खरीदने वालों को फायदा मिल रहा है। खरीदारी करने से पहले आधिकारिक वेबसाइट पर आज के ताजा भाव जरूर जांच लें।",
+      "who": "Gold and silver buyers in Jharkhand",
+      "where": "Jharkhand, India",
+      "what": "Gold and silver prices have dropped in Jharkhand, providing relief to buyers who are checking the latest market rates.",
+      "story_type": "general_issue",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "झारखंड में सोना और चांदी के दाम कम हो गए हैं।",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc1_opt1.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India gold jewelry shop interior",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc1_opt2.jpg",
+              "source": "web_search",
+              "query": "Jharkhand India gold jewelry shop interior",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "इस गिरावट के बाद लोग बाजार में नए रेट देख रहे हैं।",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc2_opt1.jpg",
+              "source": "web_search",
+              "query": "customers checking gold rate in India market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc2_opt2.jpg",
+              "source": "web_search",
+              "query": "customers checking gold rate in India market",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc2_opt3.jpg",
+              "source": "web_search",
+              "query": "customers checking gold rate in India market",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "इससे कीमती धातु खरीदने वालों को फायदा मिल रहा है।",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc3_opt1.jpg",
+              "source": "unsplash",
+              "query": "buying gold ornaments in India store",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc3_opt2.jpg",
+              "source": "unsplash",
+              "query": "buying gold ornaments in India store",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc3_opt3.jpg",
+              "source": "unsplash",
+              "query": "buying gold ornaments in India store",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "खरीदारी करने से पहले आधिकारिक वेबसाइट पर आज के ताजा भाव जरूर जांच लें।",
+          "location_context": "Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s1_sc4_opt1.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India government building",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc4_opt2.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India government building",
+              "score": 6,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s1_sc4_opt3.jpg",
+              "source": "unsplash_scene_fill",
+              "query": "India government building",
+              "score": 6,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    },
+    {
+      "id": 2,
+      "slotKey": "slot02",
+      "slotLabel": "सुबह 9-12 बड़ी खबरें",
+      "slotThemeColor": "#0f766e",
+      "headline": "हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या; बहू को भी किया घायल",
+      "sourceUrl": "https://news.google.com/rss/articles/CBMiugFBVV95cUxOMGpvYUlVSTl3aVk0Y0hQZXI3aUtaVThabFdoZkl1X0l3MExLQ053M1FxYnJqUDBxQWIzSFdCVGNJaE1UT3puUHlPQXZua3RZT3h0b1IxSGVCbU9nckJiTDVsSmpiQnpBMFRDUk1mZDRoMmxhTHZKUS1BZ1l3Zk42MlhuUnhwV3prV1NKMjk0bVpuYlI4OWYySkpseGgzdWFWYUlDY3lvY3BQNFBLR291eXpHYWJVVko2NWc?oc=5",
+      "sourceName": "Jagran",
+      "sourceFacts": "हजारीबाग में बेटी की बीमारी का भाभी पर था शक, डायन-बिसाही के अंधविश्वास में देवर ने की हत्या; बहू को भी किया घायल - hazaribagh man kills sister in law over witchcraft suspicion",
+      "canonical_url": "",
+      "story_id": "st_bc7d833fc415",
+      "category": "अपराध / सुरक्षा",
+      "audioFile": "output/2026-12-30_daily_1798604388893/audio/st_bc7d833fc415.mp3",
+      "audioDuration": 16.043,
+      "script": "हजारीबाग से एक घटना सामने आई है। बीमारी के शक और अंधविश्वास के चलते एक देवर ने अपनी भाभी की हत्या कर दी। इस हमले में बहू भी घायल हो गई है। अगर आपको आज की यह जानकारी उपयोगी लगी, तो न्यूज़ यात्रा को लाइक करें और सब्सक्राइब करें।",
+      "who": "Devor and Bhabhi",
+      "where": "Hazaribagh, Jharkhand, India",
+      "what": "A brother-in-law killed his sister-in-law and injured another relative due to suspicion of witchcraft and superstition in Hazaribagh.",
+      "story_type": "incident",
+      "scenes": [
+        {
+          "scene_index": 1,
+          "spoken_part": "हजारीबाग से एक घटना सामने आई है। बीमारी के शक और अंधविश्वास के चलते एक देवर ने अपनी भाभी की हत्या कर दी।",
+          "location_context": "Hazaribagh, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc1_opt1.jpg",
+              "source": "web_search",
+              "query": "Hazaribagh Jharkhand crime scene police India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc1_opt2.jpg",
+              "source": "web_search_fallback",
+              "query": "Hazaribagh Jharkhand crime scene police India",
+              "score": 5,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 2,
+          "spoken_part": "इस हमले में बहू भी घायल हो गई है।",
+          "location_context": "Hazaribagh, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc2_opt1.jpg",
+              "source": "unsplash",
+              "query": "Jharkhand hospital injured patient treatment India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc2_opt2.jpg",
+              "source": "unsplash",
+              "query": "Jharkhand hospital injured patient treatment India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc2_opt3.jpg",
+              "source": "web_search",
+              "query": "Jharkhand hospital injured patient treatment India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 3,
+          "spoken_part": "अगर आपको आज की यह जानकारी उपयोगी लगी,",
+          "location_context": "Hazaribagh, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc3_opt1.jpg",
+              "source": "web_search",
+              "query": "news studio anchor desk India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc3_opt2.jpg",
+              "source": "web_search",
+              "query": "news studio anchor desk India",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc3_opt3.jpg",
+              "source": "web_search",
+              "query": "news studio anchor desk India",
+              "score": 8,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        },
+        {
+          "scene_index": 4,
+          "spoken_part": "तो न्यूज़ यात्रा को लाइक करें और सब्सक्राइब करें।",
+          "location_context": "Hazaribagh, Jharkhand, India",
+          "options": [
+            {
+              "file": "images/review_candidates/s2_sc4_opt1.jpg",
+              "source": "web_search",
+              "query": "subscribe like share icon animation India news",
+              "score": 8,
+              "india_context": true
+            },
+            {
+              "file": "images/review_candidates/s2_sc4_opt2.jpg",
+              "source": "web_search_fallback",
+              "query": "subscribe like share icon animation India news",
+              "score": 5,
+              "india_context": true
+            }
+          ],
+          "selected_index": 0,
+          "approved": false
+        }
+      ]
+    }
+  ],
+  "status": "ready_for_review",
   "session": "daily",
   "istDate": "2026-12-30",
   "branch": "feat/strict-id-pipeline",
   "batch_id": "2026-12-30_daily_1798604388893",
   "firestoreDocId": "test_feat_strict-id-pipeline_2026-12-30_daily",
-  "draftedAt": "30/12/2026, 9:51:38 am IST",
-  "firebaseProjectId": "news-yatra-live",
-  "stories": [],
-  "shorts": []
+  "draftedAt": "30/12/2026, 9:59:18 am IST",
+  "firebaseProjectId": "news-yatra-live"
 }

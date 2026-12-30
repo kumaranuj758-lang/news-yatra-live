@@ -1,0 +1,33 @@
+{
+  "batch_id": "2026-12-30_daily_1798604388893",
+  "istDate": "2026-12-30",
+  "session": "daily",
+  "createdAt": "2026-12-30T04:21:06.987Z",
+  "updatedAt": "2026-12-30T04:29:16.649Z",
+  "items": {
+    "st_c609de4ebe43": {
+      "story_id": "st_c609de4ebe43",
+      "kind": "story",
+      "slotKey": "slot01",
+      "script_hash": "9542046501fd44efa5fc7736b8e3de5f85e49475b4efa1aa26471cdb56dc2d7e",
+      "audio_hash": "82dee443bb9bd90fe8d08de3c4ff0a96ed4bd891112aa6bb6e888d59012dc314",
+      "status": "audio_ready"
+    },
+    "st_bc7d833fc415": {
+      "story_id": "st_bc7d833fc415",
+      "kind": "story",
+      "slotKey": "slot02",
+      "script_hash": "5be2272d3ccf76133173caee7e618e8767a755884ab9aa072f1654491f97af40",
+      "audio_hash": "3ec97f7aa09d885d6b45dabc8fac9b1e06b273867c1e9cf4ae70aab06592b131",
+      "status": "audio_ready"
+    },
+    "sh_90b7a50dfe7d": {
+      "story_id": "sh_90b7a50dfe7d",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "685d0bb2d11f1e8f668316a0bfdb690f2ffb9d3ef78e3099813a2d334cbc947c",
+      "audio_hash": "b284401be1f5ba5dc298e4ad4b3dd040ec551e9aea52b14d8ab149a2eb1d4199",
+      "status": "audio_ready"
+    }
+  }
+}
