@@ -920,6 +920,81 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("renderTriggeredBatchId", fb_js)
         self.assertIn("checkAll", fb_js)
 
+    def test_fetch_news_main_flow_mocked_no_reference_error(self):
+        import subprocess
+
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-fetch-main-'));
+        for (const f of ['fetch-news.js', 'ist-helper.js', 'batch-manifest.js', 'telegram-helper.js']) {
+          fs.copyFileSync(path.join(process.cwd(), f), path.join(tmp, f));
+        }
+        fs.writeFileSync(path.join(tmp, 'sources.json'), JSON.stringify({
+          jharkhand: [{ name: 'Test Source', url: 'https://mock.local/rss.xml' }]
+        }), 'utf8');
+        fs.mkdirSync(path.join(tmp, 'data'), { recursive: true });
+        fs.writeFileSync(path.join(tmp, 'data', 'seen_news.json'), JSON.stringify({ entries: [] }), 'utf8');
+        fs.mkdirSync(path.join(tmp, 'images'), { recursive: true });
+        fs.writeFileSync(path.join(tmp, 'images', 'default-news.jpg'), Buffer.alloc(1024, 1));
+
+        const preload = `
+        const rssXml = \`<?xml version="1.0" encoding="UTF-8"?><rss><channel><item>
+          <title>रांची में आज नई बस सेवा शुरू की गई - Test Source</title>
+          <link>https://mock.local/article-1</link>
+          <description>रांची में आज सुबह नगर निगम ने नई सिटी बस सेवा शुरू की है, जिससे हजारों यात्रियों को रोजाना सफर में बड़ी राहत मिलेगी।</description>
+          <pubDate>\${new Date().toUTCString()}</pubDate>
+        </item></channel></rss>\`;
+        const articleHtml = \`<html><head><meta property="og:description" content="रांची में आज सुबह नगर निगम ने नई सिटी बस सेवा शुरू की।"></head><body>
+          <p>रांची में आज सुबह नगर निगम की ओर से दस नई सिटी बसें शुरू की गईं, जिससे शहर के प्रमुख मार्गों पर यात्रियों को काफी सुविधा मिलेगी।</p>
+        </body></html>\`;
+        global.fetch = async (url) => {
+          const u = String(url);
+          if (u.includes('rss.xml')) return new Response(rssXml, { status: 200, headers: { 'Content-Type': 'application/xml' } });
+          if (u.includes('article-1')) return new Response(articleHtml, { status: 200, headers: { 'Content-Type': 'text/html' } });
+          return new Response('{}', { status: 200 });
+        };
+        `;
+        const preloadPath = path.join(tmp, 'mock-preload.js');
+        fs.writeFileSync(preloadPath, preload, 'utf8');
+
+        const { execFileSync } = require('child_process');
+        execFileSync(
+          process.execPath,
+          ['-r', preloadPath, path.join(tmp, 'fetch-news.js'), '--session=daily', '--date=2026-12-30', '--skip-images'],
+          {
+            cwd: tmp,
+            env: {
+              ...process.env,
+              NODE_PATH: path.join(process.cwd(), 'node_modules'),
+              MAX_STORIES: '1',
+              MAX_SHORTS: '0',
+              GEMINI_API_KEY: '',
+              GEMINI_API_KEYS: '',
+              GROQ_API_KEY: '',
+              TELEGRAM_BOT_TOKEN: '',
+              TELEGRAM_CHAT_ID: ''
+            },
+            stdio: 'pipe'
+          }
+        );
+
+        const storiesOut = JSON.parse(fs.readFileSync(path.join(tmp, 'stories.json'), 'utf8'));
+        assert.ok(storiesOut.batch_id && storiesOut.batch_id.startsWith('2026-12-30_daily_'));
+        assert.strictEqual(storiesOut.stories.length, 1);
+        assert.ok(storiesOut.stories[0].story_id.startsWith('st_'));
+        assert.ok(storiesOut.stories[0].sourceFacts.includes('रांची'));
+        assert.ok(fs.existsSync(path.join(tmp, 'manifest.json')));
+
+        fs.rmSync(tmp, { recursive: true, force: true });
+        console.log('FETCH_MAIN_FLOW_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("FETCH_MAIN_FLOW_OK", res.stdout)
+
     def test_part1_audio_chunk_quality_pronunciation_dict_and_script_facts(self):
         import subprocess
         # 1) Pronunciation dictionary converts "द्विपक्षीय" -> "दो तरफ़ा"

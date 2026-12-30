@@ -1299,6 +1299,7 @@ async function main() {
 
   const total = unique.length;
   const stories = [];
+  const skippedThinStories = [];
   const usedImageUrls = new Set();
   const usedImageHashes = new Set();
 
@@ -1320,7 +1321,6 @@ async function main() {
   try {
     const preparedMeta = [];
     const pendingAi = [];
-    const skippedThinStories = [];
     for (let idx = 0; idx < unique.length; idx++) {
       const item = unique[idx];
       const rawCleanHeadline = stripLeadingEnglishPrefix(
