@@ -1296,6 +1296,48 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("TODAY_NEWS_LIMITS_OK", res.stdout)
 
+    def test_category_slot_mapping_and_cross_slot_fresh_rewrite(self):
+        import subprocess
+        fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")
+        self.assertIn("[Feed Summary]", fetch_src)
+        self.assertIn("[Category Pool]", fetch_src)
+        self.assertIn("[Slot Summary]", fetch_src)
+
+        js = r"""
+        const assert = require('assert');
+        const { assignStoriesToSlots, rewriteCrossSlotFallback, SLOTS_META } = require('./fetch-news');
+        const slot01 = SLOTS_META.find(m => m.slotKey === 'slot01');
+        assert.ok(Array.isArray(slot01.categories) && slot01.categories.length > 0);
+
+        const general = [
+          { headline: 'सोना सस्ता हुआ', categoryKey: 'markets_weather', canonical_url: 'https://ex.com/1', anchorScript: 'सोना सस्ता हुआ। रांची में आज दाम गिरे।' },
+          { headline: 'नई भर्ती निकली', categoryKey: 'jobs_schemes', canonical_url: 'https://ex.com/2', anchorScript: 'नई भर्ती निकली। दस हजार पद खाली हैं।' },
+          { headline: 'रांची में बारिश', categoryKey: 'jharkhand', canonical_url: 'https://ex.com/3', anchorScript: 'रांची में बारिश। मौसम विभाग ने अलर्ट दिया।' }
+        ];
+        const { slotMap } = assignStoriesToSlots([], general, { maxStories: 150 });
+        assert.ok(slotMap.slot01.length >= 3);
+        // No duplicate within the same slot
+        const urlsSlot1 = slotMap.slot01.map(s => s.canonical_url);
+        assert.strictEqual(new Set(urlsSlot1).size, urlsSlot1.length);
+        // Cross-slot repeat allowed in slot02 and flagged
+        const repeatInSlot2 = slotMap.slot02.find(s => s.canonical_url === 'https://ex.com/1');
+        assert.ok(repeatInSlot2);
+        assert.strictEqual(repeatInSlot2.isCrossSlotRepeat, true);
+        // Fresh rewrite differs from previous script
+        const rewritten = rewriteCrossSlotFallback(
+          repeatInSlot2.headline,
+          'रांची में आज सोना सस्ता हुआ। दाम में पांच सौ रुपये की गिरावट आई।',
+          { slotKey: 'slot02' },
+          repeatInSlot2.previousScript,
+          1
+        );
+        assert.notStrictEqual(rewritten, repeatInSlot2.previousScript);
+        assert.ok(rewritten.includes('मिड-मॉर्निंग'));
+        console.log('CATEGORY_SLOT_CROSS_REWRITE_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("CATEGORY_SLOT_CROSS_REWRITE_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
