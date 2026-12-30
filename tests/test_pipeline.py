@@ -1338,6 +1338,33 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("CATEGORY_SLOT_CROSS_REWRITE_OK", res.stdout)
 
+    def test_four_focus_districts_feeds_and_even_balancing(self):
+        import subprocess
+        sources = json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
+        all_feeds = (sources.get("jharkhand") or []) + (sources.get("dhanbad_local") or [])
+        names_and_urls = " ".join(f"{f.get('name','')} {f.get('url','')}" for f in all_feeds).lower()
+        for dist in ("dhanbad", "giridih", "bokaro", "hazaribagh"):
+            self.assertIn(dist, names_and_urls)
+
+        js = r"""
+        const assert = require('assert');
+        const { balanceDistrictBuckets, detectFocusDistrict } = require('./fetch-news');
+        const items = [
+          { headline: 'धनबाद में कोयला खदान अपडेट 1', canonical_url: 'https://ex.com/d1' },
+          { headline: 'धनबाद में कोयला खदान अपडेट 2', canonical_url: 'https://ex.com/d2' },
+          { headline: 'धनबाद में कोयला खदान अपडेट 3', canonical_url: 'https://ex.com/d3' },
+          { headline: 'गिरिडीह में सड़क निर्माण शुरू', canonical_url: 'https://ex.com/g1' },
+          { headline: 'बोकारो स्टील प्लांट नया आदेश', canonical_url: 'https://ex.com/b1' },
+          { headline: 'हजारीबाग में मौसम का हाल', canonical_url: 'https://ex.com/h1' }
+        ];
+        const balanced = balanceDistrictBuckets(items);
+        const firstFour = balanced.slice(0, 4).map(x => detectFocusDistrict(x.headline));
+        assert.deepStrictEqual(firstFour, ['dhanbad', 'giridih', 'bokaro', 'hazaribagh']);
+        console.log('FOUR_DISTRICTS_BALANCED_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("FOUR_DISTRICTS_BALANCED_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)

@@ -1323,6 +1323,37 @@ function resolveRunLimits(env = process.env) {
   };
 }
 
+function detectFocusDistrict(text = '') {
+  const t = String(text || '').toLowerCase();
+  if (/dhanbad|धनबाद|jharia|झरिया|nirsa|निरसा|sindri|सिंदरी/.test(t)) return 'dhanbad';
+  if (/giridih|गिरिडीह|dumri|डुमरी|bagodar|बगोदर/.test(t)) return 'giridih';
+  if (/bokaro|बोकारो|chas|चास|bermo|बेरमो/.test(t)) return 'bokaro';
+  if (/hazaribagh|हजारीबाग|barhi|बरही|katkamsandi/.test(t)) return 'hazaribagh';
+  return 'other';
+}
+
+function balanceDistrictBuckets(items = []) {
+  const order = ['dhanbad', 'giridih', 'bokaro', 'hazaribagh', 'other'];
+  const groups = new Map(order.map((k) => [k, []]));
+  for (const it of items) {
+    const d = detectFocusDistrict(`${it.headline || ''} ${it.sourceName || ''} ${it.location || ''}`);
+    groups.get(d).push(it);
+  }
+  const balanced = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const k of order) {
+      const arr = groups.get(k);
+      if (arr && arr.length) {
+        balanced.push(arr.shift());
+        added = true;
+      }
+    }
+  }
+  return balanced;
+}
+
 function getStoryIdentityKey(st = {}) {
   return String(st.canonical_url || st.sourceUrl || st.base_story_id || st.story_id || st.headline || '').trim().toLowerCase();
 }
@@ -1351,6 +1382,11 @@ function assignStoriesToSlots(specialStories, generalStories, options = {}) {
       const cat = String(st.categoryKey || 'general');
       if (!categoryBuckets.has(cat)) categoryBuckets.set(cat, []);
       categoryBuckets.get(cat).push(st);
+    }
+    for (const localCat of ['dhanbad_local', 'jharkhand']) {
+      if (categoryBuckets.has(localCat)) {
+        categoryBuckets.set(localCat, balanceDistrictBuckets(categoryBuckets.get(localCat)));
+      }
     }
 
     const usedGlobally = new Map(); // identityKey -> { slotLabel, anchorScript }
@@ -2278,5 +2314,7 @@ module.exports = {
   computeSlotTimestampsIst,
   resolveRunLimits,
   assignStoriesToSlots,
-  rewriteCrossSlotFallback
+  rewriteCrossSlotFallback,
+  detectFocusDistrict,
+  balanceDistrictBuckets
 };
