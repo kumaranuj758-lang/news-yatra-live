@@ -1188,6 +1188,7 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("ORACLE_VPS_SSH_KEY", render_yml)
         self.assertIn("/news_yatra/queue", render_yml)
         self.assertIn("test -s", render_yml)
+        self.assertIn("slotEndMs: m.slotEndMs", render_yml)
 
         import importlib.util
         spec = importlib.util.spec_from_file_location("oracle_slot_player", str(ROOT / "scripts/oracle_slot_player.py"))

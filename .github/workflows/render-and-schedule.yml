@@ -348,6 +348,7 @@ jobs:
                 slotStartIst: m.slotStartIst || '',
                 slotEndIst: m.slotEndIst || '',
                 slotStartMs: m.slotStartMs || 0,
+                slotEndMs: m.slotEndMs || null,
                 windowLabel: m.windowLabel || label,
                 story_ids: slotStoryIds,
                 storyCount: slotStoryIds.length || m.storyCount || 0,
