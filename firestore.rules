@@ -17,5 +17,8 @@ service cloud.firestore {
     match /kaggle_state/{document=**} {
       allow read, write: if isAdmin();
     }
+    match /news_yatra_photos/{document=**} {
+      allow read, write: if isAdmin();
+    }
   }
 }

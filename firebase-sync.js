@@ -216,7 +216,35 @@ async function pullApproved(fb, session, explicitDate = '') {
   if (data.shortApprovals && typeof data.shortApprovals === 'object') {
     merged.shortApprovals = data.shortApprovals;
   }
-  if ((merged.stories && merged.stories.length) || merged.slotApprovals || merged.shortApprovals || merged.storyApprovals) {
+  const activeBatchId = String(merged.batch_id || '').trim();
+  if (activeBatchId) {
+    try {
+      const pSnap = await db.collection('news_yatra_photos').where('batch_id', '==', activeBatchId).get();
+      if (!pSnap.empty) {
+        const photoDir = path.join(WORK_DIR, 'images', 'manual', activeBatchId);
+        fs.mkdirSync(photoDir, { recursive: true });
+        merged.storyPhotos = merged.storyPhotos || {};
+        const bySid = new Map((merged.stories || []).map((s) => [getItemStoryId(s) || String(s.id || ''), s]));
+        for (const pDoc of pSnap.docs) {
+          const pd = pDoc.data() || {};
+          const sid = String(pd.story_id || '').trim();
+          const dataUrl = String(pd.dataUrl || '').trim();
+          const m = dataUrl.match(/^data:image\/[a-zA-Z0-9+.-]+;base64,(.+)$/);
+          if (!sid || !m) continue;
+          const outImg = path.join(photoDir, `${sid}.jpg`);
+          fs.writeFileSync(outImg, Buffer.from(m[1], 'base64'));
+          const relImg = path.relative(WORK_DIR, outImg).replace(/\\/g, '/');
+          merged.storyPhotos[sid] = [relImg];
+          if (bySid.has(sid)) bySid.get(sid).images = [relImg];
+        }
+        merged.stories = Array.from(bySid.values());
+        console.log(`Pulled ${Object.keys(merged.storyPhotos).length} manual photo(s) from Firestore for batch_id=${activeBatchId}.`);
+      }
+    } catch (pErr) {
+      console.warn('Manual photo pull skipped:', pErr.message);
+    }
+  }
+  if ((merged.stories && merged.stories.length) || merged.slotApprovals || merged.shortApprovals || merged.storyApprovals || merged.storyPhotos) {
     fs.writeFileSync(path.join(WORK_DIR, 'selected_final.json'), JSON.stringify(merged, null, 2), 'utf8');
     fs.writeFileSync(path.join(WORK_DIR, 'approvals.json'), JSON.stringify({
       batch_id: merged.batch_id,

@@ -1300,6 +1300,7 @@ async function main() {
   const total = unique.length;
   const stories = [];
   const skippedThinStories = [];
+  let fewerStoriesWarning = '';
   const usedImageUrls = new Set();
   const usedImageHashes = new Set();
 
@@ -1346,6 +1347,17 @@ async function main() {
     if (skippedThinStories.length) {
       console.log(`[Thin Story Filter] Skipped ${skippedThinStories.length} story/stories with too few source details:`, skippedThinStories.map((x) => x.headline));
     }
+    const maxStoriesReq = Math.max(1, Number(process.env.MAX_STORIES || 50));
+    if (preparedMeta.length === 0) {
+      await notifyTelegram(`❌ News Yatra [${earlyCtx.session}]: 0 stories remained after filtering thin articles (requested ${maxStoriesReq}). Stopping.`);
+      throw new Error(`No stories remained after thin-story filter (requested ${maxStoriesReq}).`);
+    }
+    fewerStoriesWarning = preparedMeta.length < maxStoriesReq
+      ? `⚠️ Requested ${maxStoriesReq} stories, but only ${preparedMeta.length} had enough details after filtering thin stories; continuing with ${preparedMeta.length}.`
+      : '';
+    if (fewerStoriesWarning) {
+      console.warn(fewerStoriesWarning);
+    }
 
     const narrationByIdx = new Map();
     const usedOpenings = [];
@@ -1382,59 +1394,12 @@ async function main() {
     }
     const wordCount = anchorScript.split(/\s+/).filter(Boolean).length;
 
-    const ogCandidate = details.ogImage || (isCleanImageUrl(item.image) ? item.image : '');
-    const skipImages = process.argv.includes('--skip-images');
-    let localImages = [];
-    let imageSource = skipImages ? 'Deferred to Review Bundle' : 'Python Image Selector';
-    let namedEntities = [];
-    let imageDetails = [];
-    let beatAudit = [];
-    let searchQuery = '';
-
-    if (!isExtremeSensitive && !skipImages) {
-      try {
-        const fullSummaryForImage = [anchorScript, cleanDesc].filter(Boolean).join('\n');
-        const pyArgs = [
-          path.join(workDir, 'image_selector.py'),
-          '--headline', cleanHeadline,
-          '--summary', fullSummaryForImage,
-          '--story-id', String(idx + 1),
-          '--out-dir', imagesDir
-        ];
-        if (ogCandidate) {
-          pyArgs.push('--og-image', ogCandidate);
-        }
-        const pyOut = execFileSync(process.platform === 'win32' ? 'py' : 'python3', pyArgs, { encoding: 'utf8', timeout: 360000 });
-        const match = pyOut.match(/SELECTED_JSON:(\[.*\])/);
-        if (match) {
-          const absList = JSON.parse(match[1]);
-          localImages = absList.map((p) => 'images/' + path.basename(p));
-          imageSource = localImages.some((p) => p.includes('_slide.jpg')) ? 'Headline Slide' : 'Python AI Selector';
-        }
-        const metaMatch = pyOut.match(/META_JSON:(\{.*\})/);
-        if (metaMatch) {
-          const metaObj = JSON.parse(metaMatch[1]);
-          namedEntities = metaObj.named_entities || [];
-          imageDetails = metaObj.image_details || [];
-          beatAudit = metaObj.beat_audit || [];
-        }
-      } catch (err) {
-        console.error(`image_selector.py failed for story ${idx + 1}:`, err.message);
-      }
-    }
-
-    if (localImages.length === 0) {
-      const defaultNews = path.join(imagesDir, 'default-news.jpg');
-      if (!fs.existsSync(defaultNews)) {
-        execFileSync(
-          'ffmpeg',
-          ['-y', '-f', 'lavfi', '-i', 'color=c=#061838:s=1920x1080:d=1', '-frames:v', '1', '-q:v', '2', defaultNews],
-          { stdio: 'ignore' }
-        );
-      }
-      localImages = ['images/default-news.jpg'];
-      imageSource = 'Safe Fallback';
-    }
+    const localImages = [];
+    const imageSource = 'Manual Upload';
+    const namedEntities = [];
+    const imageDetails = [];
+    const beatAudit = [];
+    const searchQuery = '';
 
     const normHead = cleanHeadline.toLowerCase().slice(0, 35);
 
@@ -1468,13 +1433,13 @@ async function main() {
       duration: 15,
       category: orderObj.label,
       location: loc,
-      credit: `फोटो/स्रोत: ${item.sourceName}`,
+      credit: `स्रोत: ${item.sourceName}`,
       sourceName: item.sourceName,
       sourceUrl: item.sourceUrl,
       sourceFacts: (details.bodyText || cleanDesc || '').slice(0, 1200),
       publishedAt: item.publishedAt,
-      ogImage: ogCandidate,
-      imageMode: 'photo',
+      ogImage: '',
+      imageMode: 'manual',
       imageSource,
       namedEntities,
       imageDetails,
@@ -1766,8 +1731,10 @@ async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
     picked.push({
       headline: rawH,
       description: stripMetaPhrases(item.description || ''),
-      ogImage: item.ogImage || '',
-      images: (matchStory && Array.isArray(matchStory.images) && matchStory.images.length) ? matchStory.images : (item.ogImage ? [item.ogImage] : [])
+      sourceUrl: item.sourceUrl || '',
+      sourceName: item.sourceName || '',
+      publishedAt: item.publishedAt || '',
+      images: []
     });
     if (picked.length >= maxShorts) break;
   }
@@ -1788,7 +1755,10 @@ async function buildPanIndiaShorts(orderedResults, finalStories, istDate) {
       anchorScript: baseScript,
       emotion: /क्राइम|ठगी|हत्या|अलर्ट/i.test(p.headline) ? 'aggressive' : 'normal',
       bottomText: meta.bottomText,
-      images: p.images,
+      sourceUrl: p.sourceUrl || '',
+      sourceName: p.sourceName || '',
+      publishedAt: p.publishedAt || '',
+      images: [],
       ytTitle: `${hShort} #Shorts #NewsYatra`.slice(0, 95),
       ytDescription: `${p.headline}\n\n${p.description || ''}\n\n#Shorts #NewsYatra #HindiNews #BreakingNews #IndiaNews`,
       ytTags: 'Shorts, News Yatra, Hindi News, Breaking News, India News, Viral News',
@@ -1932,6 +1902,53 @@ function shouldIncludeMorningSpecial(env = process.env) {
   fs.writeFileSync(path.join(ctx.runDir, 'manifest.json'), JSON.stringify(out.manifest, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'slots_manifest.json'), JSON.stringify({ batch_id: batchId, istDate: ctx.istDate, session: sessionKey, slots: slotsManifest }, null, 2) + '\n', 'utf8');
   fs.writeFileSync(path.join(ctx.runDir, 'shorts.json'), JSON.stringify({ batch_id: batchId, istDate: ctx.istDate, session: sessionKey, shorts }, null, 2) + '\n', 'utf8');
+  const reviewDataOut = {
+    batch_id: batchId,
+    istDate: ctx.istDate,
+    session: sessionKey,
+    status: 'audio_pending',
+    ytTitle: seoMeta.ytTitle,
+    ytDescription: seoMeta.ytDescription,
+    ytTags: seoMeta.ytTags,
+    slotsManifest,
+    manifest: out.manifest,
+    stories: finalStories.map((st) => ({
+      id: st.id,
+      story_id: st.story_id,
+      slotKey: st.slotKey || 'slot01',
+      slotLabel: st.slotLabel || '',
+      headline: st.headline,
+      category: st.category || '',
+      story_type: st.story_type || 'general_issue',
+      who: st.who || st.location || '',
+      where: st.where || st.location || '',
+      what: st.what || st.headline || '',
+      sourceUrl: st.sourceUrl || '',
+      sourceName: st.sourceName || '',
+      publishedAt: st.publishedAt || '',
+      sourceFacts: st.sourceFacts || st.description || '',
+      script: st.anchorScript || '',
+      script_hash: out.manifest.items[st.story_id]?.script_hash || '',
+      scenes: [],
+      images: []
+    })),
+    shorts: shorts.map((sh) => ({
+      id: sh.id,
+      story_id: sh.story_id,
+      headline: sh.headline,
+      category: sh.category || '',
+      sourceUrl: sh.sourceUrl || '',
+      sourceName: sh.sourceName || '',
+      publishedAt: sh.publishedAt || '',
+      script: sh.script || sh.anchorScript || '',
+      script_hash: out.manifest.items[sh.story_id]?.script_hash || '',
+      images: [],
+      approved: false
+    }))
+  };
+  fs.writeFileSync(path.join(workDir, 'review_data.json'), JSON.stringify(reviewDataOut, null, 2) + '\n', 'utf8');
+  fs.writeFileSync(path.join(ctx.runDir, 'review_data.json'), JSON.stringify(reviewDataOut, null, 2) + '\n', 'utf8');
+
   recordSeenNews(finalStories, SEEN_NEWS_PATH, ctx.istDate);
   const previewLines = finalStories.map((s, i) => (
     `=== ${i + 1}. [${s.story_id}] ${s.headline} (${s.sourceName || 'Source'}) ===\n` +
@@ -1943,8 +1960,9 @@ function shouldIncludeMorningSpecial(env = process.env) {
   console.log(`Fetched ${finalStories.length} stories across ${slotsManifest.length} slots + ${shorts.length} Pan-India shorts -> ${ctx.runDir}/stories.json (session: ${sessionKey}, Gemini AI: ${GEMINI_KEYS.length ? `ON (${GEMINI_KEYS.length} key(s))` : 'OFF'})`);
   console.log(`[LLM Summary] Stories processed: ${finalStories.length} (+ ${shorts.length} shorts) | Total LLM calls: ${totalLlmCalls} (Gemini: ${geminiLlmCalls}, Groq: ${groqLlmCalls})`);
   const skippedNote = skippedThinStories.length ? `\n⚠️ Skipped ${skippedThinStories.length} thin stories (too few details): ${skippedThinStories.slice(0, 3).map((x) => x.headline).join(' | ')}` : '';
+  const warnNote = fewerStoriesWarning ? `\n${fewerStoriesWarning}` : '';
   await notifyTelegram(
-    `Scripts DONE [${sessionKey}]: ${finalStories.length} scripts ready across ${slotsManifest.length} slots. Starting Kaggle IndicF5 audio generation...${skippedNote}`
+    `Scripts DONE [${sessionKey}]: ${finalStories.length} scripts ready across ${slotsManifest.length} slots.${warnNote}${skippedNote}`
   );
   for (const s of finalStories) {
     console.log(`  [${s.id}] (${s.imageMode}) ${s.headline}`);

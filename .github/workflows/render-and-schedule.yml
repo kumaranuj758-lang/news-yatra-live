@@ -292,6 +292,19 @@ jobs:
                 console.log('Skipping slot ' + m.slotKey + ' (status=' + approvalStatus + ').');
                 continue;
               }
+              const { verifySlotPhotosReady } = require('./build-video');
+              const storyPhotos = fData.storyPhotos || {};
+              const slotStories = (sData.stories || [])
+                .filter((st) => st.slotKey === m.slotKey && !st.dropped)
+                .map((st) => {
+                  const sid = getItemStoryId(st);
+                  return { ...st, images: storyPhotos[sid] || st.images || [] };
+                });
+              const photoChk = verifySlotPhotosReady(slotStories, process.cwd());
+              if (!photoChk.ok) {
+                console.error('BLOCKED slot ' + m.slotKey + ': missing manual photos for non-dropped stories:', photoChk.missingIds.join(', '));
+                continue;
+              }
               const pad = (n) => String(n).padStart(2, '0');
               const sHr = Number(m.startHr ?? (6 + idx * 3));
               const eHr = Number(m.endHr ?? (sHr + 3));

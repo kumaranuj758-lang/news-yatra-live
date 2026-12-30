@@ -370,6 +370,127 @@ window.__REVIEW_DATA__ = null;
     let slotApprovalsState = {};
     let shortApprovalsState = {};
     let shortsListState = [];
+    let manualPhotosState = {};
+
+    function getPhotoDocId(batchId, storyId) {
+      return `${String(batchId || '').trim()}__${String(storyId || '').trim()}`;
+    }
+
+    async function compressImageInBrowser(file, maxWidth = 1280) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const scale = img.width > maxWidth ? (maxWidth / img.width) : 1;
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          let dataUrl = canvas.toDataURL('image/jpeg', 0.72);
+          if (dataUrl.length > 720000) {
+            dataUrl = canvas.toDataURL('image/jpeg', 0.55);
+          }
+          resolve({ dataUrl, width: w, height: h, sizeBytes: Math.round((dataUrl.length * 3) / 4) });
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('Could not decode image file'));
+        };
+        img.src = url;
+      });
+    }
+
+    async function uploadManualPhoto(storyId, kind, inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || !storyId) {
+        alert('Missing batch_id or story_id');
+        return;
+      }
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = `📷 ${storyId} के लिए फोटो कंप्रेस और अपलोड हो रही है...`;
+      try {
+        const { dataUrl, width, height, sizeBytes } = await compressImageInBrowser(file);
+        manualPhotosState[storyId] = { batch_id: batchId, story_id: storyId, kind, dataUrl, width, height, sizeBytes };
+        if (location.protocol.startsWith('http') && !IS_LOCAL_SERVER) {
+          const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+          const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+          if (!idToken) throw new Error('Please sign in with Firebase Admin Auth first.');
+          const docId = getPhotoDocId(batchId, storyId);
+          const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`;
+          const res = await fetch(url, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({
+              fields: {
+                batch_id: toFirestoreValue(batchId),
+                story_id: toFirestoreValue(storyId),
+                kind: toFirestoreValue(kind),
+                mimeType: toFirestoreValue('image/jpeg'),
+                dataUrl: toFirestoreValue(dataUrl),
+                sizeBytes: toFirestoreValue(sizeBytes),
+                updatedAt: toFirestoreValue(new Date().toISOString())
+              }
+            })
+          });
+          if (!res.ok) throw new Error(`Photo save HTTP ${res.status}`);
+        }
+        renderShortsReview();
+        render();
+        if (statusEl) statusEl.textContent = `✅ फोटो सेव हो गई (${storyId}, ${Math.round(sizeBytes / 1024)} KB)`;
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Photo Upload Error: ' + err.message;
+      }
+    }
+
+    async function deleteManualPhoto(storyId) {
+      const batchId = String(reviewData?.batch_id || '').trim();
+      delete manualPhotosState[storyId];
+      if (location.protocol.startsWith('http') && !IS_LOCAL_SERVER && batchId) {
+        const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+        const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+        if (idToken) {
+          const docId = getPhotoDocId(batchId, storyId);
+          await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${idToken}` }
+          }).catch(() => {});
+        }
+      }
+      renderShortsReview();
+      render();
+    }
+
+    async function loadManualPhotosFromFirestore() {
+      if (IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
+      const batchId = String(reviewData?.batch_id || '').trim();
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!batchId || !idToken) return;
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const items = [
+        ...(reviewData?.stories || []).map((s) => ({ sid: s.story_id || String(s.id || ''), kind: 'story' })),
+        ...(shortsListState || []).map((sh) => ({ sid: sh.story_id || sh.id, kind: 'short' }))
+      ].filter((x) => x.sid);
+      await Promise.all(items.map(async ({ sid, kind }) => {
+        try {
+          const docId = getPhotoDocId(batchId, sid);
+          const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`, {
+            headers: { Authorization: `Bearer ${idToken}` }
+          });
+          if (!res.ok) return;
+          const doc = await res.json();
+          const dataUrl = doc?.fields?.dataUrl?.stringValue || '';
+          if (dataUrl) manualPhotosState[sid] = { batch_id: batchId, story_id: sid, kind, dataUrl };
+        } catch {}
+      }));
+      renderShortsReview();
+      render();
+    }
     const IS_LOCAL_SERVER = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3456';
 
     function localAuthHeaders(extra = {}) {
@@ -771,13 +892,32 @@ window.__REVIEW_DATA__ = null;
           ${shortsListState.map((sh, i) => {
             const st = shortApprovalsState[sh.id]?.status || (sh.approved ? 'approved' : 'pending');
             const audioSrc = sh.audioFile || '';
+            const shUrl = String(sh.sourceUrl || sh.canonical_url || sh.url || sh.source_url || '').trim();
+            const shPub = sh.publishedAt ? ` | 🕒 ${sh.publishedAt}` : '';
+            const shSrcMeta = `${sh.sourceName || 'Source'}${shPub}`;
+            const shSrcHtml = /^https?:\/\//i.test(shUrl)
+              ? `<div style="font-size:12px;color:#94a3b8;">🔗 <a href="${shUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;text-decoration:underline;">${shUrl}</a> (${shSrcMeta})</div>`
+              : (sh.sourceName || sh.publishedAt ? `<div style="font-size:12px;color:#94a3b8;">📰 ${shSrcMeta}</div>` : '');
             return `
               <div style="border-top:1px solid #1e3a8a;padding:10px 0;display:flex;flex-direction:column;gap:6px;">
                 <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
                   <strong>${i + 1}. [${sh.id}] ${sh.headline || ''}</strong>
                   <span class="badge">${st === 'approved' ? '✓ Approved' : st === 'rejected' ? '✕ Rejected' : '🕒 Pending'}</span>
                 </div>
-                <div style="font-size:12px;color:#cbd5e1;">${sh.script || sh.summary || ''}</div>
+                <div style="font-size:13px;color:#e2e8f0;background:#0f172a;padding:8px;border-radius:6px;">${sh.script || sh.summary || ''}</div>
+                ${shSrcHtml}
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0b132b;padding:8px;border-radius:6px;border:1px solid #1e3a8a;">
+                  ${manualPhotosState[sh.story_id || sh.id]?.dataUrl
+                    ? `<img src="${manualPhotosState[sh.story_id || sh.id].dataUrl}" style="width:90px;height:60px;object-fit:cover;border-radius:4px;" />`
+                    : `<span style="font-size:11px;color:#fca5a5;">⚠️ Photo missing (${sh.story_id || sh.id})</span>`}
+                  <label style="font-size:11px;background:#1d4ed8;color:#fff;padding:5px 9px;border-radius:4px;cursor:pointer;">
+                    ${manualPhotosState[sh.story_id || sh.id]?.dataUrl ? '🔄 Replace Photo' : '📷 Upload Photo'}
+                    <input type="file" accept="image/*" style="display:none;" onchange="uploadManualPhoto('${sh.story_id || sh.id}', 'short', this)" />
+                  </label>
+                  ${manualPhotosState[sh.story_id || sh.id]?.dataUrl
+                    ? `<button class="btn-flag" onclick="deleteManualPhoto('${sh.story_id || sh.id}')">🗑 Delete</button>`
+                    : ''}
+                </div>
                 ${audioSrc ? `<audio controls preload="metadata" src="${audioSrc}" style="width:100%;max-width:460px;"></audio>` : `<span style="font-size:11px;color:#fca5a5;">Audio pending</span>`}
                 <div style="display:flex;gap:8px;">
                   <button class="btn-approve ${st === 'approved' ? 'active' : ''}" onclick="setShortApproval('${sh.id}', 'approved')">✓ Approve Short</button>
@@ -927,6 +1067,7 @@ window.__REVIEW_DATA__ = null;
         }
         renderSlotsControlBar();
         renderShortsReview();
+        loadManualPhotosFromFirestore();
         if (zipUrl) {
           const banner = document.getElementById('zip-download-banner');
           const link = document.getElementById('zip-download-link');
@@ -965,19 +1106,19 @@ window.__REVIEW_DATA__ = null;
         const card = document.createElement('div');
         card.className = 'story-card';
         const srcUrl = String(story.sourceUrl || story.canonical_url || story.url || story.source_url || '').trim();
-        const srcLinkHtml = /^https?:\/\//i.test(srcUrl)
-          ? `<a href="${srcUrl}" target="_blank" rel="noopener noreferrer" class="badge" style="background:#0f766e;color:#fff;text-decoration:none;">🔗 सोर्स वेरीफाई करें</a>`
-          : '';
+        const pubText = story.publishedAt ? ` | 🕒 ${story.publishedAt}` : '';
+        const srcMetaLabel = `${story.sourceName || 'Source'}${pubText}`;
+        const srcBelowHtml = /^https?:\/\//i.test(srcUrl)
+          ? `<div style="font-size:12px;color:#cbd5e1;margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:6px;border:1px solid #1e3a8a;">🔗 <strong>स्रोत (${srcMetaLabel}):</strong> <a href="${srcUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;text-decoration:underline;word-break:break-all;">${srcUrl}</a></div>`
+          : `<div style="font-size:12px;color:#94a3b8;margin:6px 0;">📰 <strong>स्रोत:</strong> ${srcMetaLabel}</div>`;
         card.innerHTML = `
           <div class="story-head">
             <div class="story-title">${sIdx + 1}. ${story.headline}</div>
             <div class="badges">
               <span class="badge type">${story.story_type}</span>
               <span class="badge">${story.category || 'खबर'}</span>
-              ${srcLinkHtml}
             </div>
           </div>
-          <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}${story.sourceName ? ` &nbsp;|&nbsp; <strong>स्रोत:</strong> ${story.sourceName}` : ''}</div>
           ${(story.script || story.sourceFacts) ? `
             <details class="script-box" open>
               <summary>स्क्रिप्ट और स्रोत तथ्य (Script vs Source Facts)</summary>
@@ -987,7 +1128,21 @@ window.__REVIEW_DATA__ = null;
               </div>
             </details>
           ` : ''}
+          ${srcBelowHtml}
+          <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>
           <div class="scenes-grid" id="grid-${sIdx}"></div>
+          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#0b132b;border-radius:6px;border:1px solid #1e3a8a;">
+            ${manualPhotosState[story.story_id || story.id]?.dataUrl
+              ? `<img src="${manualPhotosState[story.story_id || story.id].dataUrl}" style="width:120px;height:68px;object-fit:cover;border-radius:4px;" />`
+              : `<span style="font-size:12px;color:#fca5a5;">⚠️ Photo missing (${story.story_id || story.id})</span>`}
+            <label style="font-size:12px;background:#1d4ed8;color:#fff;padding:6px 10px;border-radius:4px;cursor:pointer;">
+              ${manualPhotosState[story.story_id || story.id]?.dataUrl ? '🔄 Replace Photo' : '📷 Upload Photo'}
+              <input type="file" accept="image/*" style="display:none;" onchange="uploadManualPhoto('${story.story_id || story.id}', 'story', this)" />
+            </label>
+            ${manualPhotosState[story.story_id || story.id]?.dataUrl
+              ? `<button class="btn-flag" onclick="deleteManualPhoto('${story.story_id || story.id}')">🗑 Delete</button>`
+              : ''}
+          </div>
           ${story.audioFile ? `
             <div class="audio-panel">
               <audio id="audio-${sIdx}" controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>

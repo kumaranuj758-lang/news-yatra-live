@@ -331,11 +331,13 @@ async function main() {
   if (fs.existsSync(finalPath)) {
     const finalData = JSON.parse(fs.readFileSync(finalPath, 'utf8'));
     const bySid = new Map((finalData.stories || []).map((s) => [getItemStoryId(s) || s.id, s.images]));
+    const storyPhotos = finalData.storyPhotos || {};
     for (const st of allStories) {
-      const approvedImgs = bySid.get(getItemStoryId(st) || st.id);
-      if (Array.isArray(approvedImgs) && approvedImgs.length) st.images = approvedImgs;
+      const sid = getItemStoryId(st) || st.id;
+      const manualImgs = storyPhotos[sid] || bySid.get(sid);
+      if (Array.isArray(manualImgs) && manualImgs.length) st.images = manualImgs;
     }
-    console.log('Loaded approved image selections from selected_final.json');
+    console.log('Loaded approved/manual image selections from selected_final.json');
   }
 
   const startArg = process.argv.find((a) => a.startsWith('--start='));
@@ -348,12 +350,20 @@ async function main() {
   const themeColor = themeColorArg ? themeColorArg.split('=')[1].trim() : '';
   const startIdx = Math.max(0, Number(startArg ? startArg.split('=')[1] : 0) || 0);
   const limitCount = limitArg ? Math.max(1, Number(limitArg.split('=')[1]) || 0) : 0;
-  const stories = shortIdFilter
+  const rawSlice = shortIdFilter
     ? allStories.filter((s) => (getItemStoryId(s) || s.id) === shortIdFilter)
     : (slotKeyFilter
       ? allStories.filter((s) => s.slotKey === slotKeyFilter)
       : (limitCount > 0 ? allStories.slice(startIdx, startIdx + limitCount) : allStories.slice(startIdx)));
-  if (!stories.length) throw new Error(`No stories in slice shortId=${shortIdFilter || 'none'} slotKey=${slotKeyFilter || 'none'} start=${startIdx} limit=${limitCount}`);
+  const stories = rawSlice.filter((s) => !s.dropped);
+  if (!stories.length) throw new Error(`No non-dropped stories in slice shortId=${shortIdFilter || 'none'} slotKey=${slotKeyFilter || 'none'} start=${startIdx} limit=${limitCount}`);
+
+  if (!process.argv.includes('--allow-missing-photos')) {
+    const photoCheck = verifySlotPhotosReady(stories, workDir);
+    if (!photoCheck.ok) {
+      throw new Error(`Missing manual photos for non-dropped items in batch_id=${batchId}: [${photoCheck.missingIds.join(', ')}]`);
+    }
+  }
 
   const manifestPath = [path.join(ctx.runDir, 'manifest.json'), path.join(workDir, 'manifest.json')].find((p) => fs.existsSync(p));
   const manifestObj = manifestPath ? JSON.parse(fs.readFileSync(manifestPath, 'utf8')) : data.manifest;
@@ -626,6 +636,18 @@ async function main() {
   console.log(`[${formatIST()}] Successfully merged final video:`, outputMp4);
 }
 
+function verifySlotPhotosReady(stories = [], workDir = __dirname) {
+  const missingIds = [];
+  for (const s of stories) {
+    if (!s || s.dropped) continue;
+    const sid = getItemStoryId(s) || String(s.id || '');
+    const imgs = Array.isArray(s.images) ? s.images.filter(Boolean) : [];
+    const hasFile = imgs.some((img) => fs.existsSync(path.resolve(workDir, String(img))));
+    if (!hasFile) missingIds.push(sid || '(unknown)');
+  }
+  return { ok: missingIds.length === 0, missingIds };
+}
+
 if (require.main === module) {
   main().catch((err) => {
     console.error(err);
@@ -633,4 +655,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildInnerBumperFfmpegArgs };
+module.exports = { buildInnerBumperFfmpegArgs, verifySlotPhotosReady };

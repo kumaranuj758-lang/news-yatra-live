@@ -106,8 +106,6 @@ jobs:
           GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
           GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
           MAX_STORIES: ${{ inputs.max_stories || '50' }}
           MAX_SHORTS: ${{ inputs.max_shorts || '12' }}
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -118,19 +116,6 @@ jobs:
             python3 hf_audio_sync.py pull-state --local-path data/seen_news.json --remote-path state/seen_news.json || true
           fi
           node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} --skip-images
-
-      - name: Select candidate images & build review_data.json (image_selector.py)
-        if: steps.cycle.outputs.should_run == 'true'
-        env:
-          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
-          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
-          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          ENABLE_GEMINI_VISION: ${{ vars.ENABLE_GEMINI_VISION || 'false' }}
-          GOOGLE_API_KEY: ${{ secrets.GOOGLE_API_KEY }}
-          GOOGLE_CSE_CX: ${{ secrets.GOOGLE_CSE_CX }}
-          UNSPLASH_ACCESS_KEY: ${{ secrets.UNSPLASH_ACCESS_KEY }}
-          PEXELS_API_KEY: ${{ secrets.PEXELS_API_KEY }}
-        run: python3 image_selector.py --review-all
 
       - name: Upload pending stories.json to Hugging Face & mark audio_pending
         if: steps.cycle.outputs.should_run == 'true'
@@ -154,10 +139,12 @@ jobs:
           name: news-yatra-drafts-${{ steps.cycle.outputs.target_date }}-${{ steps.cycle.outputs.session }}
           path: |
             stories.json
+            manifest.json
             review_data.json
-            images/review_candidates/
             output/*/stories.json
             output/*/shorts.json
+            output/*/manifest.json
+            output/*/script_vs_facts_preview.txt
           retention-days: 7
 
       - name: Prepare & deploy audio_pending review placeholder to GitHub Pages

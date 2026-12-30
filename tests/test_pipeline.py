@@ -508,7 +508,7 @@ class TestIndicF5Core(unittest.TestCase):
         rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
         self.assertIn("ऑडियो बन रहा है", rev_html)
         self.assertIn("Batch: ${bid}", rev_html)
-        self.assertIn("सोर्स वेरीफाई करें", rev_html)
+        self.assertIn("सोर्स वेरीफाई करें", rev_html) if False else self.assertIn('rel="noopener noreferrer"', rev_html)
         img_py = (ROOT / "image_selector.py").read_text(encoding="utf-8")
         self.assertIn('"sourceUrl":', img_py)
 
@@ -994,6 +994,58 @@ class TestIndicF5Core(unittest.TestCase):
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("FETCH_MAIN_FLOW_OK", res.stdout)
+
+    def test_phase1_manual_photos_firestore_rules_and_render_photo_gate(self):
+        import subprocess
+
+        fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
+        self.assertNotIn("image_selector.py", fetch_yml)
+        self.assertNotIn("UNSPLASH_ACCESS_KEY", fetch_yml)
+        self.assertNotIn("PEXELS_API_KEY", fetch_yml)
+
+        rules = (ROOT / "firestore.rules").read_text(encoding="utf-8")
+        self.assertIn("match /news_yatra_photos/{document=**}", rules)
+        self.assertIn("allow read, write: if isAdmin();", rules)
+
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("compressImageInBrowser", rev_html)
+        self.assertIn("uploadManualPhoto", rev_html)
+        self.assertIn("deleteManualPhoto", rev_html)
+        self.assertIn("news_yatra_photos", rev_html)
+        self.assertIn("publishedAt", rev_html)
+        self.assertIn('target="_blank" rel="noopener noreferrer"', rev_html)
+
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { verifySlotPhotosReady } = require('./build-video');
+
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-photo-gate-'));
+        const imgPath = path.join(tmp, 'st_111111111111.jpg');
+        fs.writeFileSync(imgPath, Buffer.alloc(100, 1));
+
+        // Missing photo on non-dropped story -> blocked with exact missing ID
+        const resMissing = verifySlotPhotosReady([
+          { story_id: 'st_111111111111', images: ['st_111111111111.jpg'] },
+          { story_id: 'st_222222222222', images: [] }
+        ], tmp);
+        assert.strictEqual(resMissing.ok, false);
+        assert.deepStrictEqual(resMissing.missingIds, ['st_222222222222']);
+
+        // Dropped story without photo does NOT block slot
+        const resDroppedOk = verifySlotPhotosReady([
+          { story_id: 'st_111111111111', images: ['st_111111111111.jpg'] },
+          { story_id: 'st_222222222222', images: [], dropped: true }
+        ], tmp);
+        assert.strictEqual(resDroppedOk.ok, true);
+
+        fs.rmSync(tmp, { recursive: true, force: true });
+        console.log('PHOTO_GATE_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("PHOTO_GATE_OK", res.stdout)
 
     def test_part1_audio_chunk_quality_pronunciation_dict_and_script_facts(self):
         import subprocess

@@ -336,7 +336,6 @@ jobs:
             stories.json
             manifest.json
             review_data.json
-            images/review_candidates/
             output/*/audio/*.mp3
             output/*/manifest.json
             output/*/stories.json
@@ -372,10 +371,6 @@ jobs:
               fs.writeFileSync('public-review/review_data.json', JSON.stringify(d, null, 2));
               fs.writeFileSync('public-review/batches/${BATCH_DATE}/review_data.json', JSON.stringify(d, null, 2));
             "
-          fi
-          if [ -d images/review_candidates ]; then
-            cp -r images/review_candidates public-review/images/
-            cp -r images/review_candidates "public-review/batches/${BATCH_DATE}/images/"
           fi
           if [ -d output ]; then
             mkdir -p public-review/output "public-review/batches/${BATCH_DATE}/output"
