@@ -66,6 +66,7 @@ jobs:
           python3 hf_audio_sync.py pull-pending --stories full_stories.json --session="$SESSION" --batch-id="$BATCH_ID"
           node -e "
             const fs = require('fs');
+            const { buildManifest } = require('./batch-manifest');
             const full = JSON.parse(fs.readFileSync('full_stories.json', 'utf8'));
             const limit = Math.max(1, Number(process.argv[1] || 5));
             const picked = (full.stories || []).slice(0, limit).map((st, i) => ({
@@ -92,7 +93,9 @@ jobs:
               shorts: [],
               slotsManifest: [slotMeta]
             };
+            out.manifest = buildManifest(out);
             fs.writeFileSync('stories.json', JSON.stringify(out, null, 2), 'utf8');
+            fs.writeFileSync('manifest.json', JSON.stringify(out.manifest, null, 2), 'utf8');
             fs.writeFileSync('selected_final.json', JSON.stringify({
               batch_id: testBatchId,
               status: 'approved',
@@ -110,6 +113,7 @@ jobs:
           BATCH_ID=$(node -e "console.log(require('./stories.json').batch_id)")
           mkdir -p "output/${BATCH_ID}/audio"
           python3 scripts/fish_audio_tts.py --stories stories.json --out-dir "output/${BATCH_ID}/audio"
+          node generate-audio.js --session=${{ inputs.session || 'round2' }} --date=2026-12-31 --batch-id="$BATCH_ID" --durations-only
           ls -lh "output/${BATCH_ID}/audio"
 
       - name: Generate 1280x720 2x2 YouTube Thumbnail
