@@ -103,11 +103,52 @@ def find_ready_slots(queue_items, played_state, now_ms, queue_dir):
     return ready
 
 
-def build_rtmp_ffmpeg_cmd(video_path, rtmp_url):
+def probe_stream_compatible(video_path):
+    try:
+        res = subprocess.run(
+            [
+                "ffprobe", "-v", "error",
+                "-show_entries", "stream=codec_type,codec_name,width,height,r_frame_rate,sample_rate",
+                "-of", "json", video_path,
+            ],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=True,
+        )
+        info = json.loads(res.stdout or "{}")
+        streams = info.get("streams") or []
+        v = next((s for s in streams if s.get("codec_type") == "video"), None)
+        a = next((s for s in streams if s.get("codec_type") == "audio"), None)
+        if not v or not a:
+            return False
+        if v.get("codec_name") != "h264" or a.get("codec_name") != "aac":
+            return False
+        if str(a.get("sample_rate") or "") != "44100":
+            return False
+        if int(v.get("height") or 0) > 1080:
+            return False
+        fps_raw = str(v.get("r_frame_rate") or "30/1")
+        num, _, den = fps_raw.partition("/")
+        fps = float(num) / float(den or 1) if float(den or 1) else 0.0
+        return 24.0 <= fps <= 60.0
+    except Exception:
+        return False
+
+
+def build_rtmp_ffmpeg_cmd(video_path, rtmp_url, use_copy=None):
+    if use_copy is None:
+        use_copy = probe_stream_compatible(video_path)
+    if use_copy:
+        return (
+            f'ffmpeg -hide_banner -loglevel warning -stats -re -stream_loop -1 -i {shlex.quote(video_path)} '
+            f'-c:v copy -c:a copy -f flv {shlex.quote(rtmp_url)}'
+        )
     return (
-        f'ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i {shlex.quote(video_path)} '
-        '-c:v libx264 -preset veryfast -tune zerolatency -vf "scale=1280:720" '
-        '-r 30 -g 60 -b:v 2500k -maxrate 2500k -bufsize 5000k '
+        f'ffmpeg -hide_banner -loglevel warning -stats -re -stream_loop -1 -i {shlex.quote(video_path)} '
+        '-c:v libx264 -preset ultrafast -tune zerolatency '
+        '-b:v 2500k -minrate 2500k -maxrate 2500k -bufsize 5000k '
+        '-g 60 -keyint_min 60 -sc_threshold 0 '
         f'-c:a aac -b:a 128k -ar 44100 -f flv {shlex.quote(rtmp_url)}'
     )
 

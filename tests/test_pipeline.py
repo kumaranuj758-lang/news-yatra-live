@@ -469,8 +469,9 @@ class TestIndicF5Core(unittest.TestCase):
     def test_oracle_rtmp_low_cpu_and_regional_filter_and_youtube_seo(self):
         import subprocess
         player_src = (ROOT / "scripts" / "oracle_slot_player.py").read_text(encoding="utf-8")
-        self.assertIn("-preset veryfast -tune zerolatency -vf \"scale=1280:720\"", player_src)
-        self.assertIn("-b:v 2500k -maxrate 2500k -bufsize 5000k", player_src)
+        self.assertIn("-c:v copy -c:a copy -f flv", player_src)
+        self.assertIn("-preset ultrafast -tune zerolatency", player_src)
+        self.assertIn("-b:v 2500k -minrate 2500k -maxrate 2500k -bufsize 5000k", player_src)
         self.assertIn("pkill", player_src)
 
         js = r"""
