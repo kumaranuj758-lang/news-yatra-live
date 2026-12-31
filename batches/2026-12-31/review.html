@@ -1175,7 +1175,7 @@ window.__REVIEW_DATA__ = null;
               <label>स्क्रिप्ट (Hindi Anchor Script):</label>
               <textarea rows="3" id="edit-script-${sIdx}">${story.script || ''}</textarea>
               <label>Image Query (English, optional):</label>
-              <input type="text" id="edit-query-${sIdx}" value="${(story.imageQuery || '').replace(/"/g, '&quot;')}" placeholder="e.g. Ranchi Jharkhand school students" />
+              <input type="text" id="edit-query-${sIdx}" value="${(story.imageQuery || '').replace(/"/g, '&quot;')}" placeholder="e.g. Patna Bihar Ranchi Jharkhand school students" />
               <div style="display:flex;gap:8px;">
                 <button class="btn-approve active" onclick="saveStoryEdit(${sIdx})">सेव करें (Save)</button>
                 <button class="btn-util" onclick="toggleEditPanel(${sIdx})">रद्द करें</button>
