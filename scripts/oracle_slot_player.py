@@ -14,6 +14,26 @@ IST = timezone(timedelta(hours=5, minutes=30))
 DEFAULT_QUEUE_PATH = "/home/ubuntu/news_yatra/queue/live_queue.json"
 
 
+def load_dotenv_if_present():
+    repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+    env_path = os.path.join(repo_root, ".env")
+    if not os.path.isfile(env_path):
+        return
+    try:
+        with open(env_path, "r", encoding="utf-8") as fh:
+            for line in fh:
+                s = line.strip()
+                if not s or s.startswith("#") or "=" not in s:
+                    continue
+                k, v = s.split("=", 1)
+                k = k.strip()
+                v = v.strip().strip('"').strip("'")
+                if k and k not in os.environ:
+                    os.environ[k] = v
+    except OSError:
+        pass
+
+
 def load_json(path, default):
     if not os.path.exists(path):
         return default
@@ -128,7 +148,17 @@ def trigger_slot(slot_info, play_cmd_template="", current_slot_path=None):
     elif rtmp_url:
         stop_duplicate_ffmpeg_processes()
         cmd_str = build_rtmp_ffmpeg_cmd(video_path, rtmp_url)
-        subprocess.run(cmd_str, shell=True, check=True)
+        repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        log_path = os.path.join(repo_root, "live.log")
+        with open(log_path, "ab") as log_fh:
+            proc = subprocess.Popen(
+                cmd_str,
+                shell=True,
+                stdout=log_fh,
+                stderr=subprocess.STDOUT,
+                start_new_session=True,
+            )
+        print(f"[{now_ist}] [RTMP] Started ffmpeg PID={proc.pid} -> {log_path}", flush=True)
 
 
 def find_overnight_replay_candidates(queue_items, queue_dir):
@@ -228,6 +258,7 @@ def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
 
 
 def main():
+    load_dotenv_if_present()
     parser = argparse.ArgumentParser(description="Oracle VPS exact-time IST slot player")
     parser.add_argument("--queue-path", default=os.environ.get("ORACLE_QUEUE_PATH", DEFAULT_QUEUE_PATH))
     parser.add_argument("--state-path", default=os.environ.get("ORACLE_STATE_PATH", ""))

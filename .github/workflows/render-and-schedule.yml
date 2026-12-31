@@ -11,6 +11,9 @@ on:
         type: choice
         options:
           - daily
+          - round1
+          - round2
+          - round3
           - morning
           - afternoon
           - evening
@@ -24,6 +27,11 @@ on:
         required: false
         default: true
         type: boolean
+      test_limit:
+        description: "Optional max stories/videos for manual 2-video E2E test (blank = full batch)"
+        required: false
+        default: ""
+        type: string
       batch_date:
         description: "Batch IST date YYYY-MM-DD (blank = use latest draft artifact)"
         required: false
@@ -234,6 +242,67 @@ jobs:
             console.log('Verified all', (d.stories || []).length, 'story MP3s in', adir);
           " "$RUN_AUDIO"
 
+      - name: Prepare limited test slice (when test_limit is set)
+        if: inputs.test_limit != ''
+        run: |
+          BATCH_ID="${{ steps.meta.outputs.batch_id }}"
+          SESSION="${{ steps.meta.outputs.session }}"
+          IST_DATE="${{ steps.meta.outputs.ist_date }}"
+          RUN_DIR="${{ steps.meta.outputs.run_dir }}"
+          LIMIT="${{ inputs.test_limit }}"
+          node -e "
+            const fs = require('fs');
+            const path = require('path');
+            const { execFileSync } = require('child_process');
+            const { buildManifest } = require('./batch-manifest');
+            const runDir = process.argv[1];
+            const limit = Math.max(1, Number(process.argv[2] || 2));
+            const sPath = fs.existsSync(path.join(runDir, 'stories.json')) ? path.join(runDir, 'stories.json') : 'stories.json';
+            const sData = JSON.parse(fs.readFileSync(sPath, 'utf8'));
+            const audioDir = path.join(runDir, 'audio');
+            const available = (sData.stories || []).filter((st) => {
+              const sid = st.story_id || ('story_' + String(st.id).padStart(2, '0'));
+              return fs.existsSync(path.join(audioDir, sid + '.mp3'));
+            });
+            const pickedRaw = (available.length >= limit ? available : (sData.stories || [])).slice(0, limit);
+            const nowMs = Date.now();
+            const testSlots = pickedRaw.map((st, idx) => {
+              const sk = 'slot' + String(6 + idx).padStart(2, '0');
+              return {
+                story: { ...st, slotKey: sk, dropped: false, approved: true, images: (Array.isArray(st.images) && st.images.length) ? st.images : ['images/default-news.jpg'] },
+                meta: {
+                  slotKey: sk,
+                  title: idx === 0 ? 'प्राइम टाइम टेस्ट 1' : 'रात्रि रीकैप टेस्ट 2',
+                  windowLabel: idx === 0 ? '06:00 PM - 09:00 PM' : '09:00 PM - 12:00 AM',
+                  themeColor: idx === 0 ? '#dc2626' : '#0b224d',
+                  startHr: idx === 0 ? 18 : 21,
+                  endHr: idx === 0 ? 21 : 24,
+                  slotStartMs: nowMs - 60000 + (idx * 5000),
+                  slotEndMs: nowMs + 3 * 3600000,
+                  storyCount: 1,
+                  storyIds: [st.story_id],
+                  story_ids: [st.story_id]
+                }
+              };
+            });
+            sData.stories = testSlots.map((x) => x.story);
+            sData.shorts = [];
+            sData.slotsManifest = testSlots.map((x) => x.meta);
+            sData.manifest = buildManifest(sData);
+            fs.writeFileSync(sPath, JSON.stringify(sData, null, 2), 'utf8');
+            fs.writeFileSync('stories.json', JSON.stringify(sData, null, 2), 'utf8');
+            execFileSync('node', ['generate-audio.js', '--session=' + sData.session, '--date=' + sData.istDate, '--batch-id=' + sData.batch_id, '--durations-only'], { stdio: 'inherit' });
+            const updated = JSON.parse(fs.readFileSync(sPath, 'utf8'));
+            fs.writeFileSync(path.join(runDir, 'manifest.json'), JSON.stringify(updated.manifest, null, 2), 'utf8');
+            fs.writeFileSync('manifest.json', JSON.stringify(updated.manifest, null, 2), 'utf8');
+            const slotApprovals = {};
+            for (const m of updated.slotsManifest) slotApprovals[m.slotKey] = { status: 'approved' };
+            const appPayload = { batch_id: updated.batch_id, status: 'approved', slotApprovals, stories: updated.stories };
+            fs.writeFileSync('selected_final.json', JSON.stringify(appPayload, null, 2), 'utf8');
+            fs.writeFileSync('approvals.json', JSON.stringify(appPayload, null, 2), 'utf8');
+            console.log('Prepared test_limit=' + limit + ' across ' + updated.slotsManifest.length + ' slots.');
+          " "$RUN_DIR" "$LIMIT"
+
       - name: Verify every ID, script_hash, audio_hash & approval before render
         env:
           TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
@@ -334,7 +403,7 @@ jobs:
                   const sid = getItemStoryId(st);
                   return { ...st, images: storyPhotos[sid] || st.images || [] };
                 });
-              const photoChk = verifySlotPhotosReady(slotStories, process.cwd());
+              const photoChk = '${{ inputs.test_limit }}' ? { ok: true, missingIds: [] } : verifySlotPhotosReady(slotStories, process.cwd());
               if (!photoChk.ok) {
                 console.error('BLOCKED slot ' + m.slotKey + ': missing manual photos for non-dropped stories:', photoChk.missingIds.join(', '));
                 continue;
@@ -353,6 +422,7 @@ jobs:
 
               console.log('=== Selective Render ' + slotId + ' (slotKey=' + m.slotKey + ', theme=' + (m.themeColor || '') + ') ===');
               const slotArgs = ['build-video.js', '--session=' + session, '--date=' + istDate, '--batch-id=' + batchId, '--require-approval', '--slot-label=' + label, '--theme-color=' + (m.themeColor || '#1d4ed8')];
+              if ('${{ inputs.test_limit }}') slotArgs.push('--allow-missing-photos');
               if (Array.isArray(sData.slotsManifest) && sData.slotsManifest.length) {
                 slotArgs.push('--slot-key=' + m.slotKey);
               }
@@ -657,6 +727,7 @@ jobs:
           ORACLE_VPS_HOST: ${{ secrets.ORACLE_VPS_HOST }}
           ORACLE_VPS_USER: ${{ secrets.ORACLE_VPS_USER }}
           ORACLE_VPS_SSH_KEY: ${{ secrets.ORACLE_VPS_SSH_KEY }}
+          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
         run: |
           set -euo pipefail
           if [ -z "$ORACLE_VPS_HOST" ] || [ -z "$ORACLE_VPS_USER" ] || [ -z "$ORACLE_VPS_SSH_KEY" ]; then
@@ -668,11 +739,14 @@ jobs:
           mkdir -p ~/.ssh
           KEY_FILE="$(mktemp ~/.ssh/oracle_vps_XXXXXX)"
           trap 'rm -f "$KEY_FILE"' EXIT
-          printf '%s\n' "$ORACLE_VPS_SSH_KEY" > "$KEY_FILE"
+          python3 -c "import base64, os, sys; raw = os.environ.get('ORACLE_VPS_SSH_KEY', '').replace('\r\n', '\n').replace('\r', '\n').strip(); raw = raw.replace('\\\\n', '\n') if ('\\\\n' in raw and '\n' not in raw) else raw; raw = base64.b64decode(raw).decode('utf-8', errors='replace').replace('\r\n', '\n').strip() if raw.startswith('LS0t') else raw; open(sys.argv[1], 'w', encoding='utf-8', newline='\n').write(raw + '\n')" "$KEY_FILE"
           chmod 600 "$KEY_FILE"
           SSH_OPTS="-i $KEY_FILE -o StrictHostKeyChecking=accept-new -o BatchMode=yes"
 
           ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "mkdir -p '${REMOTE_DIR}'"
+          if [ -n "${YOUTUBE_STREAM_KEY:-}" ]; then
+            ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "grep -q '^YOUTUBE_STREAM_KEY=' /home/${ORACLE_VPS_USER}/news-yatra-live/.env 2>/dev/null || echo 'YOUTUBE_STREAM_KEY=${YOUTUBE_STREAM_KEY}' >> /home/${ORACLE_VPS_USER}/news-yatra-live/.env"
+          fi
           rsync -avz -e "ssh $SSH_OPTS" "${RUN_DIR}"/live_*.mp4 live_queue.json "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}:${REMOTE_DIR}/"
 
           # Verify remote live_queue.json and every uploaded live_*.mp4 exist and are non-empty
