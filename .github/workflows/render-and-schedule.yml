@@ -437,6 +437,16 @@ jobs:
               }
 
               const sa = slotApprovals[m.slotKey] || {};
+              if (sa.customThumbnailDataUrl && typeof sa.customThumbnailDataUrl === 'string' && sa.customThumbnailDataUrl.includes('base64,')) {
+                try {
+                  fs.mkdirSync('thumbnails', { recursive: true });
+                  const b64 = sa.customThumbnailDataUrl.split('base64,')[1];
+                  fs.writeFileSync(path.join('thumbnails', 'thumb_' + m.slotKey + '.jpg'), Buffer.from(b64, 'base64'));
+                  console.log('Saved custom uploaded thumbnail for ' + m.slotKey);
+                } catch (te) {
+                  console.warn('Custom thumbnail decode failed for ' + m.slotKey + ':', te.message);
+                }
+              }
               const slotStoryIds = (sData.stories || [])
                 .filter((st) => st.slotKey === m.slotKey)
                 .map((st) => getItemStoryId(st))
@@ -515,6 +525,16 @@ jobs:
                 const localSrc = path.join(runDir, uploadName);
                 if (fs.existsSync(existingSrc) || fs.existsSync(localSrc)) {
                   const sa = slotApprovals[m.slotKey] || {};
+              if (sa.customThumbnailDataUrl && typeof sa.customThumbnailDataUrl === 'string' && sa.customThumbnailDataUrl.includes('base64,')) {
+                try {
+                  fs.mkdirSync('thumbnails', { recursive: true });
+                  const b64 = sa.customThumbnailDataUrl.split('base64,')[1];
+                  fs.writeFileSync(path.join('thumbnails', 'thumb_' + m.slotKey + '.jpg'), Buffer.from(b64, 'base64'));
+                  console.log('Saved custom uploaded thumbnail for ' + m.slotKey);
+                } catch (te) {
+                  console.warn('Custom thumbnail decode failed for ' + m.slotKey + ':', te.message);
+                }
+              }
                   byId.set(slotId, {
                     id: slotId,
                     slotKey: m.slotKey,

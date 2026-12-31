@@ -368,6 +368,7 @@ window.__REVIEW_DATA__ = null;
     let activeFilter = 'all';
     let activeSlotFilter = 'all';
     let slotApprovalsState = {};
+    let slotCustomThumbsState = {};
     let shortApprovalsState = {};
     let shortsListState = [];
     let manualPhotosState = {};
@@ -998,8 +999,13 @@ window.__REVIEW_DATA__ = null;
         const st = slotApprovalsState[m.slotKey]?.status || m.status || 'pending';
         const isSel = activeSlotFilter === m.slotKey;
         const badgeIcon = (st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'rendering' ? '⏳ Rendering' : st === 'approved' ? '✓ Approved' : '🕒 Pending';
-        const thumbSrc = m.thumbnailFile || `thumbnails/thumb_${m.slotKey}.jpg`;
+        const customThumb = slotCustomThumbsState[m.slotKey] || slotApprovalsState[m.slotKey]?.customThumbnailDataUrl || '';
+        const thumbSrc = customThumb || m.thumbnailFile || `thumbnails/thumb_${m.slotKey}.jpg`;
         const safeTitle = String(m.windowLabel || m.title || m.slotKey).replace(/'/g, "\\'");
+        const slotYtTitle = String(slotApprovalsState[m.slotKey]?.ytTitle || m.ytTitle || reviewData?.ytTitle || '').replace(/"/g, '&quot;');
+        const slotYtDesc = String(slotApprovalsState[m.slotKey]?.ytDescription || m.ytDescription || reviewData?.ytDescription || '');
+        const slotYtTags = String(slotApprovalsState[m.slotKey]?.ytTags || m.ytTags || reviewData?.ytTags || '').replace(/"/g, '&quot;');
+        const thumbApproved = slotApprovalsState[m.slotKey]?.thumbnailApproved !== false;
         return `
           <div style="background:#061838;border:2px solid ${isSel ? '#facc15' : (m.themeColor || '#1e3a8a')};border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;" onclick="selectSlotFilter('${m.slotKey}')">
@@ -1007,14 +1013,66 @@ window.__REVIEW_DATA__ = null;
               <span class="badge" style="background:${m.themeColor || '#1e3a8a'};color:#fff;">${badgeIcon}</span>
             </div>
             <div style="font-size:11px;color:#cbd5e1;">${m.windowLabel || m.title}</div>
-            <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #334155;background:#020617;cursor:pointer;" onclick="openThumbnailLightbox('${thumbSrc}', '${safeTitle}')" title="Click to inspect 1280x720 thumbnail">
-              <img src="${thumbSrc}" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.parentElement.style.display='none'" />
+            <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #334155;background:#020617;cursor:pointer;" onclick="openThumbnailLightbox(document.getElementById('slot-thumb-img-${m.slotKey}').src, '${safeTitle}')" title="Click to inspect 1280x720 thumbnail">
+              <img id="slot-thumb-img-${m.slotKey}" src="${thumbSrc}" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.style.opacity='0.35'" />
               <span style="position:absolute;bottom:6px;right:6px;background:rgba(2,6,23,0.82);color:#fde047;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid #facc15;">🔍 1280×720 Preview</span>
             </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#e2e8f0;">
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                <input type="checkbox" id="slot-thumb-approved-${m.slotKey}" ${thumbApproved ? 'checked' : ''} />
+                <span>✓ Approve Thumbnail</span>
+              </label>
+              <label style="cursor:pointer;background:#1e293b;border:1px solid #475569;color:#fde047;padding:3px 8px;border-radius:6px;font-weight:700;">
+                📤 Upload Custom
+                <input type="file" accept=".jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleSlotThumbnailUpload('${m.slotKey}', this)" />
+              </label>
+            </div>
+            <input id="slot-yt-title-${m.slotKey}" type="text" value="${slotYtTitle}" placeholder="YouTube Title..." style="width:100%;box-sizing:border-box;background:#020617;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
+            <textarea id="slot-yt-desc-${m.slotKey}" rows="2" placeholder="YouTube Description..." style="width:100%;box-sizing:border-box;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;resize:vertical;">${slotYtDesc}</textarea>
+            <input id="slot-yt-tags-${m.slotKey}" type="text" value="${slotYtTags}" placeholder="YouTube Tags (comma separated)..." style="width:100%;box-sizing:border-box;background:#020617;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
             <button class="btn-approve ${st === 'approved' || st === 'ready' || st === 'rendered' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${(st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'approved' ? '✓ Approved' : '✓ Approve Slot'}</button>
           </div>
         `;
       }).join('');
+    }
+
+    async function handleSlotThumbnailUpload(slotKey, inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById('build-status');
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Thumbnail read failed'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file'));
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = 1280;
+              canvas.height = 720;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#061838';
+              ctx.fillRect(0, 0, 1280, 720);
+              const scale = Math.max(1280 / img.width, 720 / img.height);
+              const w = img.width * scale;
+              const h = img.height * scale;
+              ctx.drawImage(img, (1280 - w) / 2, (720 - h) / 2, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.88));
+            };
+            img.src = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+        slotCustomThumbsState[slotKey] = dataUrl;
+        const imgEl = document.getElementById(`slot-thumb-img-${slotKey}`);
+        if (imgEl) { imgEl.src = dataUrl; imgEl.style.opacity = '1'; }
+        const chk = document.getElementById(`slot-thumb-approved-${slotKey}`);
+        if (chk) chk.checked = true;
+        if (statusEl) statusEl.textContent = `✅ ${slotKey} कस्टम थंबनेल (1280×720) लोड हो गया — अब "Approve Slot" दबाएँ।`;
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Thumbnail Upload Error: ' + err.message;
+      }
     }
 
     async function approveSingleSlot(slotKey) {
@@ -1034,13 +1092,20 @@ window.__REVIEW_DATA__ = null;
         (s.scenes || []).forEach((sc) => { sc.approved = true; });
       }
       const manifestEntry = (reviewData?.slotsManifest || []).find((m) => m.slotKey === slotKey) || {};
+      const titleInput = document.getElementById(`slot-yt-title-${slotKey}`);
+      const descInput = document.getElementById(`slot-yt-desc-${slotKey}`);
+      const tagsInput = document.getElementById(`slot-yt-tags-${slotKey}`);
+      const thumbChk = document.getElementById(`slot-thumb-approved-${slotKey}`);
+      const customThumbDataUrl = slotCustomThumbsState[slotKey] || slotApprovalsState[slotKey]?.customThumbnailDataUrl || '';
       const slotPayload = {
         status: 'approved',
         approved_at: new Date().toISOString(),
         slotKey,
-        ytTitle: manifestEntry.ytTitle || reviewData?.ytTitle || '',
-        ytDescription: manifestEntry.ytDescription || reviewData?.ytDescription || '',
-        ytTags: manifestEntry.ytTags || reviewData?.ytTags || '',
+        ytTitle: (titleInput?.value || manifestEntry.ytTitle || reviewData?.ytTitle || '').trim(),
+        ytDescription: (descInput?.value || manifestEntry.ytDescription || reviewData?.ytDescription || '').trim(),
+        ytTags: (tagsInput?.value || manifestEntry.ytTags || reviewData?.ytTags || '').trim(),
+        thumbnailApproved: thumbChk ? Boolean(thumbChk.checked) : true,
+        customThumbnailDataUrl,
         batch_id: String(reviewData?.batch_id || ''),
         session: getActiveSession(),
         stories: slotStories.map((s) => ({
@@ -1095,8 +1160,19 @@ window.__REVIEW_DATA__ = null;
         const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';
         const fsSlotApprovals = doc?.fields?.slotApprovals?.mapValue?.fields || {};
         for (const [sk, sv] of Object.entries(fsSlotApprovals)) {
-          const stVal = sv?.mapValue?.fields?.status?.stringValue;
-          if (stVal) slotApprovalsState[sk] = { ...(slotApprovalsState[sk] || {}), status: stVal };
+          const sf = sv?.mapValue?.fields || {};
+          const stVal = sf?.status?.stringValue;
+          if (stVal) {
+            slotApprovalsState[sk] = {
+              ...(slotApprovalsState[sk] || {}),
+              status: stVal,
+              ...(sf?.ytTitle?.stringValue ? { ytTitle: sf.ytTitle.stringValue } : {}),
+              ...(sf?.ytDescription?.stringValue ? { ytDescription: sf.ytDescription.stringValue } : {}),
+              ...(sf?.ytTags?.stringValue ? { ytTags: sf.ytTags.stringValue } : {}),
+              ...(sf?.customThumbnailDataUrl?.stringValue ? { customThumbnailDataUrl: sf.customThumbnailDataUrl.stringValue } : {}),
+              ...(typeof sf?.thumbnailApproved?.booleanValue === 'boolean' ? { thumbnailApproved: sf.thumbnailApproved.booleanValue } : {})
+            };
+          }
         }
         const fsShortApprovals = doc?.fields?.shortApprovals?.mapValue?.fields || {};
         for (const [shk, shv] of Object.entries(fsShortApprovals)) {
