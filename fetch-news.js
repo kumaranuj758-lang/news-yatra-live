@@ -402,6 +402,46 @@ function extractEntityQuery(text) {
 }
 
 const DISTRICT_KEY_TO_HINDI = {
+  // Bihar 38 districts
+  araria: 'अररिया',
+  arwal: 'अरवल',
+  aurangabad: 'औरंगाबाद',
+  banka: 'बांका',
+  begusarai: 'बेगूसराय',
+  bhagalpur: 'भागलपुर',
+  bhojpur: 'भोजपुर',
+  buxar: 'बक्सर',
+  darbhanga: 'दरभंगा',
+  east_champaran: 'पूर्वी चंपारण (मोतिहारी)',
+  gaya: 'गया',
+  gopalganj: 'गोपालगंज',
+  jamui: 'जमुई',
+  jehanabad: 'जहानाबाद',
+  kaimur: 'कैमूर (भभुआ)',
+  katihar: 'कटिहार',
+  khagaria: 'खगड़िया',
+  kishanganj: 'किशनगंज',
+  lakhisarai: 'लखीसराय',
+  madhepura: 'मधेपुरा',
+  madhubani: 'मधुबनी',
+  munger: 'मुंगेर',
+  muzaffarpur: 'मुजफ्फरपुर',
+  nalanda: 'नालंदा',
+  nawada: 'नवादा',
+  patna: 'पटना',
+  purnia: 'पूर्णिया',
+  rohtas: 'रोहतास',
+  saharsa: 'सहरसा',
+  samastipur: 'समस्तीपुर',
+  saran: 'सारण (छपरा)',
+  sheikhpura: 'शेखपुरा',
+  sheohar: 'शिवहर',
+  sitamarhi: 'सीतामढ़ी',
+  siwan: 'सिवान',
+  supaul: 'सुपौल',
+  vaishali: 'वैशाली',
+  west_champaran: 'पश्चिमी चंपारण (बेतिया)',
+  // Jharkhand 24 districts
   ranchi: 'रांची',
   dhanbad: 'धनबाद',
   east_singhbhum: 'जमशेदपुर',
@@ -482,7 +522,46 @@ function detectLocation(text = '', categoryKey = '', districtKey = '') {
     ['गुमला', 'गुमला'], ['gumla', 'गुमला'],
     ['सिमडेगा', 'सिमडेगा'], ['simdega', 'सिमडेगा'],
     ['खूंटी', 'खूंटी'], ['khunti', 'खूंटी'],
-    ['गढ़वा', 'गढ़वा'], ['garhwa', 'गढ़वा']
+    ['गढ़वा', 'गढ़वा'], ['garhwa', 'गढ़वा'],
+    // Bihar districts
+    ['पटना', 'पटना'], ['patna', 'पटना'],
+    ['गया', 'गया'], ['gaya', 'गया'],
+    ['भागलपुर', 'भागलपुर'], ['bhagalpur', 'भागलपुर'],
+    ['मुजफ्फरपुर', 'मुजफ्फरपुर'], ['muzaffarpur', 'मुजफ्फरपुर'],
+    ['दरभंगा', 'दरभंगा'], ['darbhanga', 'दरभंगा'],
+    ['पूर्णिया', 'पूर्णिया'], ['purnia', 'पूर्णिया'],
+    ['बेगूसराय', 'बेगूसराय'], ['begusarai', 'बेगूसराय'],
+    ['मोतिहारी', 'मोतिहारी'], ['motihari', 'मोतिहारी'], ['east champaran', 'मोतिहारी'],
+    ['बेतिया', 'बेतिया'], ['bettiah', 'बेतिया'], ['west champaran', 'बेतिया'],
+    ['आरा', 'भोजपुर'], ['भोजपुर', 'भोजपुर'], ['bhojpur', 'भोजपुर'], ['arrah', 'भोजपुर'],
+    ['बक्सर', 'बक्सर'], ['buxar', 'बक्सर'],
+    ['नालंदा', 'नालंदा'], ['बिहारशरीफ', 'नालंदा'], ['nalanda', 'नालंदा'], ['biharsharif', 'नालंदा'],
+    ['नवादा', 'नवादा'], ['nawada', 'नवादा'],
+    ['जहानाबाद', 'जहानाबाद'], ['jehanabad', 'जहानाबाद'],
+    ['अरवल', 'अरवल'], ['arwal', 'अरवल'],
+    ['औरंगाबाद', 'औरंगाबाद'], ['aurangabad', 'औरंगाबाद'],
+    ['रोहतास', 'रोहतास'], ['सासाराम', 'रोहतास'], ['rohtas', 'रोहतास'], ['sasaram', 'रोहतास'],
+    ['कैमूर', 'कैमूर'], ['भभुआ', 'कैमूर'], ['kaimur', 'कैमूर'], ['bhabua', 'कैमूर'],
+    ['सारण', 'सारण'], ['छपरा', 'सारण'], ['saran', 'सारण'], ['chhapra', 'सारण'],
+    ['सिवान', 'सिवान'], ['siwan', 'सिवान'],
+    ['गोपालगंज', 'गोपालगंज'], ['gopalganj', 'गोपालगंज'],
+    ['वैशाली', 'वैशाली'], ['हाजीपुर', 'वैशाली'], ['vaishali', 'वैशाली'], ['hajipur', 'वैशाली'],
+    ['समस्तीपुर', 'समस्तीपुर'], ['samastipur', 'समस्तीपुर'],
+    ['मधुबनी', 'मधुबनी'], ['madhubani', 'मधुबनी'],
+    ['सीतामढ़ी', 'सीतामढ़ी'], ['sitamarhi', 'सीतामढ़ी'],
+    ['शिवहर', 'शिवहर'], ['sheohar', 'शिवहर'],
+    ['सहरसा', 'सहरसा'], ['saharsa', 'सहरसा'],
+    ['सुपौल', 'सुपौल'], ['supaul', 'सुपौल'],
+    ['मधेपुरा', 'मधेपुरा'], ['madhepura', 'मधेपुरा'],
+    ['कटिहार', 'कटिहार'], ['katihar', 'कटिहार'],
+    ['अररिया', 'अररिया'], ['araria', 'अररिया'],
+    ['किशनगंज', 'किशनगंज'], ['kishanganj', 'किशनगंज'],
+    ['खगड़िया', 'खगड़िया'], ['khagaria', 'खगड़िया'],
+    ['मुंगेर', 'मुंगेर'], ['munger', 'मुंगेर'],
+    ['लखीसराय', 'लखीसराय'], ['lakhisarai', 'लखीसराय'],
+    ['शेखपुरा', 'शेखपुरा'], ['sheikhpura', 'शेखपुरा'],
+    ['जमुई', 'जमुई'], ['jamui', 'जमुई'],
+    ['बांका', 'बांका'], ['banka', 'बांका']
   ];
   for (const [k, v] of districts) {
     if (lowerText.includes(k)) return v;
@@ -495,9 +574,14 @@ function detectLocation(text = '', categoryKey = '', districtKey = '') {
       return 'नई दिल्ली';
     }
     if (/मुंबई|mumbai|बॉलीवुड/i.test(srcText)) return 'मुंबई';
+    if (/बिहार/i.test(srcText) && /झारखंड/i.test(srcText)) return 'बिहार-झारखंड';
+    if (/बिहार/i.test(srcText)) return 'बिहार';
+    if (/झारखंड/i.test(srcText)) return 'झारखंड';
     return 'भारत';
   }
-  return 'झारखंड';
+  if (categoryKey === 'bihar' || categoryKey === 'bihar_districts') return 'बिहार';
+  if (categoryKey === 'jharkhand' || categoryKey === 'jharkhand_districts' || categoryKey === 'dhanbad_local') return 'झारखंड';
+  return 'बिहार-झारखंड';
 }
 
 function isCleanImageUrl(url = '') {
@@ -1335,12 +1419,12 @@ const OVERNIGHT_WINDOW = {
 
 const SLOTS_META = [
   { slotKey: 'slot00_morning_special', title: 'सुबह विशेष — राशिफल, पंचांग, व्रत व मौसम', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6, focus: 'horoscope, panchang, festivals/vrats, weather alert', categories: ['morning_special', 'markets_weather'] },
-  { slotKey: 'slot01', title: 'Morning Update (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'rules, govt schemes, weather, gold/silver & fuel rates, state/central decisions, local news', categories: ['markets_weather', 'jobs_schemes', 'national_central', 'jharkhand_districts', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot02', title: 'Mid-Morning (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'scheme updates, weather, mandi/crop rates, govt news, local/entertainment', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'jharkhand_districts', 'jharkhand', 'entertainment_trends'] },
-  { slotKey: 'slot03', title: 'Afternoon (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'applications, govt job vacancies/admit cards, weather, local city news', categories: ['jobs_schemes', 'markets_weather', 'jharkhand_districts', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot04', title: 'Late Afternoon (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'market rates, train/traffic diversions, weather shifts, local news', categories: ['markets_weather', 'jharkhand_districts', 'jharkhand', 'dhanbad_local', 'national_central'] },
-  { slotKey: 'slot05', title: 'Prime Time Bulletin (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top schemes, weather, major state decisions, key local events', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'jharkhand_districts', 'jharkhand'] },
-  { slotKey: 'slot06', title: 'Evening Recap (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: 'key decisions, tomorrow weather/festival forecast, final fuel rates, highlights', categories: ['national_central', 'markets_weather', 'morning_special', 'jharkhand_districts', 'jharkhand', 'entertainment_trends'] }
+  { slotKey: 'slot01', title: 'Morning Update (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'rules, govt schemes, weather, gold/silver & fuel rates, state/central decisions, local news', categories: ['markets_weather', 'jobs_schemes', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot02', title: 'Mid-Morning (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'scheme updates, weather, mandi/crop rates, govt news, local/entertainment', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'entertainment_trends'] },
+  { slotKey: 'slot03', title: 'Afternoon (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'applications, govt job vacancies/admit cards, weather, local city news', categories: ['jobs_schemes', 'markets_weather', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot04', title: 'Late Afternoon (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'market rates, train/traffic diversions, weather shifts, local news', categories: ['markets_weather', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local', 'national_central'] },
+  { slotKey: 'slot05', title: 'Prime Time Bulletin (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top schemes, weather, major state decisions, key local events', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand'] },
+  { slotKey: 'slot06', title: 'Evening Recap (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: 'key decisions, tomorrow weather/festival forecast, final fuel rates, highlights', categories: ['national_central', 'markets_weather', 'morning_special', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'entertainment_trends'] }
 ];
 
 function computeSlotTimestampsIst(istDate, startHr, endHr) {
@@ -1373,15 +1457,60 @@ function resolveRunLimits(env = process.env) {
   };
 }
 
-const ALL_24_DISTRICTS = [
-  'ranchi', 'dhanbad', 'east_singhbhum', 'bokaro', 'giridih', 'hazaribagh',
-  'deoghar', 'dumka', 'palamu', 'garhwa', 'latehar', 'chatra',
-  'koderma', 'ramgarh', 'lohardaga', 'gumla', 'simdega', 'khunti',
-  'west_singhbhum', 'seraikela_kharsawan', 'jamtara', 'godda', 'sahibganj', 'pakur'
+const ALL_62_DISTRICTS = [
+  // Interleaved Bihar (38) + Jharkhand (24) districts
+  'patna', 'ranchi', 'gaya', 'dhanbad', 'bhagalpur', 'east_singhbhum', 'muzaffarpur', 'bokaro',
+  'darbhanga', 'giridih', 'purnia', 'hazaribagh', 'begusarai', 'deoghar', 'nalanda', 'dumka',
+  'east_champaran', 'palamu', 'west_champaran', 'garhwa', 'bhojpur', 'latehar', 'buxar', 'chatra',
+  'nawada', 'koderma', 'jehanabad', 'ramgarh', 'arwal', 'lohardaga', 'aurangabad', 'gumla',
+  'rohtas', 'simdega', 'kaimur', 'khunti', 'saran', 'west_singhbhum', 'siwan', 'seraikela_kharsawan',
+  'gopalganj', 'jamtara', 'vaishali', 'godda', 'samastipur', 'sahibganj', 'madhubani', 'pakur',
+  'sitamarhi', 'sheohar', 'saharsa', 'supaul', 'madhepura', 'katihar', 'araria', 'kishanganj',
+  'khagaria', 'munger', 'lakhisarai', 'sheikhpura', 'jamui', 'banka'
 ];
 
 function detectFocusDistrict(text = '') {
   const t = String(text || '').toLowerCase();
+  // Bihar 38 districts
+  if (/patna|पटना/.test(t)) return 'patna';
+  if (/\bgaya\b|गया/.test(t)) return 'gaya';
+  if (/bhagalpur|भागलपुर/.test(t)) return 'bhagalpur';
+  if (/muzaffarpur|मुजफ्फरपुर/.test(t)) return 'muzaffarpur';
+  if (/darbhanga|दरभंगा/.test(t)) return 'darbhanga';
+  if (/purnia|पूर्णिया/.test(t)) return 'purnia';
+  if (/begusarai|बेगूसराय/.test(t)) return 'begusarai';
+  if (/nalanda|biharsharif|नालंदा|बिहारशरीफ/.test(t)) return 'nalanda';
+  if (/east[\s_]*champaran|motihari|पूर्वी चंपारण|मोतिहारी/.test(t)) return 'east_champaran';
+  if (/west[\s_]*champaran|bettiah|पश्चिमी चंपारण|बेतिया/.test(t)) return 'west_champaran';
+  if (/bhojpur|arrah|भोजपुर|आरा/.test(t)) return 'bhojpur';
+  if (/buxar|बक्सर/.test(t)) return 'buxar';
+  if (/nawada|नवादा/.test(t)) return 'nawada';
+  if (/jehanabad|जहानाबाद/.test(t)) return 'jehanabad';
+  if (/arwal|अरवल/.test(t)) return 'arwal';
+  if (/aurangabad|औरंगाबाद/.test(t)) return 'aurangabad';
+  if (/rohtas|sasaram|रोहतास|सासाराम/.test(t)) return 'rohtas';
+  if (/kaimur|bhabua|कैमूर|भभुआ/.test(t)) return 'kaimur';
+  if (/saran|chhapra|सारण|छपरा/.test(t)) return 'saran';
+  if (/siwan|सिवान/.test(t)) return 'siwan';
+  if (/gopalganj|गोपालगंज/.test(t)) return 'gopalganj';
+  if (/vaishali|hajipur|वैशाली|हाजीपुर/.test(t)) return 'vaishali';
+  if (/samastipur|समस्तीपुर/.test(t)) return 'samastipur';
+  if (/madhubani|मधुबनी/.test(t)) return 'madhubani';
+  if (/sitamarhi|सीतामढ़ी/.test(t)) return 'sitamarhi';
+  if (/sheohar|शिवहर/.test(t)) return 'sheohar';
+  if (/saharsa|सहरसा/.test(t)) return 'saharsa';
+  if (/supaul|सुपौल/.test(t)) return 'supaul';
+  if (/madhepura|मधेपुरा/.test(t)) return 'madhepura';
+  if (/katihar|कटिहार/.test(t)) return 'katihar';
+  if (/araria|अररिया/.test(t)) return 'araria';
+  if (/kishanganj|किशनगंज/.test(t)) return 'kishanganj';
+  if (/khagaria|खगड़िया/.test(t)) return 'khagaria';
+  if (/munger|मुंगेर/.test(t)) return 'munger';
+  if (/lakhisarai|लखीसराय/.test(t)) return 'lakhisarai';
+  if (/sheikhpura|शेखपुरा/.test(t)) return 'sheikhpura';
+  if (/jamui|जमुई/.test(t)) return 'jamui';
+  if (/banka|बांका/.test(t)) return 'banka';
+  // Jharkhand 24 districts
   if (/ranchi|रांची/.test(t)) return 'ranchi';
   if (/dhanbad|धनबाद|jharia|झरिया|nirsa|निरसा|sindri|सिंदरी/.test(t)) return 'dhanbad';
   if (/east[\s_]*singhbhum|jamshedpur|जमशेदपुर|पूर्वी सिंहभूम/.test(t)) return 'east_singhbhum';
@@ -1410,7 +1539,7 @@ function detectFocusDistrict(text = '') {
 }
 
 function balanceDistrictBuckets(items = []) {
-  const order = [...ALL_24_DISTRICTS, 'other'];
+  const order = [...ALL_62_DISTRICTS, 'other'];
   const groups = new Map(order.map((k) => [k, []]));
   for (const it of items) {
     const d = (it.districtKey && groups.has(it.districtKey))
@@ -1462,7 +1591,7 @@ function assignStoriesToSlots(specialStories, generalStories, options = {}) {
       if (!categoryBuckets.has(cat)) categoryBuckets.set(cat, []);
       categoryBuckets.get(cat).push(st);
     }
-    for (const localCat of ['jharkhand_districts', 'dhanbad_local', 'jharkhand']) {
+    for (const localCat of ['bihar_districts', 'jharkhand_districts', 'dhanbad_local', 'bihar', 'jharkhand']) {
       if (categoryBuckets.has(localCat)) {
         categoryBuckets.set(localCat, balanceDistrictBuckets(categoryBuckets.get(localCat)));
       }
@@ -1566,7 +1695,10 @@ async function main() {
   const sources = JSON.parse(fs.readFileSync(path.join(workDir, 'sources.json'), 'utf8'));
 
   const categoryMap = {
+    bihar: 'बिहार विशेष',
+    bihar_districts: 'बिहार ज़िला न्यूज़',
     jharkhand: 'झारखंड विशेष',
+    jharkhand_districts: 'झारखंड ज़िला न्यूज़',
     dhanbad_local: 'धनबाद लोकल',
     jobs_schemes: 'रोज़गार / योजना',
     official: 'सरकारी अपडेट'
@@ -1893,8 +2025,9 @@ async function generateYouTubeSeo(stories, sessionKey, sessionTitle, istDate) {
   const fallbackTitle = `${stories[0]?.headline || sessionTitle} | ${sessionTitle}`.slice(0, 92);
   const fallbackDesc = `${sessionTitle} (${istDate}) — आज की प्रमुख और ताज़ा खबरें।\n\nमुख्य खबरें:\n${topBullets}\n\nNews Yatra पर पाएं हर बड़ी खबर, सरकारी योजनाएँ, मौसम और स्थानीय अपडेट्स।\n#NewsYatra #HindiNews #BreakingNews #JharkhandNews #AajKiTaazaKhabar #TopNews #LatestNews #IndiaNews`;
   const fallbackTags = [
-    'News Yatra', 'Hindi News', 'Breaking News', 'Aaj Ki Taaza Khabar', 'Jharkhand News',
-    'Ranchi News', 'Dhanbad News', 'Sarkari Yojana', 'Mausam Samachar', 'Gold Silver Rate',
+    'News Yatra', 'Hindi News', 'Breaking News', 'Aaj Ki Taaza Khabar', 'Bihar Jharkhand News',
+    'Bihar News', 'Jharkhand News', 'Patna News', 'Ranchi News', 'Dhanbad News', 'Gaya News',
+    'Muzaffarpur News', 'Sarkari Yojana', 'Mausam Samachar', 'Gold Silver Rate',
     'Today News Hindi', 'Fatafat Khabrein', 'Live News Hindi', 'India News', 'Latest Hindi News'
   ].join(', ');
 

@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>News Yatra — झारखंड फटाफट 50 (Broadcast Pro)</title>
+  <title>News Yatra — बिहार-झारखंड फटाफट (Broadcast Pro)</title>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Devanagari:wght@400;600;700;800;900&display=swap" rel="stylesheet">
   <style>
     * {
@@ -587,7 +587,7 @@
         <div class="intro-logo-text">NEWS <span>YATRA</span></div>
       </div>
       <div class="intro-sub" id="intro-sub">सुबह की फटाफट न्यूज़</div>
-      <div class="intro-tag">LIVE बुलेटिन • झारखंड</div>
+      <div class="intro-tag">LIVE बुलेटिन • बिहार-झारखंड</div>
     </div>
 
     <!-- 900ms Double-Shutter Canvas Stinger -->
@@ -627,14 +627,14 @@
     <div class="visual-frame">
       <div class="top-badges">
         <div class="category-badge" id="category">बड़ी खबर</div>
-        <div class="location-badge">📍 <span id="location">झारखंड</span></div>
+        <div class="location-badge">📍 <span id="location">बिहार-झारखंड</span></div>
       </div>
       <img id="img-a" class="visual-img active" src="" alt="News Visual A" />
       <img id="img-b" class="visual-img" src="" alt="News Visual B" />
 
       <div class="safe-card" id="safe-card">
         <div class="safe-card-tag" id="safe-card-tag">ब्रेकिंग अपडेट</div>
-        <div class="safe-card-loc" id="safe-card-loc">झारखंड</div>
+        <div class="safe-card-loc" id="safe-card-loc">बिहार-झारखंड</div>
         <div class="safe-card-title" id="safe-card-title"></div>
         <div class="safe-card-note">प्रतीकात्मक कार्ड • सुरक्षित विज़ुअल</div>
       </div>
@@ -856,8 +856,8 @@
 
     function renderStoryContent(s, i, slotDurationMs) {
       document.getElementById('counter').textContent = s.index || `खबर ${i + 1}/${stories.length}`;
-      document.getElementById('category').textContent = s.category || 'झारखंड';
-      document.getElementById('location').textContent = s.location || 'झारखंड';
+      document.getElementById('category').textContent = s.category || 'बिहार-झारखंड';
+      document.getElementById('location').textContent = s.location || 'बिहार-झारखंड';
       document.getElementById('source-credit').textContent = s.credit || 'स्रोत: न्यूज़ यात्रा';
       document.getElementById('impact-label').textContent = s.impactLabel || '⚡ खास असर';
       document.getElementById('impact-value').textContent = s.impactValue || '';
@@ -880,7 +880,7 @@
 
       if (s.imageMode === 'safe-card' || validImages.length === 0) {
         document.getElementById('safe-card-tag').textContent = s.category || 'ब्रेकिंग अपडेट';
-        document.getElementById('safe-card-loc').textContent = s.location || 'झारखंड';
+        document.getElementById('safe-card-loc').textContent = s.location || 'बिहार-झारखंड';
         document.getElementById('safe-card-title').textContent = s.headline || '';
         safeCard.classList.add('visible');
       } else {

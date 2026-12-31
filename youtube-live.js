@@ -122,7 +122,7 @@ function startLiveLoop() {
 
   const tickerFile = path.join(WORK_DIR, 'ticker.txt');
   if (!fs.existsSync(tickerFile)) {
-    fs.writeFileSync(tickerFile, 'News Yatra झारखंड — ताज़ा बड़ी खबरें\n', 'utf8');
+    fs.writeFileSync(tickerFile, 'News Yatra बिहार-झारखंड — ताज़ा बड़ी खबरें\n', 'utf8');
   }
   const tickerProc = spawn(process.execPath, [path.join(WORK_DIR, 'ticker-updater.js'), '--watch'], {
     cwd: WORK_DIR,

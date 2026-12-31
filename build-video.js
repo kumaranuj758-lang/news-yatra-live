@@ -519,7 +519,7 @@ async function main() {
         slotLabel: activeSlotLabel,
         slotThemeColor: activeTheme,
         category: s.category || 'बड़ी खबर',
-        location: s.location || 'झारखंड',
+        location: s.location || 'बिहार-झारखंड',
         index: i + 1,
         total: stories.length,
         sceneIndex: scIdx + 1,

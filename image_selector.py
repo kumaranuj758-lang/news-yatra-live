@@ -238,37 +238,37 @@ def call_gemini_with_retry(url_template: str, payload: dict, timeout: int, logge
 def analyze_script_with_gemini(full_script: str, headline: str, logger: logging.Logger) -> dict:
     fallback = {
         "who": "Local officials and citizens",
-        "where": "Jharkhand, India",
+        "where": "Bihar-Jharkhand, India",
         "what": headline[:80],
         "story_type": "general_issue",
         "scenes": [
             {
                 "scene_index": 1,
                 "spoken_part": headline[:90],
-                "location_context": "Jharkhand, India",
+                "location_context": "Bihar-Jharkhand, India",
                 "entity_queries": [],
-                "scene_queries": ["Jharkhand India news press briefing", "Ranchi Jharkhand city road"],
+                "scene_queries": ["Bihar Jharkhand India news press briefing", "Patna Ranchi Bihar Jharkhand city road"],
             },
             {
                 "scene_index": 2,
                 "spoken_part": full_script[:90] or headline[:90],
-                "location_context": "Jharkhand, India",
+                "location_context": "Bihar-Jharkhand, India",
                 "entity_queries": [],
-                "scene_queries": ["Indian government office Ranchi Jharkhand", "India public meeting officials"],
+                "scene_queries": ["Indian government office Patna Ranchi Bihar Jharkhand", "India public meeting officials"],
             },
             {
                 "scene_index": 3,
                 "spoken_part": full_script[90:180] or headline[:90],
-                "location_context": "Jharkhand, India",
+                "location_context": "Bihar-Jharkhand, India",
                 "entity_queries": [],
-                "scene_queries": ["Jharkhand India citizens street market", "India administrative building"],
+                "scene_queries": ["Bihar Jharkhand India citizens street market", "India administrative building"],
             },
             {
                 "scene_index": 4,
                 "spoken_part": full_script[180:270] or headline[:90],
-                "location_context": "Jharkhand, India",
+                "location_context": "Bihar-Jharkhand, India",
                 "entity_queries": [],
-                "scene_queries": ["Jharkhand India public gathering", "India highway city skyline"],
+                "scene_queries": ["Bihar Jharkhand India public gathering", "India highway city skyline"],
             },
         ],
     }
@@ -288,9 +288,9 @@ def analyze_script_with_gemini(full_script: str, headline: str, logger: logging.
         "  * Use ordinary_person for schemes/events about common citizens, workers, or students.\n"
         "  * Use general_issue for weather, policy committees, civic administration, or broad updates.\n"
         "- scenes MUST have exactly 4 sequential visual scenes covering the script from start to end.\n"
-        "- location_context MUST include 'India' or the Indian state/city (e.g., 'Ranchi, Jharkhand, India').\n"
+        "- location_context MUST include 'India' or the Indian state/city (e.g., 'Patna, Bihar, India' or 'Ranchi, Jharkhand, India').\n"
         "- entity_queries: exact real person/institution names in English if mentioned in that scene.\n"
-        "- scene_queries: 2 concrete English image search queries ALWAYS anchored to India/Jharkhand (e.g., 'Jharkhand India school students classroom', 'Ranchi Jharkhand protest police').\n"
+        "- scene_queries: 2 concrete English image search queries ALWAYS anchored to India/Bihar/Jharkhand (e.g., 'Bihar Jharkhand India school students classroom', 'Patna Ranchi protest police').\n"
         f"Headline: {headline}\n"
         f"Full Hindi Script:\n{full_script}"
     )
@@ -323,8 +323,8 @@ def analyze_script_with_gemini(full_script: str, headline: str, logger: logging.
         scenes = []
         for idx in range(4):
             item = raw_scenes[idx] if idx < len(raw_scenes) else (raw_scenes[-1] if raw_scenes else fallback["scenes"][idx])
-            loc = str(item.get("location_context") or data.get("where") or "Jharkhand, India").strip()
-            if "india" not in loc.lower() and "jharkhand" not in loc.lower():
+            loc = str(item.get("location_context") or data.get("where") or "Bihar-Jharkhand, India").strip()
+            if "india" not in loc.lower() and "jharkhand" not in loc.lower() and "bihar" not in loc.lower():
                 loc = f"{loc}, India"
             ents = [str(e).strip() for e in (item.get("entity_queries") or []) if str(e).strip()]
             sc_q = [str(s).strip() for s in (item.get("scene_queries") or []) if str(s).strip()]
@@ -558,7 +558,7 @@ def score_image_with_vision(image_path: str, scene_context: str, location_contex
             b64 = base64.b64encode(f.read()).decode("utf-8")
         mime = "image/png" if image_path.endswith(".png") else "image/webp" if image_path.endswith(".webp") else "image/jpeg"
         prompt = (
-            "Score this candidate photo for an Indian/Jharkhand Hindi TV news scene.\n"
+            "Score this candidate photo for an Indian/Bihar-Jharkhand Hindi TV news scene.\n"
             f"Scene Context: {scene_context}\n"
             f"Location Context: {location_context}\n"
             "Return ONLY valid JSON:\n"
@@ -761,7 +761,7 @@ def process_story_for_review(story: dict, output_dir: str, hashes_file: str, log
                 })
 
         if len(ranked) < 2:
-            fill_queries = [f"{scene['location_context']} news", "India government building", "Jharkhand India city street"]
+            fill_queries = [f"{scene['location_context']} news", "India government building", "Bihar Jharkhand India city street"]
             fill_cands = []
             for fq in fill_queries:
                 fill_cands.extend(search_unsplash(fq, 4, logger))

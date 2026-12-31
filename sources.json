@@ -11,17 +11,63 @@
   ],
   "markets_weather": [
     {
-      "name": "Google News - Jharkhand Weather",
-      "url": "https://news.google.com/rss/search?q=Jharkhand+Mausam+Weather+IMD+Alert+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+      "name": "Google News - Bihar Jharkhand Weather",
+      "url": "https://news.google.com/rss/search?q=Bihar+Jharkhand+Mausam+Weather+IMD+Alert+when:1d&hl=hi&gl=IN&ceid=IN:hi"
     },
     {
-      "name": "Google News - Gold Silver Rate",
-      "url": "https://news.google.com/rss/search?q=Sona+Chandi+Bhav+Gold+Silver+Rate+Today+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+      "name": "Google News - Bihar Jharkhand Gold Silver Rate",
+      "url": "https://news.google.com/rss/search?q=Bihar+Jharkhand+Patna+Ranchi+Sona+Chandi+Bhav+Gold+Silver+Rate+Today+when:1d&hl=hi&gl=IN&ceid=IN:hi"
     },
     {
-      "name": "Google News - Petrol Diesel Mandi",
-      "url": "https://news.google.com/rss/search?q=Petrol+Diesel+Price+OR+Mandi+Bhav+Kisan+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+      "name": "Google News - Bihar Jharkhand Petrol Diesel Mandi",
+      "url": "https://news.google.com/rss/search?q=Bihar+Jharkhand+Patna+Ranchi+Petrol+Diesel+Price+OR+Mandi+Bhav+Kisan+when:1d&hl=hi&gl=IN&ceid=IN:hi"
     }
+  ],
+  "bihar": [
+    { "name": "Prabhat Khabar Bihar", "url": "https://news.google.com/rss/search?q=site:prabhatkhabar.com+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Dainik Jagran Bihar", "url": "https://news.google.com/rss/search?q=site:jagran.com+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Live Hindustan Bihar", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - Bihar", "url": "https://news.google.com/rss/search?q=Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+  ],
+  "bihar_districts": [
+    { "name": "Bihar District - Araria", "district": "araria", "url": "https://news.google.com/rss/search?q=Araria+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Arwal", "district": "arwal", "url": "https://news.google.com/rss/search?q=Arwal+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Aurangabad", "district": "aurangabad", "url": "https://news.google.com/rss/search?q=Aurangabad+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Banka", "district": "banka", "url": "https://news.google.com/rss/search?q=Banka+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Begusarai", "district": "begusarai", "url": "https://news.google.com/rss/search?q=Begusarai+Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Bhagalpur", "district": "bhagalpur", "url": "https://news.google.com/rss/search?q=Bhagalpur+Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Bhojpur", "district": "bhojpur", "url": "https://news.google.com/rss/search?q=Bhojpur+OR+Arrah+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Buxar", "district": "buxar", "url": "https://news.google.com/rss/search?q=Buxar+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Darbhanga", "district": "darbhanga", "url": "https://news.google.com/rss/search?q=Darbhanga+Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - East Champaran (Motihari)", "district": "east_champaran", "url": "https://news.google.com/rss/search?q=Motihari+OR+East+Champaran+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Gaya", "district": "gaya", "url": "https://news.google.com/rss/search?q=Gaya+Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Gopalganj", "district": "gopalganj", "url": "https://news.google.com/rss/search?q=Gopalganj+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Jamui", "district": "jamui", "url": "https://news.google.com/rss/search?q=Jamui+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Jehanabad", "district": "jehanabad", "url": "https://news.google.com/rss/search?q=Jehanabad+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Kaimur (Bhabua)", "district": "kaimur", "url": "https://news.google.com/rss/search?q=Kaimur+OR+Bhabua+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Katihar", "district": "katihar", "url": "https://news.google.com/rss/search?q=Katihar+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Khagaria", "district": "khagaria", "url": "https://news.google.com/rss/search?q=Khagaria+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Kishanganj", "district": "kishanganj", "url": "https://news.google.com/rss/search?q=Kishanganj+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Lakhisarai", "district": "lakhisarai", "url": "https://news.google.com/rss/search?q=Lakhisarai+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Madhepura", "district": "madhepura", "url": "https://news.google.com/rss/search?q=Madhepura+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Madhubani", "district": "madhubani", "url": "https://news.google.com/rss/search?q=Madhubani+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Munger", "district": "munger", "url": "https://news.google.com/rss/search?q=Munger+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Muzaffarpur", "district": "muzaffarpur", "url": "https://news.google.com/rss/search?q=Muzaffarpur+Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Nalanda", "district": "nalanda", "url": "https://news.google.com/rss/search?q=Nalanda+OR+Biharsharif+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Nawada", "district": "nawada", "url": "https://news.google.com/rss/search?q=Nawada+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Patna", "district": "patna", "url": "https://news.google.com/rss/search?q=Patna+Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Purnia", "district": "purnia", "url": "https://news.google.com/rss/search?q=Purnia+Bihar+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Rohtas", "district": "rohtas", "url": "https://news.google.com/rss/search?q=Rohtas+OR+Sasaram+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Saharsa", "district": "saharsa", "url": "https://news.google.com/rss/search?q=Saharsa+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Samastipur", "district": "samastipur", "url": "https://news.google.com/rss/search?q=Samastipur+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Saran", "district": "saran", "url": "https://news.google.com/rss/search?q=Saran+OR+Chhapra+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Sheikhpura", "district": "sheikhpura", "url": "https://news.google.com/rss/search?q=Sheikhpura+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Sheohar", "district": "sheohar", "url": "https://news.google.com/rss/search?q=Sheohar+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Sitamarhi", "district": "sitamarhi", "url": "https://news.google.com/rss/search?q=Sitamarhi+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Siwan", "district": "siwan", "url": "https://news.google.com/rss/search?q=Siwan+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Supaul", "district": "supaul", "url": "https://news.google.com/rss/search?q=Supaul+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - Vaishali", "district": "vaishali", "url": "https://news.google.com/rss/search?q=Vaishali+OR+Hajipur+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Bihar District - West Champaran (Bettiah)", "district": "west_champaran", "url": "https://news.google.com/rss/search?q=Bettiah+OR+West+Champaran+Bihar+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "jharkhand": [
     { "name": "Prabhat Khabar Jharkhand", "url": "https://news.google.com/rss/search?q=site:prabhatkhabar.com+Jharkhand+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
@@ -61,7 +107,9 @@
   ],
   "jobs_schemes": [
     { "name": "Google News - JSSC JPSC Railway Bank", "url": "https://news.google.com/rss/search?q=JSSC+OR+JPSC+OR+Railway+OR+Bank+Vacancy+Admit+Card+Result+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - BPSC BSSC Bihar Vacancy", "url": "https://news.google.com/rss/search?q=BPSC+OR+BSSC+OR+Bihar+Vacancy+Admit+Card+Result+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Google News - Jharkhand Schemes", "url": "https://news.google.com/rss/search?q=Jharkhand+Yojana+OR+Maiya+Samman+OR+Abua+Awas+when:7d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - Bihar Govt Schemes", "url": "https://news.google.com/rss/search?q=Bihar+Sarkari+Yojana+OR+Nitish+Kumar+Cabinet+when:7d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Google News - Central Govt Schemes", "url": "https://news.google.com/rss/search?q=PM+Awas+OR+PM+Kisan+OR+Ayushman+Bharat+Sarkari+Yojana+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "national_central": [

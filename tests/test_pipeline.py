@@ -1378,7 +1378,7 @@ class TestIndicF5Core(unittest.TestCase):
         index_html = (ROOT / "index.html").read_text(encoding="utf-8")
         self.assertNotIn('<span id="location">रांची (झारखंड)</span>', index_html)
         bv = (ROOT / "build-video.js").read_text(encoding="utf-8")
-        self.assertIn("location: s.location || 'झारखंड'", bv)
+        self.assertIn("location: s.location || 'बिहार-झारखंड'", bv)
         up_html = (ROOT / "index-upload.html").read_text(encoding="utf-8")
         self.assertIn("data.location", up_html)
 
@@ -1440,6 +1440,34 @@ class TestIndicF5Core(unittest.TestCase):
             for line in wf_path.read_text(encoding="utf-8").splitlines():
                 if line.lstrip().startswith("if:"):
                     self.assertNotIn("secrets.", line, f"Invalid secrets.* in if: of {wf_path.name}: {line}")
+
+    def test_bihar_38_and_jharkhand_24_districts_coverage(self):
+        import subprocess
+        sources = json.loads((ROOT / "sources.json").read_text(encoding="utf-8"))
+        bihar_dists = sources.get("bihar_districts") or []
+        jh_dists = sources.get("jharkhand_districts") or []
+        self.assertEqual(len(bihar_dists), 38)
+        self.assertEqual(len(jh_dists), 24)
+        self.assertTrue(len(sources.get("bihar") or []) >= 4)
+
+        js = r"""
+        const assert = require('assert');
+        const { detectLocation, balanceDistrictBuckets, detectFocusDistrict } = require('./fetch-news');
+        assert.strictEqual(detectLocation('सड़क चौड़ीकरण का काम शुरू', 'bihar_districts', 'darbhanga'), 'दरभंगा');
+        assert.strictEqual(detectLocation('धान खरीद केंद्र पर भीड़', 'bihar_districts', 'west_champaran'), 'पश्चिमी चंपारण (बेतिया)');
+        assert.strictEqual(detectLocation('पटना में नई मेट्रो लाइन शुरू', 'bihar', ''), 'पटना');
+        assert.strictEqual(detectLocation('राज्य मंत्रिमंडल की बैठक आज', 'bihar', ''), 'बिहार');
+        const mixed = [
+          { headline: 'पटना में नया फ्लाईओवर शुरू', canonical_url: 'https://ex.com/b1' },
+          { headline: 'रांची में मौसम विभाग अलर्ट', canonical_url: 'https://ex.com/j1' },
+          { headline: 'गया में पर्यटन मेला शुरू', canonical_url: 'https://ex.com/b2' }
+        ];
+        const balanced = balanceDistrictBuckets(mixed);
+        assert.deepStrictEqual(balanced.map(x => detectFocusDistrict(x.headline)), ['patna', 'ranchi', 'gaya']);
+        console.log('BIHAR_JHARKHAND_62_DISTRICTS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("BIHAR_JHARKHAND_62_DISTRICTS_OK", res.stdout)
 
 
 if __name__ == "__main__":
