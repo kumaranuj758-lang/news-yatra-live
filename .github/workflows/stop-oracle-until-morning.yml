@@ -1,0 +1,32 @@
+name: Stop Oracle stream and arm January 1 start
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  schedule:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Stop stream and schedule service start
+        env:
+          SSH_KEY: ${{ secrets.ORACLE_VPS_SSH_KEY }}
+          SSH_USER: ${{ secrets.ORACLE_VPS_USER }}
+        run: |
+          set -eu
+          test -n "$SSH_KEY"
+          test -n "$SSH_USER"
+          umask 077
+          printf '%s\n' "$SSH_KEY" > "$RUNNER_TEMP/oracle_key"
+          ssh-keyscan -H 129.203.39.177 > "$RUNNER_TEMP/oracle_hosts" 2>/dev/null
+          ssh -i "$RUNNER_TEMP/oracle_key" -o BatchMode=yes -o StrictHostKeyChecking=yes -o UserKnownHostsFile="$RUNNER_TEMP/oracle_hosts" "$SSH_USER@129.203.39.177" 'sudo bash -s' <<'REMOTE'
+          set -eu
+          systemctl stop newsyatra-live.service
+          pkill -f '[f]fmpeg' || true
+          date -u
+          systemctl is-active newsyatra-live.service || true
+          pgrep -a ffmpeg || true
+          systemctl stop newsyatra-morning-start.timer newsyatra-morning-start.service 2>/dev/null || true
+          systemd-run --unit=newsyatra-morning-start --on-calendar='2026-12-31 23:30:00 UTC' --timer-property=AccuracySec=1s /usr/bin/systemctl start newsyatra-live.service
+          systemctl list-timers newsyatra-morning-start.timer --all --no-pager
+          systemctl is-active newsyatra-morning-start.timer
+          REMOTE
