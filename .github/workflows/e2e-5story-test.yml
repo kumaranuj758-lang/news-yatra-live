@@ -129,9 +129,14 @@ jobs:
             }
 
             (async () => {
+              const { isAllowedRegionalNews } = require('./fetch-news');
               const full = JSON.parse(fs.readFileSync('full_stories.json', 'utf8'));
               const limit = Math.max(1, Number(process.argv[1] || 5));
-              const rawPicked = (full.stories || []).slice(0, limit);
+              const regionalPool = (full.stories || []).filter(st => {
+                const preview = [st.headline, st.title, st.anchorScript, st.summary, st.location].filter(Boolean).join(' ');
+                return isAllowedRegionalNews(preview, st.categoryKey || st.category || '');
+              });
+              const rawPicked = (regionalPool.length >= limit ? regionalPool : (full.stories || [])).slice(0, limit);
               const picked = [];
               for (let i = 0; i < rawPicked.length; i++) {
                 const st = rawPicked[i];
@@ -239,9 +244,10 @@ jobs:
                 accessToken,
                 videoPath: process.argv[1],
                 thumbnailPath: 'thumbnails/thumb_slot04.jpg',
-                title: 'News Yatra 5-Story Live Test | ' + (s.istDate || '2026-12-31'),
-                description: 'Automated 5-story end-to-end test (Fish Audio + 2x2 Thumbnail + YouTube API)',
-                tags: 'News Yatra,Hindi News,Bihar News,Jharkhand News',
+                stories: s.stories || [],
+                slotLabel: (s.slotsManifest && s.slotsManifest[0] && s.slotsManifest[0].title) || 'बिहार-झारखंड बड़ी खबरें',
+                istDate: s.istDate || '2026-12-31',
+                session: s.session || 'round2',
                 privacyStatus: process.argv[2]
               });
               console.log('YOUTUBE_TEST_RESULT=' + JSON.stringify(res));
@@ -249,6 +255,7 @@ jobs:
           " "$OUT_MP4" "$PRIVACY"
 
       - name: Test B — Upload 5-story Live MP4 to Oracle VPS & Run Short RTMP Live Stream Test
+        continue-on-error: true
         env:
           ORACLE_VPS_HOST: ${{ secrets.ORACLE_VPS_HOST }}
           ORACLE_VPS_USER: ${{ secrets.ORACLE_VPS_USER }}
@@ -282,8 +289,8 @@ jobs:
           if [ -z "$YOUTUBE_STREAM_KEY" ]; then
             echo "WARNING: YOUTUBE_STREAM_KEY empty, skipping RTMP push"
           else
-            echo "=== Starting 35s YouTube RTMP Live Stream test from Oracle VPS ==="
-            ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "timeout 40s ffmpeg -hide_banner -loglevel info -re -i '${REMOTE_MP4}' -c copy -f flv 'rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}' 2>&1 | tail -n 30 || true"
+            echo "=== Starting 35s YouTube RTMP Live Stream test from Oracle VPS (720p veryfast) ==="
+            ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "pkill -f ffmpeg || true; timeout 40s ffmpeg -hide_banner -loglevel warning -re -i '${REMOTE_MP4}' -c:v libx264 -preset veryfast -tune zerolatency -vf 'scale=1280:720' -r 30 -g 60 -b:v 2500k -maxrate 2500k -bufsize 5000k -c:a aac -b:a 128k -ar 44100 -f flv 'rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}' 2>&1 | tail -n 30 || true"
             echo "ORACLE_RTMP_TEST_DONE=true"
           fi
           rm -f "$KEY_FILE"

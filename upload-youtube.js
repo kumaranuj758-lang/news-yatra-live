@@ -76,13 +76,70 @@ async function attachYouTubeThumbnail(accessToken, videoId, thumbnailPath, fetch
   return { thumbnailAttached: true, status: res.status };
 }
 
+function buildViralYouTubeSeo({ stories = [], slotLabel = 'बिहार-झारखंड बुलेटिन', istDate = '', session = '' } = {}) {
+  const list = Array.isArray(stories) ? stories.filter(Boolean) : [];
+  const top = list[0] || {};
+  const topHeadline = String(top.headline || top.title || 'बिहार-झारखंड की बड़ी खबरें').replace(/\s+/g, ' ').trim();
+  const shortHook = topHeadline.length > 48 ? `${topHeadline.slice(0, 45).trim()}...` : topHeadline;
+  const datePart = istDate ? `${istDate} | ` : '';
+  const title = `${shortHook} | ${datePart}बिहार-झारखंड बड़ी खबरें | News Yatra`.slice(0, 96);
+
+  const bulletLines = list.slice(0, 8).map((s, idx) => {
+    const loc = s.location ? `[${s.location}] ` : '';
+    const hl = String(s.headline || s.title || '').replace(/\s+/g, ' ').trim();
+    return `${idx + 1}. ${loc}${hl}`;
+  });
+
+  const baseHashtags = ['#BiharNews', '#JharkhandNews', '#NewsYatra', '#PatnaNews', '#RanchiNews'];
+  const dynamicTags = [];
+  for (const s of list.slice(0, 6)) {
+    const loc = String(s.location || '').trim();
+    if (loc && !/बिहार-झारखंड/i.test(loc)) dynamicTags.push(`${loc} News`);
+    const cat = String(s.category || '').trim();
+    if (cat) dynamicTags.push(cat);
+  }
+  const allTags = Array.from(new Set([
+    'BiharNews', 'JharkhandNews', 'NewsYatra', 'PatnaNews', 'RanchiNews',
+    'Bihar Jharkhand News', 'Hindi News', 'Breaking News',
+    ...dynamicTags
+  ])).slice(0, 15);
+  const dynamicHashtags = dynamicTags
+    .map((t) => '#' + t.replace(/[^\p{L}\p{N}]+/gu, ''))
+    .filter((h) => h.length > 2)
+    .slice(0, 4);
+  const hashtagsLine = Array.from(new Set([...baseHashtags, ...dynamicHashtags])).join(' ');
+
+  const description = [
+    `News Yatra (${slotLabel}) — बिहार के 38 ज़िलों, झारखंड के 24 ज़िलों और देश की प्रमुख खबरें।`,
+    '',
+    '📌 इस बुलेटिन की प्रमुख हेडलाइंस:',
+    ...(bulletLines.length ? bulletLines : ['1. बिहार-झारखंड की ताज़ा खबरें']),
+    '',
+    '🔔 ताज़ा खबरों के लिए News Yatra को Subscribe और Like ज़रूर करें।',
+    '',
+    hashtagsLine
+  ].join('\n');
+
+  return {
+    title,
+    description,
+    tags: allTags.join(','),
+    tagsArray: allTags,
+    hashtags: hashtagsLine
+  };
+}
+
 async function uploadYouTubeVideoWithThumbnail({
   accessToken,
   videoPath,
   thumbnailPath = '',
-  title = 'News Yatra Bulletin',
+  title = '',
   description = '',
   tags = '',
+  stories = null,
+  slotLabel = '',
+  istDate = '',
+  session = '',
   privacyStatus = 'private',
   publishAt = '',
   fetchFn = fetch
@@ -91,6 +148,12 @@ async function uploadYouTubeVideoWithThumbnail({
   if (!videoPath || !fs.existsSync(videoPath)) {
     throw new Error(`Video file not found: ${videoPath}`);
   }
+  const seo = Array.isArray(stories) && stories.length
+    ? buildViralYouTubeSeo({ stories, slotLabel: slotLabel || 'बिहार-झारखंड बुलेटिन', istDate, session })
+    : null;
+  const finalTitle = String(title || seo?.title || 'News Yatra Bulletin').slice(0, 100);
+  const finalDesc = String(description || seo?.description || '');
+  const finalTagsStr = String(tags || seo?.tags || 'BiharNews,JharkhandNews,NewsYatra,PatnaNews,RanchiNews');
   const stat = fs.statSync(videoPath);
   const statusObj = {
     privacyStatus,
@@ -100,9 +163,9 @@ async function uploadYouTubeVideoWithThumbnail({
 
   const metadata = {
     snippet: {
-      title: String(title || 'News Yatra Bulletin').slice(0, 100),
-      description: String(description || ''),
-      tags: String(tags || 'News Yatra,Hindi News,Bihar News,Jharkhand News')
+      title: finalTitle,
+      description: finalDesc,
+      tags: finalTagsStr
         .split(',')
         .map((t) => t.trim())
         .filter(Boolean)
@@ -155,6 +218,11 @@ async function uploadYouTubeVideoWithThumbnail({
   return {
     videoId,
     url: `https://youtu.be/${videoId}`,
+    seo: {
+      title: metadata.snippet.title,
+      tags: metadata.snippet.tags,
+      hashtags: seo?.hashtags || '#BiharNews #JharkhandNews #NewsYatra #PatnaNews #RanchiNews'
+    },
     ...thumbRes
   };
 }
@@ -218,5 +286,6 @@ if (require.main === module) {
 module.exports = {
   MAX_THUMBNAIL_BYTES,
   attachYouTubeThumbnail,
+  buildViralYouTubeSeo,
   uploadYouTubeVideoWithThumbnail
 };

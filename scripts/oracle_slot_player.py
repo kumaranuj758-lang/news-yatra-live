@@ -83,6 +83,19 @@ def find_ready_slots(queue_items, played_state, now_ms, queue_dir):
     return ready
 
 
+def build_rtmp_ffmpeg_cmd(video_path, rtmp_url):
+    return (
+        f'ffmpeg -hide_banner -loglevel warning -re -stream_loop -1 -i {shlex.quote(video_path)} '
+        '-c:v libx264 -preset veryfast -tune zerolatency -vf "scale=1280:720" '
+        '-r 30 -g 60 -b:v 2500k -maxrate 2500k -bufsize 5000k '
+        f'-c:a aac -b:a 128k -ar 44100 -f flv {shlex.quote(rtmp_url)}'
+    )
+
+
+def stop_duplicate_ffmpeg_processes():
+    subprocess.run(["pkill", "-f", "ffmpeg"], check=False, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+
 def trigger_slot(slot_info, play_cmd_template="", current_slot_path=None):
     video_path = slot_info["videoPath"]
     slot_key = slot_info["slotKey"]
@@ -100,12 +113,21 @@ def trigger_slot(slot_info, play_cmd_template="", current_slot_path=None):
             "slotEndMs": slot_info["slotEndMs"],
         })
 
+    rtmp_url = (os.getenv("YOUTUBE_RTMP_URL") or "").strip()
+    if not rtmp_url and os.getenv("YOUTUBE_STREAM_KEY"):
+        rtmp_url = f"rtmp://a.rtmp.youtube.com/live2/{os.getenv('YOUTUBE_STREAM_KEY').strip()}"
+
     if play_cmd_template:
+        stop_duplicate_ffmpeg_processes()
         cmd_str = play_cmd_template.format(
             video=shlex.quote(video_path),
             slot_key=shlex.quote(slot_key),
             batch_id=shlex.quote(batch_id),
         )
+        subprocess.run(cmd_str, shell=True, check=True)
+    elif rtmp_url:
+        stop_duplicate_ffmpeg_processes()
+        cmd_str = build_rtmp_ffmpeg_cmd(video_path, rtmp_url)
         subprocess.run(cmd_str, shell=True, check=True)
 
 

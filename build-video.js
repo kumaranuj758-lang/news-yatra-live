@@ -432,6 +432,24 @@ async function renderShutterTransitionClip(browser, htmlPath, sessionTitle, payl
         ctx.fillRect(seamX, 0, 14, dh);
         ctx.fillStyle = '#f59e0b';
         ctx.fillRect(dside === 'left' ? dw - 4 : 0, 0, 4, dh);
+
+        // Bold split channel branding ("न्यूज़" | "यात्रा") that unites at center on slam
+        const label = dside === 'left' ? 'न्यूज़' : 'यात्रा';
+        ctx.save();
+        ctx.font = '900 108px "Noto Sans Devanagari", "DejaVu Sans", sans-serif';
+        ctx.textBaseline = 'middle';
+        ctx.textAlign = dside === 'left' ? 'right' : 'left';
+        const tx = dside === 'left' ? dw - 28 : 28;
+        const ty = Math.round(dh / 2);
+        ctx.shadowColor = 'rgba(0, 0, 0, 0.85)';
+        ctx.shadowBlur = 18;
+        ctx.shadowOffsetY = 6;
+        ctx.lineWidth = 10;
+        ctx.strokeStyle = '#090d16';
+        ctx.strokeText(label, tx, ty);
+        ctx.fillStyle = dside === 'left' ? '#ffffff' : '#facc15';
+        ctx.fillText(label, tx, ty);
+        ctx.restore();
         return c.toDataURL('image/png');
       }, { dw: w, dh: h, dside: side });
     };
@@ -674,7 +692,7 @@ async function main() {
           'ffmpeg',
           [
             '-y', '-i', voPath,
-            '-af', 'areverse,silenceremove=start_periods=1:start_duration=0.12:start_threshold=-58dB,areverse,apad=pad_dur=0.60',
+            '-af', 'areverse,silenceremove=start_periods=1:start_duration=0.12:start_threshold=-58dB,areverse,apad=pad_dur=0.15',
             '-ar', '44100', '-ac', '2', '-b:a', '192k',
             trimmedVoPath
           ],
@@ -683,7 +701,7 @@ async function main() {
         const trimmedSec = getAudioDurationSec(trimmedVoPath);
         if (trimmedSec > 0) voSec = trimmedSec;
       }
-      const clipSec = Number((voSec > 0 ? (voSec + 0.30) : Number(s.duration || 8)).toFixed(3));
+      const clipSec = Number((voSec > 0 ? (voSec + 0.05) : Number(s.duration || 8)).toFixed(3));
 
       console.log(`Rendering Story ${i + 1}/${stories.length} (${clipSec}s) -> "${s.headline.slice(0, 40)}..."`);
 

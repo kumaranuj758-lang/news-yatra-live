@@ -1821,6 +1821,7 @@ async function main() {
     }
 
     const fullPreview = `${item.headline} ${item.description || ''}`;
+    if (!isAllowedRegionalNews(fullPreview, item.categoryKey)) continue;
     if (item.categoryKey === 'national_central' && !isImportantCentralNews(fullPreview)) continue;
     if (item.categoryKey === 'entertainment_trends' && !isIndiaRelevantEntertainment(fullPreview)) continue;
 
@@ -2543,6 +2544,29 @@ function shouldIncludeMorningSpecial(env = process.env) {
   }
 }
 
+function isAllowedRegionalNews(text = '', categoryKey = '') {
+  const s = String(text || '');
+  const hasBiharJharkhand = /(बिहार|झारखंड|पटना|रांची|धनबाद|जमशेदपुर|बोकारो|गिरिडीह|हज़ारीबाग|हजारीबाग|देवघर|दुमका|गया|भागलपुर|मुजफ्फरपुर|दरभंगा|पूर्णिया|बेगूसराय|नालंदा|पलामू|गढ़वा|कोडरमा|रामगढ़|bihar|jharkhand|patna|ranchi|dhanbad|jamshedpur|bokaro|giridih|hazaribagh|deoghar|gaya|bhagalpur|muzaffarpur|darbhanga|purnia)/i.test(s);
+  const hasMajorCentral = /(पीएम मोदी|नरेंद्र मोदी|प्रधानमंत्री|केंद्र सरकार|कैबिनेट|संसद|लोकसभा|राज्यसभा|सुप्रीम कोर्ट|आरबीआई|रेलवे|मौसम विभाग|आयुष्मान|पीएम किसान|पीएम आवास|pm modi|prime minister|central govt|union cabinet|parliament|supreme court|rbi|railways|imd)/i.test(s);
+
+  // Strictly block UP local news and other non-Bihar/Jharkhand state local news
+  const hasUpLocal = /(उत्तर प्रदेश|यूपी|लखनऊ|वाराणसी|बनारस|काशी|कानपुर|प्रयागराज|इलाहाबाद|आगरा|गोरखपुर|मेरठ|नोएडा|ग्रेटर नोएडा|गाजियाबाद|अयोध्या|मथुरा|बरेली|झाँसी|झांसी|अलीगढ़|मुरादाबाद|सहारनपुर|योगी आदित्यनाथ|uttar pradesh|lucknow|varanasi|kanpur|prayagraj|agra|gorakhpur|noida|ghaziabad|ayodhya|meerut|bareilly)/i.test(s);
+  const hasOtherStateLocal = /(राजस्थान|जयपुर|जोधपुर|मध्य प्रदेश|भोपाल|इंदौर|छत्तीसगढ़|रायपुर|महाराष्ट्र|मुंबई|पुणे|गुजरात|अहमदाबाद|सूरत|पंजाब|चंडीगढ़|हरियाणा|गुरुग्राम|पश्चिम बंगाल|कोलकाता|तमिलनाडु|चेन्नई|कर्नाटक|बेंगलुरु|केरल|तेलंगाना|हैदराबाद|आंध्र प्रदेश|उत्तराखंड|देहरादून|हिमाचल|शिमला|ओडिशा|भुवनेश्वर|असम|गुवाहाटी|rajasthan|jaipur|madhya pradesh|bhopal|indore|chhattisgarh|raipur|maharashtra|mumbai|gujarat|ahmedabad|punjab|haryana|kolkata|chennai|bengaluru|hyderabad|dehradun|odisha|assam)/i.test(s);
+  const hasNonEssentialWorld = /(यूक्रेन|रूस|पुतिन|ट्रंप|अमेरिका|इजरायल|गाजा|ईरान|ब्रिटेन|फ्रांस|पाकिस्तान|चीन|जापान|ukraine|russia|putin|trump|america|usa|israel|gaza|iran|pakistan|china)/i.test(s);
+
+  if (hasUpLocal && !hasBiharJharkhand) return false;
+  if (hasOtherStateLocal && !hasBiharJharkhand && !hasMajorCentral) return false;
+  if (hasNonEssentialWorld && !hasBiharJharkhand && !/(भारत|इंडिया|india|pm modi|पीएम मोदी)/i.test(s)) return false;
+
+  if (['bihar', 'bihar_districts', 'jharkhand', 'jharkhand_districts', 'dhanbad_local'].includes(categoryKey)) {
+    return !hasUpLocal || hasBiharJharkhand;
+  }
+  if (categoryKey === 'national_central') {
+    return hasBiharJharkhand || hasMajorCentral;
+  }
+  return hasBiharJharkhand || hasMajorCentral;
+}
+
 if (require.main === module) {
   main().catch((err) => {
     console.error(err);
@@ -2556,6 +2580,7 @@ module.exports = {
   jaccardSimilarity,
   computeStoryId,
   loadSeenNews,
+  isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,
   stripMetaPhrases,

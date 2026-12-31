@@ -464,14 +464,53 @@ class TestIndicF5Core(unittest.TestCase):
         build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
         self.assertNotIn("const hasBumper = fs.existsSync(bumperPath);", build_src)
         self.assertIn("renderShutterTransitionClip(", build_src)
+        self.assertIn("const label = dside === 'left' ? 'न्यूज़' : 'यात्रा';", build_src)
+
+    def test_oracle_rtmp_low_cpu_and_regional_filter_and_youtube_seo(self):
+        import subprocess
+        player_src = (ROOT / "scripts" / "oracle_slot_player.py").read_text(encoding="utf-8")
+        self.assertIn("-preset veryfast -tune zerolatency -vf \"scale=1280:720\"", player_src)
+        self.assertIn("-b:v 2500k -maxrate 2500k -bufsize 5000k", player_src)
+        self.assertIn("pkill", player_src)
+
+        js = r"""
+        const assert = require('assert');
+        const { isAllowedRegionalNews } = require('./fetch-news');
+        const { buildViralYouTubeSeo } = require('./upload-youtube');
+
+        assert.strictEqual(isAllowedRegionalNews('पटना में आज बिहार कैबिनेट की बड़ी बैठक', 'bihar'), true);
+        assert.strictEqual(isAllowedRegionalNews('रांची और धनबाद में मौसम विभाग का अलर्ट', 'jharkhand_districts'), true);
+        assert.strictEqual(isAllowedRegionalNews('पीएम मोदी ने केंद्र सरकार की नई योजना की घोषणा की', 'national_central'), true);
+        assert.strictEqual(isAllowedRegionalNews('लखनऊ और कानपुर में यूपी पुलिस की बड़ी कार्रवाई', 'bihar'), false);
+        assert.strictEqual(isAllowedRegionalNews('वाराणसी में नगर निगम की बैठक', 'national_central'), false);
+
+        const seo = buildViralYouTubeSeo({
+          stories: [
+            { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },
+            { headline: 'रांची में बारिश को लेकर अलर्ट जारी', location: 'रांची', category: 'मौसम' }
+          ],
+          slotLabel: 'दोपहर बुलेटिन',
+          istDate: '2026-12-31'
+        });
+        assert.ok(seo.title.includes('बिहार-झारखंड'));
+        assert.ok(seo.description.includes('पटना में नई मेट्रो लाइन'));
+        assert.ok(seo.hashtags.includes('#BiharNews'));
+        assert.ok(seo.hashtags.includes('#JharkhandNews'));
+        assert.ok(seo.hashtags.includes('#NewsYatra'));
+        assert.ok(seo.hashtags.includes('#PatnaNews'));
+        assert.ok(seo.hashtags.includes('#RanchiNews'));
+        console.log('REGIONAL_FILTER_AND_SEO_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("REGIONAL_FILTER_AND_SEO_OK", res.stdout)
 
     def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
         fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")
         self.assertIn("(?<!\\d)[,.](?!\\d)", fetch_src)
         self.assertIn("(?<!\\d),(?!\\d)|[:–—]", fetch_src)
         build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
-        self.assertIn("apad=pad_dur=0.60", build_src)
-        self.assertIn("(voSec + 0.30)", build_src)
+        self.assertIn("apad=pad_dur=0.15", build_src)
+        self.assertIn("(voSec + 0.05)", build_src)
         af = indicf5_core.build_anchor_master_filter()
         self.assertIn("apad=pad_dur=0.55", af)
 
