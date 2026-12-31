@@ -7,25 +7,41 @@ permissions:
 
 on:
   schedule:
-    - cron: "0 23 * * *"   # 04:30 AM IST (Single daily batch fetch + script drafting)
+    - cron: "30 15 * * *"  # 09:00 PM IST -> Round 1 (next day: slot01-slot03)
+    - cron: "30 1 * * *"   # 07:00 AM IST -> Round 2 (same day: slot04-slot05)
+    - cron: "30 7 * * *"   # 01:00 PM IST -> Round 3 (same day: slot06-slot07)
   workflow_dispatch:
     inputs:
+      round:
+        description: "News Round (1=05-12, 2=12-18, 3=18-24, all=full day)"
+        required: false
+        default: "1"
+        type: choice
+        options:
+          - "1"
+          - "2"
+          - "3"
+          - all
       session:
-        description: "Broadcast cycle (default: daily)"
+        description: "Broadcast cycle (auto-mapped from round if round is 1/2/3)"
         required: false
         default: "daily"
         type: choice
         options:
           - daily
+          - round1
+          - round2
+          - round3
           - morning
           - afternoon
           - evening
       tts_mode:
-        description: "TTS backend for downstream audio job (auto | kaggle | colab)"
+        description: "TTS backend for downstream audio job (fish_audio | auto | kaggle | colab)"
         required: false
-        default: "auto"
+        default: "fish_audio"
         type: choice
         options:
+          - fish_audio
           - auto
           - kaggle
           - colab
@@ -86,18 +102,33 @@ jobs:
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
+          ROUND_NUM=""
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            case "${{ github.event.schedule }}" in
+              "30 15 * * *") ROUND_NUM="1" ;;
+              "30 1 * * *")  ROUND_NUM="2" ;;
+              "30 7 * * *")  ROUND_NUM="3" ;;
+            esac
+          elif [ "${{ inputs.round }}" = "1" ] || [ "${{ inputs.round }}" = "2" ] || [ "${{ inputs.round }}" = "3" ]; then
+            ROUND_NUM="${{ inputs.round }}"
+          fi
           SESSION="${{ inputs.session || 'daily' }}"
+          if [ -n "$ROUND_NUM" ]; then
+            SESSION="round${ROUND_NUM}"
+          fi
           TARGET_DATE=$(node -e "
             const req = '${{ inputs.target_date || '' }}'.trim();
             if (/^\d{4}-\d{2}-\d{2}$/.test(req)) { console.log(req); process.exit(0); }
             const now = new Date();
             const istHour = Number(new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(now)) % 24;
-            const target = istHour >= 16 ? new Date(now.getTime() + 86400000) : now;
+            const roundNum = '${ROUND_NUM}';
+            const target = (roundNum === '1' || (!roundNum && istHour >= 16)) ? new Date(now.getTime() + 86400000) : now;
             console.log(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(target));
           ")
+          echo "round_num=$ROUND_NUM" >> "$GITHUB_OUTPUT"
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
           echo "target_date=$TARGET_DATE" >> "$GITHUB_OUTPUT"
-          echo "tts_mode=${{ inputs.tts_mode || 'auto' }}" >> "$GITHUB_OUTPUT"
+          echo "tts_mode=${{ inputs.tts_mode || 'fish_audio' }}" >> "$GITHUB_OUTPUT"
           SHOULD_RUN="true"
           if [ "${{ github.event_name }}" = "schedule" ]; then
             CUR_STATUS=$(node firebase-sync.js --check-status --session="$SESSION" --date="$TARGET_DATE" 2>/dev/null | tail -n 1 || echo "none")
@@ -125,7 +156,11 @@ jobs:
           if [ -n "$HF_TOKEN" ]; then
             python3 hf_audio_sync.py pull-state --local-path data/seen_news.json --remote-path state/seen_news.json || true
           fi
-          node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} --skip-images
+          ROUND_FLAG=""
+          if [ -n "${{ steps.cycle.outputs.round_num }}" ]; then
+            ROUND_FLAG="--round=${{ steps.cycle.outputs.round_num }}"
+          fi
+          node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} $ROUND_FLAG --skip-images
 
       - name: Upload pending stories.json to Hugging Face & mark audio_pending
         if: steps.cycle.outputs.should_run == 'true'

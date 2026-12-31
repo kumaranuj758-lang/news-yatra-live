@@ -1069,13 +1069,13 @@ class TestIndicF5Core(unittest.TestCase):
         assert.deepStrictEqual(
           SLOTS_META.map((m) => [m.slotKey, m.startHr, m.endHr]),
           [
-            ['slot00_morning_special', 5, 6],
-            ['slot01', 6, 9],
-            ['slot02', 9, 12],
-            ['slot03', 12, 15],
-            ['slot04', 15, 18],
-            ['slot05', 18, 21],
-            ['slot06', 21, 24]
+            ['slot01', 5, 6],
+            ['slot02', 6, 9],
+            ['slot03', 9, 12],
+            ['slot04', 12, 15],
+            ['slot05', 15, 18],
+            ['slot06', 18, 21],
+            ['slot07', 21, 24]
           ]
         );
         const ts = computeSlotTimestampsIst('2026-12-30', 6, 9);
@@ -1271,7 +1271,9 @@ class TestIndicF5Core(unittest.TestCase):
     def test_today_news_run_mode_150_stories_12_shorts_5_yt(self):
         import subprocess
         fetch_yml = (ROOT / ".github/workflows/fetch-and-draft.yml").read_text(encoding="utf-8")
-        self.assertIn('cron: "0 23 * * *"', fetch_yml)
+        self.assertIn('cron: "30 15 * * *"', fetch_yml)
+        self.assertIn('cron: "30 1 * * *"', fetch_yml)
+        self.assertIn('cron: "30 7 * * *"', fetch_yml)
         self.assertIn("run_mode:", fetch_yml)
         self.assertIn("today_news", fetch_yml)
         self.assertIn("custom", fetch_yml)
@@ -1306,8 +1308,8 @@ class TestIndicF5Core(unittest.TestCase):
         js = r"""
         const assert = require('assert');
         const { assignStoriesToSlots, rewriteCrossSlotFallback, SLOTS_META } = require('./fetch-news');
-        const slot01 = SLOTS_META.find(m => m.slotKey === 'slot01');
-        assert.ok(Array.isArray(slot01.categories) && slot01.categories.length > 0);
+        const slot02 = SLOTS_META.find(m => m.slotKey === 'slot02');
+        assert.ok(Array.isArray(slot02.categories) && slot02.categories.length > 0);
 
         const general = [
           { headline: 'सोना सस्ता हुआ', categoryKey: 'markets_weather', canonical_url: 'https://ex.com/1', anchorScript: 'सोना सस्ता हुआ। रांची में आज दाम गिरे।' },
@@ -1315,23 +1317,23 @@ class TestIndicF5Core(unittest.TestCase):
           { headline: 'रांची में बारिश', categoryKey: 'jharkhand', canonical_url: 'https://ex.com/3', anchorScript: 'रांची में बारिश। मौसम विभाग ने अलर्ट दिया।' }
         ];
         const { slotMap } = assignStoriesToSlots([], general, { maxStories: 150 });
-        assert.ok(slotMap.slot01.length >= 3);
+        assert.ok(slotMap.slot02.length >= 2);
         // No duplicate within the same slot
-        const urlsSlot1 = slotMap.slot01.map(s => s.canonical_url);
-        assert.strictEqual(new Set(urlsSlot1).size, urlsSlot1.length);
-        // Cross-slot repeat allowed in slot02 and flagged
-        const repeatInSlot2 = slotMap.slot02.find(s => s.canonical_url === 'https://ex.com/1');
-        assert.ok(repeatInSlot2);
-        assert.strictEqual(repeatInSlot2.isCrossSlotRepeat, true);
+        const urlsSlot2 = slotMap.slot02.map(s => s.canonical_url);
+        assert.strictEqual(new Set(urlsSlot2).size, urlsSlot2.length);
+        // Cross-slot repeat allowed in slot03 and flagged
+        const repeatInSlot3 = slotMap.slot03.find(s => s.canonical_url === 'https://ex.com/1');
+        assert.ok(repeatInSlot3);
+        assert.strictEqual(repeatInSlot3.isCrossSlotRepeat, true);
         // Fresh rewrite differs from previous script
         const rewritten = rewriteCrossSlotFallback(
-          repeatInSlot2.headline,
+          repeatInSlot3.headline,
           'रांची में आज सोना सस्ता हुआ। दाम में पांच सौ रुपये की गिरावट आई।',
-          { slotKey: 'slot02' },
-          repeatInSlot2.previousScript,
+          { slotKey: 'slot03' },
+          repeatInSlot3.previousScript,
           1
         );
-        assert.notStrictEqual(rewritten, repeatInSlot2.previousScript);
+        assert.notStrictEqual(rewritten, repeatInSlot3.previousScript);
         assert.ok(rewritten.includes('मिड-मॉर्निंग'));
         console.log('CATEGORY_SLOT_CROSS_REWRITE_OK');
         """
@@ -1468,6 +1470,80 @@ class TestIndicF5Core(unittest.TestCase):
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("BIHAR_JHARKHAND_62_DISTRICTS_OK", res.stdout)
+
+    def test_three_round_cron_and_slot_mapping(self):
+        import subprocess
+        js = r"""
+        const assert = require('assert');
+        const { assignStoriesToSlots, resolveRoundNum } = require('./fetch-news');
+        assert.strictEqual(resolveRoundNum(['node', 'fetch-news.js', '--round=1'], {}), 1);
+        assert.strictEqual(resolveRoundNum(['node', 'fetch-news.js', '--round=2'], {}), 2);
+        assert.strictEqual(resolveRoundNum(['node', 'fetch-news.js', '--round=3'], {}), 3);
+
+        const specials = [{ headline: 'आज का पंचांग', anchorScript: 'पंचांग विवरण' }];
+        const general = [
+          { headline: 'पटना मौसम अलर्ट', categoryKey: 'markets_weather', canonical_url: 'https://ex.com/1', anchorScript: 'पटना मौसम' },
+          { headline: 'BPSC भर्ती अपडेट', categoryKey: 'jobs_schemes', canonical_url: 'https://ex.com/2', anchorScript: 'BPSC भर्ती' },
+          { headline: 'रांची में नई योजना', categoryKey: 'jharkhand_districts', canonical_url: 'https://ex.com/3', anchorScript: 'रांची योजना' }
+        ];
+        const r1 = assignStoriesToSlots(specials, general, { maxStories: 150, round: 1 });
+        assert.deepStrictEqual(Object.keys(r1.slotMap), ['slot01', 'slot02', 'slot03']);
+        assert.strictEqual(r1.slotMap.slot01.length, 1);
+        assert.strictEqual(r1.slotMap.slot01[0].headline, 'आज का पंचांग');
+
+        const r2 = assignStoriesToSlots(specials, general, { maxStories: 150, round: 2 });
+        assert.deepStrictEqual(Object.keys(r2.slotMap), ['slot04', 'slot05']);
+
+        const r3 = assignStoriesToSlots(specials, general, { maxStories: 150, round: 3 });
+        assert.deepStrictEqual(Object.keys(r3.slotMap), ['slot06', 'slot07']);
+        console.log('THREE_ROUNDS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("THREE_ROUNDS_OK", res.stdout)
+
+    def test_fish_audio_tts_headers_sleep_and_retry(self):
+        import importlib.util
+        import io
+        import urllib.error
+
+        spec = importlib.util.spec_from_file_location("fish_audio_tts", str(ROOT / "scripts/fish_audio_tts.py"))
+        mod = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(mod)
+
+        calls = {"attempts": 0, "sleeps": [], "req": None}
+
+        class FakeResp:
+            status = 200
+            def __enter__(self): return self
+            def __exit__(self, *a): return False
+            def read(self): return b"ID3FAKE_MP3_BYTES" * 10
+
+        def fake_urlopen(req, timeout=120):
+            calls["attempts"] += 1
+            calls["req"] = req
+            if calls["attempts"] <= 2:
+                raise urllib.error.HTTPError(req.full_url, 429, "Too Many Requests", {}, io.BytesIO(b""))
+            return FakeResp()
+
+        with tempfile.TemporaryDirectory() as tmp:
+            out_mp3 = Path(tmp) / "st_test.mp3"
+            mod.synthesize_fish_audio(
+                "पटना और रांची में आज मौसम साफ रहेगा।",
+                out_mp3,
+                api_key="fish_secret_key",
+                urlopen_fn=fake_urlopen,
+                sleep_fn=lambda s: calls["sleeps"].append(s),
+            )
+            self.assertTrue(out_mp3.is_file())
+            self.assertEqual(calls["attempts"], 3)
+            # 2 retry sleeps (15s, 22s) + 1 rate-limit sleep (10s)
+            self.assertEqual(calls["sleeps"], [15.0, 22.0, 10.0])
+            hdrs = {k.lower(): v for k, v in calls["req"].header_items()}
+            self.assertEqual(hdrs.get("authorization"), "Bearer fish_secret_key")
+            self.assertEqual(hdrs.get("model"), "s3-pro-free")
+            body = json.loads(calls["req"].data.decode("utf-8"))
+            self.assertEqual(body["reference_id"], mod.DEFAULT_FISH_VOICE_ID)
+            self.assertEqual(body["format"], "mp3")
 
 
 if __name__ == "__main__":

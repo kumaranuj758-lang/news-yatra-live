@@ -905,13 +905,13 @@ function hasConcretePriceDetails(headline = '', cleanDesc = '', bodyText = '') {
 }
 
 function getTimeOfDayFraming(slotKey = '') {
-  if (slotKey === 'slot00_morning_special') return 'सुबह-सवेरे के विशेष अपडेट में';
-  if (slotKey === 'slot01') return 'सुबह के ताज़ा बुलेटिन में';
-  if (slotKey === 'slot02') return 'मिड-मॉर्निंग अपडेट में';
-  if (slotKey === 'slot03') return 'दोपहर की प्रमुख खबरों में';
-  if (slotKey === 'slot04') return 'तीसरे पहर के ताज़ा अपडेट में';
-  if (slotKey === 'slot05') return 'शाम के प्राइम टाइम बुलेटिन में';
-  if (slotKey === 'slot06') return 'रात की मुख्य समीक्षा में';
+  if (slotKey === 'slot01') return 'सुबह-सवेरे के विशेष अपडेट में';
+  if (slotKey === 'slot02') return 'सुबह के ताज़ा बुलेटिन में';
+  if (slotKey === 'slot03') return 'मिड-मॉर्निंग अपडेट में';
+  if (slotKey === 'slot04') return 'दोपहर की प्रमुख खबरों में';
+  if (slotKey === 'slot05') return 'तीसरे पहर के ताज़ा अपडेट में';
+  if (slotKey === 'slot06') return 'शाम के प्राइम टाइम महाबुलेटिन में';
+  if (slotKey === 'slot07') return 'रात के रीकैप बुलेटिन में';
   return 'ताज़ा बुलेटिन में';
 }
 
@@ -1421,14 +1421,21 @@ const OVERNIGHT_WINDOW = {
 };
 
 const SLOTS_META = [
-  { slotKey: 'slot00_morning_special', title: 'सुबह विशेष — राशिफल, पंचांग, व्रत व मौसम', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6, focus: 'horoscope, panchang, festivals/vrats, weather alert', categories: ['morning_special', 'markets_weather'] },
-  { slotKey: 'slot01', title: 'Morning Update (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'rules, govt schemes, weather, gold/silver & fuel rates, state/central decisions, local news', categories: ['markets_weather', 'jobs_schemes', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot02', title: 'Mid-Morning (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'scheme updates, weather, mandi/crop rates, govt news, local/entertainment', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'entertainment_trends'] },
-  { slotKey: 'slot03', title: 'Afternoon (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'applications, govt job vacancies/admit cards, weather, local city news', categories: ['jobs_schemes', 'markets_weather', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot04', title: 'Late Afternoon (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'market rates, train/traffic diversions, weather shifts, local news', categories: ['markets_weather', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local', 'national_central'] },
-  { slotKey: 'slot05', title: 'Prime Time Bulletin (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top schemes, weather, major state decisions, key local events', categories: ['jobs_schemes', 'markets_weather', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand'] },
-  { slotKey: 'slot06', title: 'Evening Recap (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: 'key decisions, tomorrow weather/festival forecast, final fuel rates, highlights', categories: ['national_central', 'markets_weather', 'morning_special', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'entertainment_trends'] }
+  { slotKey: 'slot01', round: 1, title: 'सुबह विशेष — पंचांग, राशिफल, वार व व्रत', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6, focus: 'panchang, tithi, nakshatra, shubh muhurat, rahukaal, 12-zodiac rashifal, vaar vishesh, vrat-tyohar (no politics, crime, or weather)', categories: ['morning_special'], specialOnly: true },
+  { slotKey: 'slot02', round: 1, title: 'मॉर्निंग अपडेट (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'all 62-district weather, gold/silver & fuel/LPG rates, 5-6 overnight national headlines, 8-10 Bihar-Jharkhand district stories', categories: ['markets_weather', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot03', round: 1, title: 'नौकरी, योजना व लोकल बिहार-झारखंड (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'JSSC/JPSC/BPSC/BSSC jobs, admit cards, results, govt schemes, market opening, 10-12 Bihar-Jharkhand district stories', categories: ['jobs_schemes', 'markets_weather', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot04', round: 2, title: 'दोपहर बुलेटिन (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'afternoon breaking news, inflation & sabzi-mandi rates, education/train/traffic/health tips, 8-10 Bihar-Jharkhand local stories (no morning panchang/rashifal)', categories: ['national_central', 'markets_weather', 'jobs_schemes', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot05', round: 2, title: 'ट्रेंडिंग व टेक (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'viral/trending news, mobile/tech/bank/UPI updates, sports/cricket, local viral & public-interest issues across 62 districts', categories: ['entertainment_trends', 'jobs_schemes', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot06', round: 3, title: 'प्राइम टाइम महाबुलेटिन (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top 10 day stories, politics & big decisions, gold/silver closing rates, aapka zila aapki khabar across 62 districts', categories: ['national_central', 'markets_weather', 'jobs_schemes', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot07', round: 3, title: 'रात्रि रीकैप (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: '20 top day recap stories, tomorrow rashifal & weather alert, entertainment/Bollywood/Bhojpuri, crime/investigation updates', categories: ['national_central', 'markets_weather', 'entertainment_trends', 'morning_special', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand'] }
 ];
+
+function resolveRoundNum(argv = process.argv, env = process.env) {
+  const arg = argv.find((a) => a.startsWith('--round='));
+  const raw = arg ? arg.split('=')[1].trim() : String(env.ROUND_NUM || '').trim();
+  const n = Number(raw);
+  return [1, 2, 3].includes(n) ? n : 0;
+}
 
 function computeSlotTimestampsIst(istDate, startHr, endHr) {
   const pad = (n) => String(n).padStart(2, '0');
@@ -1570,14 +1577,16 @@ function getStoryIdentityKey(st = {}) {
 }
 
 function assignStoriesToSlots(specialStories, generalStories, options = {}) {
-  const slotMap = {
-    slot00_morning_special: (specialStories || []).slice(0, 6).map((st) => ({ ...st })),
-    slot01: [], slot02: [], slot03: [], slot04: [], slot05: [], slot06: []
-  };
-  const daytimeMetas = SLOTS_META.filter((m) => m.slotKey !== 'slot00_morning_special');
+  const roundNum = Number(options.round || 0);
+  const activeMetas = roundNum ? SLOTS_META.filter((m) => m.round === roundNum) : SLOTS_META;
+  const slotMap = {};
+  for (const m of activeMetas) {
+    slotMap[m.slotKey] = m.specialOnly ? (specialStories || []).slice(0, 6).map((st) => ({ ...st })) : [];
+  }
+  const daytimeMetas = activeMetas.filter((m) => !m.specialOnly);
   const maxStories = Number(options.maxStories || 0);
 
-  if (maxStories > 0 && maxStories <= 6) {
+  if (maxStories > 0 && maxStories <= 6 && daytimeMetas.length > 0) {
     const pool = generalStories.slice(0, maxStories);
     let cursor = 0;
     for (let round = 0; round < 25 && cursor < pool.length; round++) {
@@ -1586,7 +1595,7 @@ function assignStoriesToSlots(specialStories, generalStories, options = {}) {
         slotMap[meta.slotKey].push({ ...pool[cursor++] });
       }
     }
-  } else {
+  } else if (daytimeMetas.length > 0) {
     const perSlotTarget = Math.min(25, Math.max(1, maxStories ? Math.ceil(maxStories / daytimeMetas.length) : 25));
     const categoryBuckets = new Map();
     for (const st of generalStories) {
@@ -1663,7 +1672,7 @@ function assignStoriesToSlots(specialStories, generalStories, options = {}) {
   }
 
   const orderedAll = [];
-  for (const meta of SLOTS_META) {
+  for (const meta of activeMetas) {
     const arr = slotMap[meta.slotKey] || [];
     for (const st of arr) {
       st.slotKey = meta.slotKey;
@@ -2136,18 +2145,18 @@ async function buildMorningSpecialStories(istDate, rssContextText) {
     { topic: 'panchang', headline: `आज का पंचांग व तिथि (${dayName})`, script: `आज ${dayName} का पंचांग, शुभ मुहूर्त और राहुकाल का समय विशेष महत्व रखता है। किसी भी नए कार्य की शुरुआत अभिजीत मुहूर्त में करना शुभ माना गया है और राहुकाल के दौरान बड़े लेन-देन से बचना चाहिए।` },
     { topic: 'vaar_vishesh', headline: `वार विशेष (${dayName}): आज क्या करें और क्या न करें`, script: `आज ${dayName} के वार विशेष नियमों के अनुसार संयम, स्वच्छता और बुजुर्गों के सम्मान का विशेष महत्व है। आज जल्दबाज़ी में बड़े फैसले लेने और अनावश्यक विवाद से पूरी तरह बचना चाहिए।` },
     { topic: 'festivals', headline: 'आगामी व्रत, त्योहार और ग्रहण की प्रमुख तिथियां', script: 'आने वाले दिनों के प्रमुख व्रत, एकादशी, संक्रांति और सूर्य या चंद्र ग्रहण से जुड़ी तिथियों और नियमों की जानकारी पहले से होना जरूरी है, ताकि पूजा-पाठ और यात्रा की योजना समय पर बन सके।' },
-    { topic: 'weather_morning', headline: 'सुबह का मौसम अलर्ट: बिहार-झारखंड के जिलों में तापमान व कोहरे की स्थिति', script: 'बिहार और झारखंड में सुबह के समय हल्के कोहरे और ठंडी हवाओं का असर देखा जा सकता है। मौसम विभाग के अनुसार दिन चढ़ने के साथ मौसम साफ रहने की संभावना है, लेकिन सुबह यात्रा करने वालों को सावधानी बरतनी चाहिए।' }
+    { topic: 'shubh_names', headline: 'आज का राशिफल विशेष: किन नाम अक्षर और राशियों का दिन रहेगा सबसे शुभ', script: 'आज मेष, कर्क, तुला और धनु राशि के साथ अ, क, म और र नाम अक्षर वाले लोगों के लिए नए कार्य, व्यापार और यात्रा के लिए दिन विशेष रूप से अनुकूल है। शुभ मुहूर्त में काम करने से सफलता की संभावना बढ़ेगी।' }
   ];
 
   let items = fallback;
   if (GEMINI_KEYS.length && !geminiExhausted) {
     try {
-      const prompt = `You are a Hindi morning-show anchor for "News Yatra". For ${istDate} (${dayName}), create 5 concise, authentic Hindi spoken segments (60-90 words each, NO greetings/channel promos) as JSON array [{"topic":"rashifal|panchang|vaar_vishesh|festivals|weather_morning","headline":"...","script":"..."}]:
+      const prompt = `You are a Hindi morning-show anchor for "News Yatra". For ${istDate} (${dayName}), create 5 concise, authentic Hindi spoken segments (60-90 words each, NO greetings/channel promos, NO politics, NO crime, NO weather) as JSON array [{"topic":"rashifal|panchang|vaar_vishesh|festivals|shubh_names","headline":"...","script":"..."}]:
 1. rashifal: Today's Rashifal covering all 12 zodiac signs briefly.
-2. panchang: Today's Panchang / Tithi & Rahukaal guidance.
+2. panchang: Today's Panchang, Tithi, Nakshatra, Shubh Muhurat & Rahukaal guidance.
 3. vaar_vishesh: ${dayName} Vaar Vishesh — what to do & strictly what to avoid today.
 4. festivals: Upcoming Festivals, Vrats & Grahan (Eclipses) highlights.
-5. weather_morning: Morning Weather Alert for Bihar and Jharkhand.
+5. shubh_names: Lucky zodiac signs and starting letters/names for today.
 Context: ${rssContextText.slice(0, 900)}`;
       const res = await callGemini({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }, 18000);
       if (res.ok) {
@@ -2340,21 +2349,22 @@ function shouldIncludeMorningSpecial(env = process.env) {
   return resolveRunLimits(env).maxStories > 5;
 }
 
+  const roundNum = resolveRoundNum();
   const baseCtx = resolveRunContext(workDir, process.argv, 'fetch');
   const sessionKey = baseCtx.session;
   const batchId = `${baseCtx.istDate}_${sessionKey}_${Date.now()}`;
   const ctx = resolveRunContext(workDir, [...process.argv, `--batch-id=${batchId}`], 'fetch');
   fs.mkdirSync(ctx.runDir, { recursive: true });
   const morningRssCtx = results
-    .filter((r) => r.categoryKey === 'morning_special' || r.categoryKey === 'markets_weather')
+    .filter((r) => r.categoryKey === 'morning_special')
     .slice(0, 8)
     .map((r) => r.headline)
     .join(' | ');
-  const specialStories = shouldIncludeMorningSpecial()
+  const specialStories = (shouldIncludeMorningSpecial() && (!roundNum || roundNum === 1))
     ? await buildMorningSpecialStories(ctx.istDate, morningRssCtx)
     : [];
   const { maxStories: limitMaxStories } = resolveRunLimits();
-  const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories, { maxStories: limitMaxStories });
+  const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories, { maxStories: limitMaxStories, round: roundNum });
 
   // Rewrite any cross-slot repeated story with fresh opening, wording, sentence structure, and time-of-day framing
   const rewriteUsedOpenings = [];
@@ -2398,11 +2408,12 @@ function shouldIncludeMorningSpecial(env = process.env) {
     const baseSeed = st.canonical_url || st.sourceUrl || st.headline;
     st.story_id = makeStoryId('story', `${baseSeed}|${st.slotKey || 'slot01'}`, batchId, idx);
   }
-  console.log(`[Slot Summary] ${SLOTS_META.map((m) => `${m.slotKey}=${(slotMap[m.slotKey] || []).length}`).join(', ')} (cross-slot rewrites=${crossSlotRewrites})`);
+  const activeSlotMetas = roundNum ? SLOTS_META.filter((m) => m.round === roundNum) : SLOTS_META;
+  console.log(`[Slot Summary] ${activeSlotMetas.map((m) => `${m.slotKey}=${(slotMap[m.slotKey] || []).length}`).join(', ')} (cross-slot rewrites=${crossSlotRewrites})`);
 
   const masterSeo = await generateYouTubeSeo(finalStories, sessionKey, ctx.sessionTitle, ctx.istDate);
   const slotsManifest = [];
-  for (const meta of SLOTS_META) {
+  for (const meta of activeSlotMetas) {
     const slotStories = slotMap[meta.slotKey] || [];
     if (!slotStories.length) continue;
     const ts = computeSlotTimestampsIst(ctx.istDate, meta.startHr, meta.endHr);
@@ -2558,5 +2569,6 @@ module.exports = {
   rewriteCrossSlotFallback,
   detectFocusDistrict,
   balanceDistrictBuckets,
-  detectLocation
+  detectLocation,
+  resolveRoundNum
 };

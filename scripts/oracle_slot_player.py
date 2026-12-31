@@ -185,7 +185,7 @@ def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
 
     if not triggered:
         ist_now = datetime.fromtimestamp(now_ms / 1000.0, tz=IST)
-        if 0 <= ist_now.hour < 6:
+        if 0 <= ist_now.hour < 5:
             candidates = find_overnight_replay_candidates(queue_items, queue_dir)
             if candidates:
                 replay_meta = played_state.get("__overnight_replay__") or {}

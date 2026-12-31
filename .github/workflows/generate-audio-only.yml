@@ -11,11 +11,12 @@ on:
   workflow_dispatch:
     inputs:
       tts_mode:
-        description: "TTS backend (auto = HF check -> Kaggle 90m -> Colab link, kaggle = Kaggle only, colab = Send Colab link immediately)"
+        description: "TTS backend (fish_audio = Fish Audio API | auto | kaggle | colab)"
         required: false
-        default: "auto"
+        default: "fish_audio"
         type: choice
         options:
+          - fish_audio
           - auto
           - kaggle
           - colab
@@ -26,6 +27,9 @@ on:
         type: choice
         options:
           - daily
+          - round1
+          - round2
+          - round3
           - morning
           - afternoon
           - evening
@@ -101,7 +105,7 @@ jobs:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
           SESSION="${{ inputs.session || 'daily' }}"
-          TTS_MODE="${{ inputs.tts_mode || 'auto' }}"
+          TTS_MODE="${{ inputs.tts_mode || 'fish_audio' }}"
           IS_RETRY="${{ inputs.retry || 'false' }}"
           BATCH_DATE="${{ inputs.target_date || '' }}"
           BATCH_ID="${{ inputs.batch_id || '' }}"
@@ -202,8 +206,33 @@ jobs:
             echo "hf_ready=false" >> "$GITHUB_OUTPUT"
           fi
 
+      - name: Generate audio via Fish Audio API (s3-pro-free)
+        id: fish_audio
+        if: steps.gate.outputs.should_run == 'true' && steps.hf_pull.outputs.hf_ready != 'true' && (steps.gate.outputs.tts_mode == 'fish_audio' || steps.gate.outputs.tts_mode == 'auto')
+        continue-on-error: true
+        env:
+          FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
+          FISH_VOICE_ID: ${{ secrets.FISH_VOICE_ID }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          if [ -z "$FISH_API_KEY" ]; then
+            echo "FISH_API_KEY not set; skipping Fish Audio API."
+            echo "fish_ready=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          IST_DATE=$(node -e "try{console.log(require('./stories.json').istDate||'')}catch{}" || echo "${{ steps.gate.outputs.batch_date }}")
+          BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}" || echo "${{ steps.gate.outputs.batch_id }}")
+          AUDIO_DIR="output/${BATCH_ID}/audio"
+          if python3 scripts/fish_audio_tts.py --stories stories.json --out-dir "$AUDIO_DIR"; then
+            node generate-audio.js --session=${{ steps.gate.outputs.session }} --date="$IST_DATE" --batch-id="$BATCH_ID" --durations-only
+            echo "fish_ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "fish_ready=false" >> "$GITHUB_OUTPUT"
+            exit 1
+          fi
+
       - name: Generate F5-TTS audio via Kaggle GPU (auto or kaggle mode)
-        if: steps.gate.outputs.should_run == 'true' && steps.hf_pull.outputs.hf_ready != 'true' && steps.gate.outputs.tts_mode != 'colab'
+        if: steps.gate.outputs.should_run == 'true' && steps.hf_pull.outputs.hf_ready != 'true' && steps.fish_audio.outputs.fish_ready != 'true' && steps.gate.outputs.tts_mode != 'colab' && steps.gate.outputs.tts_mode != 'fish_audio'
         continue-on-error: true
         env:
           KAGGLE_USERNAME: ${{ secrets.KAGGLE_USERNAME }}
@@ -269,7 +298,7 @@ jobs:
 
       - name: Send Google Colab link to Telegram (once per batch, or always on manual colab/force_send)
         id: colab_notify
-        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && (steps.gate.outputs.tts_mode == 'colab' || steps.gate.outputs.tts_mode == 'auto')
+        if: steps.gate.outputs.should_run == 'true' && steps.audio_check.outputs.has_audio != 'true' && steps.fish_audio.outputs.fish_ready != 'true' && (steps.gate.outputs.tts_mode == 'colab' || steps.gate.outputs.tts_mode == 'auto')
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
@@ -321,14 +350,14 @@ jobs:
           echo "colab_sent=true" >> "$GITHUB_OUTPUT"
 
       - name: Push Firestore ready_for_review & upload complete draft+audio artifact
-        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
+        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.fish_audio.outputs.fish_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
         continue-on-error: true
         env:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: node firebase-sync.js --push-draft --status=ready_for_review --session=${{ steps.gate.outputs.session }} --date=${{ steps.gate.outputs.batch_date }}
 
       - name: Upload draft bulletin, candidate images & audio
-        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
+        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.fish_audio.outputs.fish_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
         uses: actions/upload-artifact@v4
         with:
           name: news-yatra-drafts-${{ steps.gate.outputs.batch_date }}-${{ steps.gate.outputs.session }}
@@ -343,7 +372,7 @@ jobs:
           retention-days: 1
 
       - name: Prepare public-review bundle for GitHub Pages (preserve previous dates)
-        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
+        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.fish_audio.outputs.fish_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
         run: |
           BATCH_DATE="${{ steps.gate.outputs.batch_date }}"
           rm -rf public-review
@@ -380,7 +409,7 @@ jobs:
           touch public-review/.nojekyll
 
       - name: Deploy Co-Review Panel to GitHub Pages
-        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
+        if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.fish_audio.outputs.fish_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -396,9 +425,10 @@ jobs:
         run: |
           set +x
           HF_READY="${{ steps.hf_pull.outputs.hf_ready || 'false' }}"
+          FISH_READY="${{ steps.fish_audio.outputs.fish_ready || 'false' }}"
           AUDIO_CHECK="${{ steps.audio_check.outputs.has_audio || 'false' }}"
-          if [ "$HF_READY" != "true" ] && [ "$AUDIO_CHECK" != "true" ]; then
-            echo "Skipping Telegram approval link: audio is not ready yet (hf_ready=$HF_READY, audio_check=$AUDIO_CHECK)."
+          if [ "$HF_READY" != "true" ] && [ "$FISH_READY" != "true" ] && [ "$AUDIO_CHECK" != "true" ]; then
+            echo "Skipping Telegram approval link: audio is not ready yet (hf_ready=$HF_READY, fish_ready=$FISH_READY, audio_check=$AUDIO_CHECK)."
             exit 0
           fi
           BATCH_ID=$(node -e "try{console.log(require('./stories.json').batch_id||'')}catch{}")

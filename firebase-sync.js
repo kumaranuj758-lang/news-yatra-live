@@ -3,7 +3,7 @@ const path = require('path');
 const { computeScriptHash, getItemStoryId } = require('./batch-manifest');
 
 const WORK_DIR = __dirname;
-const VALID_SESSIONS = new Set(['daily', 'morning', 'afternoon', 'evening']);
+const VALID_SESSIONS = new Set(['daily', 'round1', 'round2', 'round3', 'morning', 'afternoon', 'evening']);
 
 function resolveBatchDate(explicitDate = '') {
   if (explicitDate && /^\d{4}-\d{2}-\d{2}$/.test(explicitDate.trim())) {

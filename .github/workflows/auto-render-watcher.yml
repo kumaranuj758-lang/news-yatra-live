@@ -18,6 +18,9 @@ on:
         options:
           - all
           - daily
+          - round1
+          - round2
+          - round3
           - morning
           - afternoon
           - evening
