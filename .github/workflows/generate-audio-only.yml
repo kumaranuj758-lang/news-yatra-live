@@ -365,6 +365,7 @@ jobs:
             stories.json
             manifest.json
             review_data.json
+            thumbnails/*.jpg
             output/*/audio/*.mp3
             output/*/manifest.json
             output/*/stories.json
@@ -375,8 +376,14 @@ jobs:
         if: steps.gate.outputs.should_run == 'true' && (steps.hf_pull.outputs.hf_ready == 'true' || steps.fish_audio.outputs.fish_ready == 'true' || steps.audio_check.outputs.has_audio == 'true')
         run: |
           BATCH_DATE="${{ steps.gate.outputs.batch_date }}"
+          if [ ! -d thumbnails ] || ! ls thumbnails/*.jpg 1> /dev/null 2>&1; then
+            npx playwright install chromium || true
+            node generate-thumbnail.js --stories=stories.json --out-dir=thumbnails || true
+          fi
           rm -rf public-review
-          mkdir -p "public-review/batches/${BATCH_DATE}/images" public-review/images
+          mkdir -p "public-review/batches/${BATCH_DATE}/images" "public-review/batches/${BATCH_DATE}/thumbnails" public-review/images public-review/thumbnails
+          cp thumbnails/*.jpg public-review/thumbnails/ 2>/dev/null || true
+          cp thumbnails/*.jpg "public-review/batches/${BATCH_DATE}/thumbnails/" 2>/dev/null || true
           cp review.html public-review/review.html
           cp review.html public-review/index.html
           cp review.html "public-review/batches/${BATCH_DATE}/review.html"

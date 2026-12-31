@@ -458,6 +458,17 @@ jobs:
           gh release upload "$TAG" "${{ steps.meta.outputs.run_dir }}"/live_*.mp4 "${{ steps.meta.outputs.run_dir }}"/upload_*.mp4 "${{ steps.bundle.outputs.zip_name }}" live_queue.json --clobber
           echo "Published all slot MP4s + ${{ steps.bundle.outputs.zip_name }} to release $TAG."
 
+      - name: Upload approved slot videos & thumbnails to YouTube
+        if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main'
+        continue-on-error: true
+        env:
+          YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+        run: |
+          if [ ! -d thumbnails ] || ! ls thumbnails/*.jpg 1> /dev/null 2>&1; then
+            node generate-thumbnail.js --stories=stories.json --out-dir=thumbnails || true
+          fi
+          node upload-youtube.js --queue-json=live_queue.json --run-dir="${{ steps.meta.outputs.run_dir }}" --thumb-dir=thumbnails
+
       - name: Push slot metadata to Firestore live_queue & mark audio IDs used
         if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main'
         env:

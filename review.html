@@ -957,6 +957,27 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    function openThumbnailLightbox(src, title) {
+      let modal = document.getElementById('thumb-lightbox-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'thumb-lightbox-modal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:12px;';
+        modal.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:1024px;color:#fff;">
+            <strong id="thumb-lightbox-title" style="font-size:15px;"></strong>
+            <button onclick="document.getElementById('thumb-lightbox-modal').style.display='none'" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-weight:700;cursor:pointer;">✕ Close</button>
+          </div>
+          <img id="thumb-lightbox-img" src="" style="max-width:1024px;width:100%;border-radius:10px;border:3px solid #facc15;box-shadow:0 12px 32px rgba(0,0,0,0.7);" />
+        `;
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.style.display = 'none'; });
+        document.body.appendChild(modal);
+      }
+      document.getElementById('thumb-lightbox-title').textContent = title || 'Thumbnail Preview (1280x720)';
+      document.getElementById('thumb-lightbox-img').src = src;
+      modal.style.display = 'flex';
+    }
+
     function selectSlotFilter(sk) {
       activeSlotFilter = sk;
       renderSlotsControlBar();
@@ -970,17 +991,26 @@ window.__REVIEW_DATA__ = null;
       const manifest = reviewData?.slotsManifest || [];
       if (!manifest.length) { bar.style.display = 'none'; return; }
       bar.style.display = 'block';
+      grid.style.display = 'grid';
+      grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(290px, 1fr))';
+      grid.style.gap = '12px';
       grid.innerHTML = manifest.map((m) => {
         const st = slotApprovalsState[m.slotKey]?.status || m.status || 'pending';
         const isSel = activeSlotFilter === m.slotKey;
         const badgeIcon = (st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'rendering' ? '⏳ Rendering' : st === 'approved' ? '✓ Approved' : '🕒 Pending';
+        const thumbSrc = m.thumbnailFile || `thumbnails/thumb_${m.slotKey}.jpg`;
+        const safeTitle = String(m.windowLabel || m.title || m.slotKey).replace(/'/g, "\\'");
         return `
-          <div style="background:#061838;border:2px solid ${isSel ? '#facc15' : (m.themeColor || '#1e3a8a')};border-radius:8px;padding:8px 10px;display:flex;flex-direction:column;gap:5px;min-width:190px;">
+          <div style="background:#061838;border:2px solid ${isSel ? '#facc15' : (m.themeColor || '#1e3a8a')};border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;" onclick="selectSlotFilter('${m.slotKey}')">
-              <strong style="font-size:12px;color:#fff;">${m.slotKey} (${m.storyCount})</strong>
+              <strong style="font-size:13px;color:#fff;">${m.slotKey} (${m.storyCount})</strong>
               <span class="badge" style="background:${m.themeColor || '#1e3a8a'};color:#fff;">${badgeIcon}</span>
             </div>
             <div style="font-size:11px;color:#cbd5e1;">${m.windowLabel || m.title}</div>
+            <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #334155;background:#020617;cursor:pointer;" onclick="openThumbnailLightbox('${thumbSrc}', '${safeTitle}')" title="Click to inspect 1280x720 thumbnail">
+              <img src="${thumbSrc}" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.parentElement.style.display='none'" />
+              <span style="position:absolute;bottom:6px;right:6px;background:rgba(2,6,23,0.82);color:#fde047;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid #facc15;">🔍 1280×720 Preview</span>
+            </div>
             <button class="btn-approve ${st === 'approved' || st === 'ready' || st === 'rendered' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${(st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'approved' ? '✓ Approved' : '✓ Approve Slot'}</button>
           </div>
         `;

@@ -161,6 +161,8 @@ jobs:
             ROUND_FLAG="--round=${{ steps.cycle.outputs.round_num }}"
           fi
           node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} $ROUND_FLAG --skip-images
+          npx playwright install chromium || true
+          node generate-thumbnail.js --stories=stories.json --out-dir=thumbnails || true
 
       - name: Upload pending stories.json to Hugging Face & mark audio_pending
         if: steps.cycle.outputs.should_run == 'true'
@@ -186,6 +188,7 @@ jobs:
             stories.json
             manifest.json
             review_data.json
+            thumbnails/*.jpg
             output/*/stories.json
             output/*/shorts.json
             output/*/manifest.json
@@ -198,7 +201,9 @@ jobs:
           TARGET_DATE="${{ steps.cycle.outputs.target_date }}"
           SESSION="${{ steps.cycle.outputs.session }}"
           rm -rf public-review
-          mkdir -p "public-review/batches/${TARGET_DATE}"
+          mkdir -p "public-review/batches/${TARGET_DATE}/thumbnails" public-review/thumbnails
+          cp thumbnails/*.jpg public-review/thumbnails/ 2>/dev/null || true
+          cp thumbnails/*.jpg "public-review/batches/${TARGET_DATE}/thumbnails/" 2>/dev/null || true
           cp review.html public-review/review.html
           cp review.html public-review/index.html
           cp review.html "public-review/batches/${TARGET_DATE}/review.html"

@@ -1545,6 +1545,86 @@ class TestIndicF5Core(unittest.TestCase):
             self.assertEqual(body["reference_id"], mod.DEFAULT_FISH_VOICE_ID)
             self.assertEqual(body["format"], "mp3")
 
+    def test_thumbnail_generator_and_youtube_upload_with_403_guard(self):
+        import subprocess
+        rev_html = (ROOT / "review.html").read_text(encoding="utf-8")
+        self.assertIn("openThumbnailLightbox", rev_html)
+        self.assertIn("thumbnails/thumb_", rev_html)
+
+        js = r"""
+        const assert = require('assert');
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { buildThumbnailHtml, pickTopStoriesForThumbnail, shortenCaption } = require('./generate-thumbnail');
+        const { attachYouTubeThumbnail, uploadYouTubeVideoWithThumbnail } = require('./upload-youtube');
+
+        const top = pickTopStoriesForThumbnail([
+          { headline: 'सामान्य खबर एक दो तीन चार' },
+          { headline: 'पटना समेत 14 जिलों में घने कोहरे का अलर्ट जारी', ogImage: 'https://ex.com/a.jpg', emotion: 'aggressive' },
+          { headline: 'बिहार में नया नियम लागू हुआ', ogImage: 'https://ex.com/b.jpg' },
+          { headline: 'रांची में बड़ा एक्शन शुरू' },
+          { headline: 'गया में मंडी भाव गिरे' }
+        ], 4);
+        assert.strictEqual(top.length, 4);
+        assert.ok(top[0].headline.includes('कोहरे'));
+        assert.strictEqual(shortenCaption('पटना समेत 14 जिलों में घने कोहरे', 4), 'पटना समेत 14 जिलों');
+
+        const html = buildThumbnailHtml({
+          istDate: '2026-12-31',
+          sessionTitle: 'दिन भर की बड़ी खबरें',
+          storyCount: 50,
+          boxes: top.map(s => ({ imageUri: '', caption: shortenCaption(s.headline, 4) }))
+        });
+        assert.ok(html.includes('NEWS YATRA | न्यूज़ यात्रा'));
+        assert.ok(html.includes('grid-template-columns: repeat(2, 1fr)'));
+        assert.ok(html.includes('BREAKING NEWS'));
+        assert.ok(html.includes('दिन भर की 50 बड़ी खबरें!'));
+
+        (async () => {
+          const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'ny-yt-'));
+          const vid = path.join(tmp, 'test.mp4');
+          const jpg = path.join(tmp, 'thumb.jpg');
+          fs.writeFileSync(vid, Buffer.from('FAKE_MP4'));
+          fs.writeFileSync(jpg, Buffer.from('FAKE_JPG'));
+
+          // 1) 403 on thumbnails.set logs warning without crashing
+          const res403 = await uploadYouTubeVideoWithThumbnail({
+            accessToken: 'tok',
+            videoPath: vid,
+            thumbnailPath: jpg,
+            title: 'Test Video',
+            fetchFn: async (url, opts) => {
+              if (String(url).includes('uploadType=resumable')) {
+                return { ok: true, status: 200, headers: { get: () => 'https://upload.example/put' } };
+              }
+              if (String(url).includes('upload.example/put')) {
+                return { ok: true, status: 200, json: async () => ({ id: 'yt_vid_123' }) };
+              }
+              if (String(url).includes('thumbnails/set')) {
+                return { ok: false, status: 403, text: async () => 'Phone verification required' };
+              }
+              throw new Error('Unexpected URL: ' + url);
+            }
+          });
+          assert.strictEqual(res403.videoId, 'yt_vid_123');
+          assert.strictEqual(res403.thumbnailAttached, false);
+          assert.strictEqual(res403.status, 403);
+
+          // 2) >2MB thumbnail rejected gracefully without crashing
+          const bigJpg = path.join(tmp, 'big.jpg');
+          fs.writeFileSync(bigJpg, Buffer.alloc(2 * 1024 * 1024 + 100, 1));
+          const resBig = await attachYouTubeThumbnail('tok', 'yt_vid_123', bigJpg, async () => {
+            throw new Error('Should not upload >2MB');
+          });
+          assert.strictEqual(resBig.thumbnailAttached, false);
+          fs.rmSync(tmp, { recursive: true, force: true });
+          console.log('THUMB_AND_YT_UPLOAD_OK');
+        })().catch(e => { console.error(e); process.exit(1); });
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("THUMB_AND_YT_UPLOAD_OK", res.stdout)
+
 
 if __name__ == "__main__":
     unittest.main(verbosity=2)
