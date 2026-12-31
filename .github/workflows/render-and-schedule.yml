@@ -32,6 +32,16 @@ on:
         required: false
         default: ""
         type: string
+      force_approve_slots:
+        description: "Force-approve requested slot_key(s) without Firestore click (manual dispatch)"
+        required: false
+        default: false
+        type: boolean
+      skip_photo_check:
+        description: "Skip manual photo check (pass --allow-missing-photos)"
+        required: false
+        default: false
+        type: boolean
       batch_date:
         description: "Batch IST date YYYY-MM-DD (blank = use latest draft artifact)"
         required: false
@@ -381,6 +391,9 @@ jobs:
             const sData = JSON.parse(fs.readFileSync(sPath, 'utf8'));
             const fData = fs.existsSync('selected_final.json') ? JSON.parse(fs.readFileSync('selected_final.json', 'utf8')) : {};
             const slotApprovals = fData.slotApprovals || {};
+            const reqList = reqSlot === 'all_approved' ? null : reqSlot.split(',').map((x) => x.trim()).filter(Boolean);
+            const forceApprove = '${{ inputs.force_approve_slots }}' === 'true';
+            const skipPhotoCheck = '${{ inputs.skip_photo_check }}' === 'true' || Boolean('${{ inputs.test_limit }}');
             const manifest = Array.isArray(sData.slotsManifest) && sData.slotsManifest.length
               ? sData.slotsManifest
               : [{ slotKey: 'slot01', title: sData.title || 'News Yatra', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, storyCount: (sData.stories || []).length }];
@@ -389,8 +402,8 @@ jobs:
 
             for (let idx = 0; idx < manifest.length; idx++) {
               const m = manifest[idx];
-              if (reqSlot !== 'all_approved' && m.slotKey !== reqSlot) continue;
-              const approvalStatus = slotApprovals[m.slotKey]?.status || 'pending';
+              if (reqList && !reqList.includes(m.slotKey)) continue;
+              const approvalStatus = forceApprove ? 'approved' : (slotApprovals[m.slotKey]?.status || 'pending');
               if (approvalStatus !== 'approved') {
                 console.log('Skipping slot ' + m.slotKey + ' (status=' + approvalStatus + ').');
                 continue;
@@ -403,7 +416,7 @@ jobs:
                   const sid = getItemStoryId(st);
                   return { ...st, images: storyPhotos[sid] || st.images || [] };
                 });
-              const photoChk = '${{ inputs.test_limit }}' ? { ok: true, missingIds: [] } : verifySlotPhotosReady(slotStories, process.cwd());
+              const photoChk = skipPhotoCheck ? { ok: true, missingIds: [] } : verifySlotPhotosReady(slotStories, process.cwd());
               if (!photoChk.ok) {
                 console.error('BLOCKED slot ' + m.slotKey + ': missing manual photos for non-dropped stories:', photoChk.missingIds.join(', '));
                 continue;
@@ -421,8 +434,9 @@ jobs:
               } catch {}
 
               console.log('=== Selective Render ' + slotId + ' (slotKey=' + m.slotKey + ', theme=' + (m.themeColor || '') + ') ===');
-              const slotArgs = ['build-video.js', '--session=' + session, '--date=' + istDate, '--batch-id=' + batchId, '--require-approval', '--slot-label=' + label, '--theme-color=' + (m.themeColor || '#1d4ed8')];
-              if ('${{ inputs.test_limit }}') slotArgs.push('--allow-missing-photos');
+              const slotArgs = ['build-video.js', '--session=' + session, '--date=' + istDate, '--batch-id=' + batchId, '--slot-label=' + label, '--theme-color=' + (m.themeColor || '#1d4ed8')];
+              if (!forceApprove) slotArgs.push('--require-approval');
+              if (skipPhotoCheck) slotArgs.push('--allow-missing-photos');
               if (Array.isArray(sData.slotsManifest) && sData.slotsManifest.length) {
                 slotArgs.push('--slot-key=' + m.slotKey);
               }
