@@ -75,7 +75,7 @@ jobs:
           npm install
           npx playwright install chromium
 
-      - name: Find draft artifact for requested or today's IST batch_date (no fallback)
+      - name: Find draft artifact for requested or today's IST batch_date (strict date/session)
         id: draft_run
         env:
           GH_TOKEN: ${{ github.token }}
@@ -86,21 +86,55 @@ jobs:
             BATCH_DATE=$(TZ=Asia/Kolkata date +%Y-%m-%d)
           fi
           ART_NAME="news-yatra-drafts-${BATCH_DATE}-${SESSION}"
-          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=${ART_NAME}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1)
+          RUN_ID=$(gh api "repos/${{ github.repository }}/actions/artifacts?name=${ART_NAME}&per_page=1" --jq '.artifacts[] | select(.expired == false) | .workflow_run.id' | head -n 1 || true)
           if [ -z "$RUN_ID" ]; then
-            echo "ERROR: No non-expired artifact found for ${ART_NAME}. Will NOT fall back to another date."
-            exit 1
+            echo "No non-expired GitHub artifact found for ${ART_NAME}; falling back to Hugging Face pending/<batch_id>/."
+            echo "has_artifact=false" >> "$GITHUB_OUTPUT"
+            echo "batch_date=$BATCH_DATE" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_artifact=true" >> "$GITHUB_OUTPUT"
+            echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
+            echo "artifact_name=$ART_NAME" >> "$GITHUB_OUTPUT"
+            echo "batch_date=$BATCH_DATE" >> "$GITHUB_OUTPUT"
+            echo "Found artifact $ART_NAME (run_id=$RUN_ID)"
           fi
-          echo "run_id=$RUN_ID" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=$ART_NAME" >> "$GITHUB_OUTPUT"
-          echo "Found artifact $ART_NAME (run_id=$RUN_ID)"
 
       - name: Download latest draft artifacts
+        if: steps.draft_run.outputs.has_artifact == 'true'
         uses: actions/download-artifact@v4
         with:
           name: ${{ steps.draft_run.outputs.artifact_name }}
           run-id: ${{ steps.draft_run.outputs.run_id }}
           github-token: ${{ github.token }}
+
+      - name: Pull pending stories.json from Hugging Face (strict batch_id fallback)
+        if: steps.draft_run.outputs.has_artifact != 'true'
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          SESSION="${{ inputs.session || 'daily' }}"
+          BATCH_DATE="${{ steps.draft_run.outputs.batch_date }}"
+          REQ_BATCH_ID="${{ inputs.batch_id || '' }}"
+          if [ -z "$HF_TOKEN" ]; then
+            echo "ERROR: Draft artifact missing and HF_TOKEN is not set."
+            exit 1
+          fi
+          pip install -q --upgrade huggingface_hub
+          if [ -z "$REQ_BATCH_ID" ]; then
+            PENDING_JSON=$(python3 hf_audio_sync.py list-pending 2>/dev/null | tail -n 1 || echo "[]")
+            REQ_BATCH_ID=$(node -e "
+              try {
+                const arr = JSON.parse(process.argv[1]);
+                const hit = arr.filter(x => x.istDate === process.argv[2] && x.session === process.argv[3]).pop();
+                if (hit && hit.batch_id) console.log(hit.batch_id);
+              } catch {}
+            " "$PENDING_JSON" "$BATCH_DATE" "$SESSION")
+          fi
+          if [ -z "$REQ_BATCH_ID" ]; then
+            echo "ERROR: No non-expired artifact and no matching HF pending batch_id for ${BATCH_DATE}/${SESSION}. Will NOT fall back to another date."
+            exit 1
+          fi
+          python3 hf_audio_sync.py pull-pending --stories stories.json --session="$SESSION" --batch-id="$REQ_BATCH_ID"
 
       - name: Resolve batch_id, IST date, folder & filenames (strict ID mode)
         id: meta
