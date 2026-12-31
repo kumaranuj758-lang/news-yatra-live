@@ -1436,6 +1436,10 @@ class TestIndicF5Core(unittest.TestCase):
 
         render_yml = (ROOT / ".github/workflows/render-and-schedule.yml").read_text(encoding="utf-8")
         self.assertIn("hf_audio_sync.py cleanup-batch --batch-id", render_yml)
+        for wf_path in (ROOT / ".github/workflows").glob("*.yml"):
+            for line in wf_path.read_text(encoding="utf-8").splitlines():
+                if line.lstrip().startswith("if:"):
+                    self.assertNotIn("secrets.", line, f"Invalid secrets.* in if: of {wf_path.name}: {line}")
 
 
 if __name__ == "__main__":

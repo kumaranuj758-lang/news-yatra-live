@@ -607,7 +607,7 @@ jobs:
           "
 
       - name: Upload rendered slot MP4s & live_queue.json to Oracle VPS
-        if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main' && secrets.ORACLE_VPS_HOST != '' && secrets.ORACLE_VPS_USER != '' && secrets.ORACLE_VPS_SSH_KEY != ''
+        if: steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main'
         env:
           ORACLE_VPS_HOST: ${{ secrets.ORACLE_VPS_HOST }}
           ORACLE_VPS_USER: ${{ secrets.ORACLE_VPS_USER }}
@@ -681,7 +681,7 @@ jobs:
           "
 
       - name: Cleanup completed batch from Hugging Face
-        if: success() && steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main' && secrets.HF_TOKEN != ''
+        if: success() && steps.slots.outputs.slot_count != '0' && inputs.preview_only != true && github.ref_name == 'main'
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
         run: |
