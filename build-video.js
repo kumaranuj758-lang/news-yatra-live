@@ -196,6 +196,144 @@ async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, 
   return { outWebm, trimStartSec };
 }
 
+function generateShutterSlamWav(outWavPath, durSec = 0.65) {
+  const sampleRate = 44100;
+  const numChannels = 2;
+  const totalSamples = Math.max(1, Math.round(durSec * sampleRate));
+  const pcm = Buffer.alloc(totalSamples * numChannels * 2);
+
+  // Deterministic pseudo-random generator for crisp metallic rattle
+  let seed = 0x51A77E12;
+  const rand = () => {
+    seed = (seed * 1664525 + 1013904223) >>> 0;
+    return (seed / 0xFFFFFFFF) * 2 - 1;
+  };
+
+  let prevNoise = 0;
+  const impactT = 0.20;
+  const openT = 0.36;
+
+  for (let i = 0; i < totalSamples; i++) {
+    const t = i / sampleRate;
+    const rawN = rand();
+    const lpN = prevNoise * 0.65 + rawN * 0.35;
+    prevNoise = lpN;
+    const bpN = rawN - lpN;
+
+    let s = 0;
+
+    // 1) Fast closing metallic rail slide (0.00s -> 0.20s)
+    if (t < impactT) {
+      const env = Math.pow(t / impactT, 1.3) * 0.22;
+      s += bpN * env + Math.sin(2 * Math.PI * 190 * t) * env * 0.35;
+    }
+
+    // 2) Heavy metallic shutter SLAM / THUD ("धप / थप्प") at t = 0.20s
+    if (t >= impactT) {
+      const dt = t - impactT;
+      // Deep punchy sub-bass thump (135 Hz -> 40 Hz sweep)
+      const thudFreq = 40 + 95 * Math.exp(-dt * 24);
+      const thudEnv = Math.exp(-dt * 19);
+      const thud = Math.sin(2 * Math.PI * thudFreq * dt) * thudEnv * 0.85;
+
+      // Heavy iron/steel plate impact & metallic ring
+      const clangEnv = Math.exp(-dt * 28);
+      const clang = (
+        Math.sin(2 * Math.PI * 235 * dt) * 0.30 +
+        Math.sin(2 * Math.PI * 392 * dt) * 0.22 +
+        Math.sin(2 * Math.PI * 645 * dt) * 0.14
+      ) * clangEnv;
+
+      // Crisp metallic rattle transient
+      const rattle = bpN * Math.exp(-dt * 34) * 0.55;
+      s += thud + clang + rattle;
+    }
+
+    // 3) Quick metallic snap-open slide (0.36s -> 0.65s)
+    if (t >= openT) {
+      const dt = t - openT;
+      const openEnv = Math.exp(-dt * 12) * 0.18;
+      s += bpN * openEnv + Math.sin(2 * Math.PI * 260 * dt) * Math.exp(-dt * 26) * 0.14;
+    }
+
+    const limited = Math.tanh(s * 1.35) * 0.92;
+    const sample16 = Math.max(-32767, Math.min(32767, Math.round(limited * 32767)));
+    pcm.writeInt16LE(sample16, i * 4);
+    pcm.writeInt16LE(sample16, i * 4 + 2);
+  }
+
+  const dataSize = pcm.length;
+  const header = Buffer.alloc(44);
+  header.write('RIFF', 0);
+  header.writeUInt32LE(36 + dataSize, 4);
+  header.write('WAVE', 8);
+  header.write('fmt ', 12);
+  header.writeUInt32LE(16, 16);
+  header.writeUInt16LE(1, 20);
+  header.writeUInt16LE(numChannels, 22);
+  header.writeUInt32LE(sampleRate, 24);
+  header.writeUInt32LE(sampleRate * numChannels * 2, 28);
+  header.writeUInt16LE(numChannels * 2, 32);
+  header.writeUInt16LE(16, 34);
+  header.write('data', 36);
+  header.writeUInt32LE(dataSize, 40);
+  fs.writeFileSync(outWavPath, Buffer.concat([header, pcm]));
+  return outWavPath;
+}
+
+function buildShutterTransitionFfmpegArgs(bgPngPath, leftDoorPng, rightDoorPng, slamWavPath, introMusicPath, box, outMp4, durSec = 0.65) {
+  const bw = Math.max(4, Number(box.w || 1230) & ~1);
+  const bh = Math.max(4, Number(box.h || 676) & ~1);
+  const bx = Math.max(0, Math.round(Number(box.x || 642)));
+  const by = Math.max(0, Math.round(Number(box.y || 170)));
+  const halfW = Math.floor(bw / 2);
+  const closeEnd = 0.22;
+  const openStart = 0.36;
+  const openDur = Math.max(0.12, Number((durSec - openStart).toFixed(3)));
+  const hasMusic = Boolean(introMusicPath && fs.existsSync(introMusicPath));
+
+  const leftX = `if(lt(t,${closeEnd}),-${halfW}+${halfW}*(t/${closeEnd}),if(lt(t,${openStart}),0,-${halfW}*((t-${openStart})/${openDur})))`;
+  const rightX = `if(lt(t,${closeEnd}),${bw}-${halfW}*(t/${closeEnd}),if(lt(t,${openStart}),${halfW},${halfW}+${halfW}*((t-${openStart})/${openDur})))`;
+
+  const args = [
+    '-y',
+    '-loop', '1', '-t', String(durSec), '-i', bgPngPath,
+    '-loop', '1', '-t', String(durSec), '-i', leftDoorPng,
+    '-loop', '1', '-t', String(durSec), '-i', rightDoorPng,
+    '-t', String(durSec), '-i', slamWavPath
+  ];
+
+  let filter =
+    `[0:v]crop=${bw}:${bh}:${bx}:${by},fps=30,format=rgba[inner_bg];` +
+    `[1:v]scale=${halfW}:${bh},fps=30,format=rgba[l_door];` +
+    `[2:v]scale=${bw - halfW}:${bh},fps=30,format=rgba[r_door];` +
+    `[inner_bg][l_door]overlay=x='${leftX}':y=0:shortest=1[stage1];` +
+    `[stage1][r_door]overlay=x='${rightX}':y=0:shortest=1[inner_shut];` +
+    `[0:v][inner_shut]overlay=${bx}:${by}:shortest=1,format=yuv420p[vout];`;
+
+  if (hasMusic) {
+    args.push('-stream_loop', '-1', '-t', String(durSec), '-i', introMusicPath);
+    filter +=
+      `[3:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},volume=1.15,asplit=2[sfx_mix][sfx_sc];` +
+      `[4:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},volume=0.14[bg_m];` +
+      `[bg_m][sfx_sc]sidechaincompress=threshold=0.03:ratio=6:attack=15:release=250[bg_d];` +
+      `[sfx_mix][bg_d]amix=inputs=2:duration=shortest:normalize=0,alimiter=limit=0.95[aout]`;
+  } else {
+    filter += `[3:a]aformat=sample_rates=44100:channel_layouts=stereo,atrim=0:${durSec},volume=1.15,alimiter=limit=0.95[aout]`;
+  }
+
+  args.push(
+    '-filter_complex', filter,
+    '-map', '[vout]', '-map', '[aout]',
+    '-t', String(durSec),
+    '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
+    '-g', '60', '-keyint_min', '60', '-sc_threshold', '0', '-b:v', '4500k', '-maxrate', '4500k', '-bufsize', '9000k',
+    '-c:a', 'aac', '-b:a', '192k', '-ar', '44100', '-ac', '2',
+    outMp4
+  );
+  return args;
+}
+
 function buildInnerBumperFfmpegArgs(bgPngPath, bumperPath, introMusicPath, box, outMp4, durSec = 2.10) {
   const bw = Math.max(2, Number(box.w || 1230) & ~1);
   const bh = Math.max(2, Number(box.h || 676) & ~1);
@@ -230,9 +368,12 @@ function buildInnerBumperFfmpegArgs(bgPngPath, bumperPath, introMusicPath, box, 
   return args;
 }
 
-async function renderInnerBumperClip(browser, htmlPath, sessionTitle, payload, bumperPath, introMusicPath, tempDir, outMp4) {
+async function renderShutterTransitionClip(browser, htmlPath, sessionTitle, payload, introMusicPath, tempDir, outMp4, durSec = 0.65) {
   const page = await browser.newPage({ viewport: { width: 1920, height: 1080 } });
-  const bgPng = path.join(tempDir, 'bumper-shell-bg.png');
+  const bgPng = path.join(tempDir, 'shutter-shell-bg.png');
+  const leftDoorPng = path.join(tempDir, 'shutter-door-left.png');
+  const rightDoorPng = path.join(tempDir, 'shutter-door-right.png');
+  const slamWav = path.join(tempDir, 'shutter-slam.wav');
   try {
     const fileUrl = `file:///${htmlPath.replace(/\\/g, '/')}`;
     await page.goto(fileUrl, { waitUntil: 'load' });
@@ -257,8 +398,52 @@ async function renderInnerBumperClip(browser, htmlPath, sessionTitle, payload, b
       };
     });
     await page.screenshot({ path: bgPng });
-    console.log(`Rendering inner-frame bumper at x=${box.x}, y=${box.y}, w=${box.w}, h=${box.h} (outer frame & ticker preserved)...`);
-    const ffArgs = buildInnerBumperFfmpegArgs(bgPng, bumperPath, introMusicPath, box, outMp4);
+
+    const halfW = Math.floor(box.w / 2);
+    const rightW = box.w - halfW;
+    const renderDoorDataUrl = async (w, h, side) => {
+      return page.evaluate(({ dw, dh, dside }) => {
+        const c = document.createElement('canvas');
+        c.width = dw;
+        c.height = dh;
+        const ctx = c.getContext('2d');
+        const bgGrad = ctx.createLinearGradient(0, 0, dw, 0);
+        bgGrad.addColorStop(0, '#0b1324');
+        bgGrad.addColorStop(0.5, '#1e293b');
+        bgGrad.addColorStop(1, '#334155');
+        ctx.fillStyle = bgGrad;
+        ctx.fillRect(0, 0, dw, dh);
+
+        // Corrugated horizontal metallic shutter slats
+        const slatH = 22;
+        for (let y = 0; y < dh; y += slatH) {
+          const sg = ctx.createLinearGradient(0, y, 0, y + slatH);
+          sg.addColorStop(0, 'rgba(255,255,255,0.20)');
+          sg.addColorStop(0.25, 'rgba(148,163,184,0.10)');
+          sg.addColorStop(0.75, 'rgba(15,23,42,0.45)');
+          sg.addColorStop(1, 'rgba(0,0,0,0.65)');
+          ctx.fillStyle = sg;
+          ctx.fillRect(0, y, dw, slatH);
+        }
+
+        // Heavy steel seam bar + gold edge accent where shutters slam together
+        const seamX = dside === 'left' ? dw - 14 : 0;
+        ctx.fillStyle = '#0f172a';
+        ctx.fillRect(seamX, 0, 14, dh);
+        ctx.fillStyle = '#f59e0b';
+        ctx.fillRect(dside === 'left' ? dw - 4 : 0, 0, 4, dh);
+        return c.toDataURL('image/png');
+      }, { dw: w, dh: h, dside: side });
+    };
+
+    const leftUrl = await renderDoorDataUrl(halfW, box.h, 'left');
+    const rightUrl = await renderDoorDataUrl(rightW, box.h, 'right');
+    fs.writeFileSync(leftDoorPng, Buffer.from(leftUrl.split(',')[1], 'base64'));
+    fs.writeFileSync(rightDoorPng, Buffer.from(rightUrl.split(',')[1], 'base64'));
+    generateShutterSlamWav(slamWav, durSec);
+
+    console.log(`Rendering inner-frame metallic shutter transition (${durSec}s) at x=${box.x}, y=${box.y}, w=${box.w}, h=${box.h}...`);
+    const ffArgs = buildShutterTransitionFfmpegArgs(bgPng, leftDoorPng, rightDoorPng, slamWav, introMusicPath, box, outMp4, durSec);
     execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
     return box;
   } finally {
@@ -292,8 +477,6 @@ async function main() {
   const htmlPath = path.join(workDir, htmlFile);
   const introMusicPath = path.join(workDir, 'intro-music.mp3');
   const whooshPath = path.join(workDir, 'whoosh.mp3');
-  const bumperPath = path.join(workDir, 'bumper.mp4');
-  const hasBumper = fs.existsSync(bumperPath);
   const outArg = process.argv.find((a) => a.startsWith('--out='));
   const defaultOut = templateMode === 'upload'
     ? ctx.uploadMp4
@@ -398,14 +581,14 @@ async function main() {
   const browser = await chromium.launch({ headless: true });
   const clipMp4s = [];
 
-  let bumperClipMp4 = '';
+  let shutterClipMp4 = '';
 
   try {
-    if (hasBumper && templateMode !== 'shorts') {
-      bumperClipMp4 = path.join(tempDir, 'clip-bumper.mp4');
+    if (templateMode !== 'shorts' && stories.length > 1) {
+      shutterClipMp4 = path.join(tempDir, 'clip-shutter.mp4');
       const bumperSlotLabel = stories[0]?.slotLabel || resolvedSlotLabel;
       const bumperTheme = themeColor || stories[0]?.slotThemeColor || '';
-      await renderInnerBumperClip(
+      await renderShutterTransitionClip(
         browser,
         htmlPath,
         bumperSlotLabel,
@@ -427,10 +610,10 @@ async function main() {
             }
           ]
         },
-        bumperPath,
         introMusicPath,
         tempDir,
-        bumperClipMp4
+        shutterClipMp4,
+        0.65
       );
     }
     // 1) INTRO क्लिप (0 से introDurationSec — live template में)
@@ -601,8 +784,8 @@ async function main() {
 
       execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
       clipMp4s.push(storyMp4);
-      if (hasBumper && i < stories.length - 1) {
-        clipMp4s.push(bumperClipMp4);
+      if (shutterClipMp4 && i < stories.length - 1) {
+        clipMp4s.push(shutterClipMp4);
       }
     }
   } finally {
@@ -656,4 +839,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildInnerBumperFfmpegArgs, verifySlotPhotosReady };
+module.exports = { buildInnerBumperFfmpegArgs, buildShutterTransitionFfmpegArgs, generateShutterSlamWav, verifySlotPhotosReady };

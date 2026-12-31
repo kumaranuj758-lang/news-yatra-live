@@ -56,9 +56,12 @@ jobs:
           npx playwright install chromium
           pip install -q --upgrade huggingface_hub
 
-      - name: Pull round2 stories.json from HF & slice 5 stories
+      - name: Pull round2 stories.json from HF & slice 5 stories (ensure 65-85 words)
         env:
           HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEYS: ${{ secrets.GEMINI_API_KEYS }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
         run: |
           BATCH_ID="${{ inputs.batch_id || '2026-12-31_round2_1798689734992' }}"
           SESSION="${{ inputs.session || 'round2' }}"
@@ -67,42 +70,106 @@ jobs:
           node -e "
             const fs = require('fs');
             const { buildManifest } = require('./batch-manifest');
-            const full = JSON.parse(fs.readFileSync('full_stories.json', 'utf8'));
-            const limit = Math.max(1, Number(process.argv[1] || 5));
-            const picked = (full.stories || []).slice(0, limit).map((st, i) => ({
-              ...st,
-              id: i + 1,
-              slotKey: 'slot04',
-              approved: true,
-              images: (Array.isArray(st.images) && st.images.length) ? st.images : ['images/default-news.jpg']
-            }));
-            const testBatchId = full.batch_id + '_e2e5';
-            const slotMeta = (full.slotsManifest || []).find(m => m.slotKey === 'slot04') || {
-              slotKey: 'slot04',
-              title: 'दोपहर बुलेटिन (5-Story Live Test)',
-              windowLabel: '12:00 PM - 03:00 PM',
-              themeColor: '#4338ca'
-            };
-            slotMeta.storyCount = picked.length;
-            slotMeta.storyIds = picked.map(s => s.story_id);
-            slotMeta.story_ids = picked.map(s => s.story_id);
-            const out = {
-              ...full,
-              batch_id: testBatchId,
-              stories: picked,
-              shorts: [],
-              slotsManifest: [slotMeta]
-            };
-            out.manifest = buildManifest(out);
-            fs.writeFileSync('stories.json', JSON.stringify(out, null, 2), 'utf8');
-            fs.writeFileSync('manifest.json', JSON.stringify(out.manifest, null, 2), 'utf8');
-            fs.writeFileSync('selected_final.json', JSON.stringify({
-              batch_id: testBatchId,
-              status: 'approved',
-              slotApprovals: { slot04: { status: 'approved' } },
-              stories: picked
-            }, null, 2), 'utf8');
-            console.log('Prepared 5-story test batch:', testBatchId, 'stories=' + picked.length);
+
+            async function expandStoryScript(st) {
+              const raw = String(st.script || st.summary || st.description || '').trim();
+              const wc = raw ? raw.split(/\s+/).length : 0;
+              if (wc >= 65 && wc <= 95) return { script: raw, words: wc, expanded: false };
+
+              const prompt = [
+                'आप News Yatra के सीनियर हिंदी न्यूज़ एंकर हैं। नीचे दी गई खबर को 65 से 85 शब्दों की पूरी, स्वाभाविक बोलचाल की हिंदी न्यूज़ स्क्रिप्ट में लिखें (लगभग 25-30 सेकंड)।',
+                'नियम:',
+                '1. इसमें कौन, क्या, कहाँ, कब और आम लोगों पर असर साफ़-साफ़ शामिल करें।',
+                '2. कोई नया तथ्य अपनी तरफ से न जोड़ें; केवल दिए गए तथ्यों को स्पष्ट और पूरा लिखें।',
+                '3. कोई हेडिंग, बुलेट, इमोजी या \"लाइक/सब्सक्राइब\" न लिखें। हर वाक्य \"।\" पर खत्म करें और अंक शब्दों में लिखें।',
+                '4. केवल तैयार हिंदी पैराग्राफ लौटायें (65-85 शब्द)।',
+                '',
+                'शीर्षक: ' + (st.headline || st.title || ''),
+                'स्थान: ' + (st.location || 'बिहार-झारखंड'),
+                'स्रोत: ' + (st.sourceName || 'समाचार स्रोत'),
+                'तारीख/समय: ' + (st.publishedAt || ''),
+                'मौजूदा स्क्रिप्ट/विवरण: ' + raw + ' ' + String(st.summary || st.description || '')
+              ].join('\n');
+
+              const gemKeys = (process.env.GEMINI_API_KEYS || process.env.GEMINI_API_KEY || '').split(/[\s,]+/).filter(Boolean);
+              for (const k of gemKeys) {
+                try {
+                  const r = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=' + encodeURIComponent(k), {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { temperature: 0.4, maxOutputTokens: 350 } })
+                  });
+                  if (r.ok) {
+                    const j = await r.json();
+                    const txt = (j?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/\s+/g, ' ');
+                    if (txt && txt.split(/\s+/).length >= 55) return { script: txt, words: txt.split(/\s+/).length, expanded: true };
+                  }
+                } catch {}
+              }
+              const groqKey = (process.env.GROQ_API_KEY || '').trim();
+              if (groqKey) {
+                try {
+                  const r = await fetch('https://api.groq.com/openai/v1/chat/completions', {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json', 'Authorization': 'Bearer ' + groqKey },
+                    body: JSON.stringify({ model: 'llama-3.3-70b-versatile', messages: [{ role: 'user', content: prompt }], temperature: 0.4, max_tokens: 350 })
+                  });
+                  if (r.ok) {
+                    const j = await r.json();
+                    const txt = (j?.choices?.[0]?.message?.content || '').trim().replace(/\s+/g, ' ');
+                    if (txt && txt.split(/\s+/).length >= 55) return { script: txt, words: txt.split(/\s+/).length, expanded: true };
+                  }
+                } catch {}
+              }
+              return { script: raw, words: wc, expanded: false };
+            }
+
+            (async () => {
+              const full = JSON.parse(fs.readFileSync('full_stories.json', 'utf8'));
+              const limit = Math.max(1, Number(process.argv[1] || 5));
+              const rawPicked = (full.stories || []).slice(0, limit);
+              const picked = [];
+              for (let i = 0; i < rawPicked.length; i++) {
+                const st = rawPicked[i];
+                const res = await expandStoryScript(st);
+                console.log('Story', i + 1, st.story_id, 'words=' + res.words, 'expanded=' + res.expanded);
+                picked.push({
+                  ...st,
+                  id: i + 1,
+                  script: res.script,
+                  slotKey: 'slot04',
+                  approved: true,
+                  images: (Array.isArray(st.images) && st.images.length) ? st.images : ['images/default-news.jpg']
+                });
+              }
+              const testBatchId = full.batch_id + '_e2e5';
+              const slotMeta = (full.slotsManifest || []).find(m => m.slotKey === 'slot04') || {
+                slotKey: 'slot04',
+                title: 'दोपहर बुलेटिन (5-Story Live Test)',
+                windowLabel: '12:00 PM - 03:00 PM',
+                themeColor: '#4338ca'
+              };
+              slotMeta.storyCount = picked.length;
+              slotMeta.storyIds = picked.map(s => s.story_id);
+              slotMeta.story_ids = picked.map(s => s.story_id);
+              const out = {
+                ...full,
+                batch_id: testBatchId,
+                stories: picked,
+                shorts: [],
+                slotsManifest: [slotMeta]
+              };
+              out.manifest = buildManifest(out);
+              fs.writeFileSync('stories.json', JSON.stringify(out, null, 2), 'utf8');
+              fs.writeFileSync('manifest.json', JSON.stringify(out.manifest, null, 2), 'utf8');
+              fs.writeFileSync('selected_final.json', JSON.stringify({
+                batch_id: testBatchId,
+                status: 'approved',
+                slotApprovals: { slot04: { status: 'approved' } },
+                stories: picked
+              }, null, 2), 'utf8');
+              console.log('Prepared 5-story test batch:', testBatchId, 'stories=' + picked.length);
+            })();
           " "$LIMIT"
 
       - name: Generate 5 MP3 audio files via Fish Audio API (s3-pro-free)
@@ -121,19 +188,22 @@ jobs:
           node generate-thumbnail.js --stories=stories.json --out-dir=thumbnails
           ls -lh thumbnails/
 
-      - name: Render 5-story Upload MP4 & measure render time
+      - name: Render 5-story Upload + Live MP4 & measure render time
         id: render_step
         run: |
           BATCH_ID=$(node -e "console.log(require('./stories.json').batch_id)")
           OUT_MP4="output/${BATCH_ID}/upload_test_5stories.mp4"
+          LIVE_MP4="output/${BATCH_ID}/live_test_5stories.mp4"
           START_TS=$(date +%s)
           node build-video.js --session=${{ inputs.session || 'round2' }} --date=2026-12-31 --batch-id="$BATCH_ID" --slot-key=slot04 --template=upload --allow-missing-photos --out="$OUT_MP4"
           END_TS=$(date +%s)
           ELAPSED=$((END_TS - START_TS))
           echo "RENDER_DURATION_SEC=${ELAPSED}"
+          node build-video.js --session=${{ inputs.session || 'round2' }} --date=2026-12-31 --batch-id="$BATCH_ID" --slot-key=slot04 --template=live --allow-missing-photos --out="$LIVE_MP4"
           echo "out_mp4=${OUT_MP4}" >> "$GITHUB_OUTPUT"
+          echo "live_mp4=${LIVE_MP4}" >> "$GITHUB_OUTPUT"
           echo "render_sec=${ELAPSED}" >> "$GITHUB_OUTPUT"
-          ls -lh "$OUT_MP4"
+          ls -lh "$OUT_MP4" "$LIVE_MP4"
 
       - name: Test YouTube Upload (videos.insert + thumbnails.set)
         env:
@@ -172,3 +242,38 @@ jobs:
               console.log('YOUTUBE_TEST_RESULT=' + JSON.stringify(res));
             })().catch(e => { console.error(e); process.exit(1); });
           " "$OUT_MP4" "$PRIVACY"
+
+      - name: Test B — Upload 5-story Live MP4 to Oracle VPS & Run Short RTMP Live Stream Test
+        env:
+          ORACLE_VPS_HOST: ${{ secrets.ORACLE_VPS_HOST }}
+          ORACLE_VPS_USER: ${{ secrets.ORACLE_VPS_USER }}
+          ORACLE_VPS_SSH_KEY: ${{ secrets.ORACLE_VPS_SSH_KEY }}
+          YOUTUBE_STREAM_KEY: ${{ secrets.YOUTUBE_STREAM_KEY }}
+        run: |
+          LIVE_MP4="${{ steps.render_step.outputs.live_mp4 }}"
+          if [ -z "$ORACLE_VPS_HOST" ] || [ -z "$ORACLE_VPS_USER" ] || [ -z "$ORACLE_VPS_SSH_KEY" ]; then
+            echo "ERROR: Oracle VPS secrets not configured"
+            exit 1
+          fi
+          mkdir -p ~/.ssh
+          KEY_FILE="$(mktemp ~/.ssh/oracle_vps_test_XXXXXX)"
+          chmod 600 "$KEY_FILE"
+          printf '%s\n' "$ORACLE_VPS_SSH_KEY" > "$KEY_FILE"
+          SSH_OPTS="-i $KEY_FILE -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
+          REMOTE_DIR="/home/${ORACLE_VPS_USER}/news_yatra/queue"
+          REMOTE_MP4="${REMOTE_DIR}/live_test_5stories.mp4"
+
+          ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "mkdir -p '${REMOTE_DIR}'"
+          rsync -avz -e "ssh $SSH_OPTS" "$LIVE_MP4" "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}:${REMOTE_MP4}"
+
+          echo "=== Verifying remote MP4 via ffprobe on Oracle VPS ==="
+          ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "ls -lh '${REMOTE_MP4}' && ffprobe -v error -show_entries format=duration,size,bit_rate -show_entries stream=codec_type,codec_name,width,height -of default=noprint_wrappers=1 '${REMOTE_MP4}'"
+
+          if [ -z "$YOUTUBE_STREAM_KEY" ]; then
+            echo "WARNING: YOUTUBE_STREAM_KEY empty, skipping RTMP push"
+          else
+            echo "=== Starting 35s YouTube RTMP Live Stream test from Oracle VPS ==="
+            ssh $SSH_OPTS "${ORACLE_VPS_USER}@${ORACLE_VPS_HOST}" "timeout 40s ffmpeg -hide_banner -loglevel info -re -i '${REMOTE_MP4}' -c copy -f flv 'rtmp://a.rtmp.youtube.com/live2/${YOUTUBE_STREAM_KEY}' 2>&1 | tail -n 30 || true"
+            echo "ORACLE_RTMP_TEST_DONE=true"
+          fi
+          rm -f "$KEY_FILE"

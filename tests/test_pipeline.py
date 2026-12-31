@@ -437,31 +437,33 @@ class TestIndicF5Core(unittest.TestCase):
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
         self.assertIn("STRICT_SLOT_AND_MIDNIGHT_FALLBACK_OK", res.stdout)
 
-    def test_build_video_inner_bumper_overlay_coordinates(self):
+    def test_build_video_metallic_shutter_transition_and_slam_sfx(self):
         import subprocess
         js = r"""
         const assert = require('assert');
-        const { buildInnerBumperFfmpegArgs } = require('./build-video');
-        const args = buildInnerBumperFfmpegArgs(
-          'bg.png',
-          'bumper.mp4',
-          'intro-music.mp3',
-          { x: 642, y: 170, w: 1230, h: 676 },
-          'out-bumper.mp4'
+        const fs = require('fs');
+        const os = require('os');
+        const path = require('path');
+        const { buildShutterTransitionFfmpegArgs, generateShutterSlamWav } = require('./build-video');
+        const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'shutter-'));
+        const wavPath = path.join(tmp, 'slam.wav');
+        generateShutterSlamWav(wavPath, 0.65);
+        assert.ok(fs.existsSync(wavPath) && fs.statSync(wavPath).size > 40000);
+        const args = buildShutterTransitionFfmpegArgs(
+          'bg.png', 'left.png', 'right.png', wavPath, 'intro-music.mp3',
+          { x: 642, y: 170, w: 1230, h: 676 }, 'out-shutter.mp4', 0.65
         );
-        const fcIdx = args.indexOf('-filter_complex');
-        assert.ok(fcIdx !== -1);
-        const fc = args[fcIdx + 1];
-        assert.ok(fc.includes('scale=1230:676:'));
+        const fc = args[args.indexOf('-filter_complex') + 1];
+        assert.ok(fc.includes('crop=1230:676:642:170'));
         assert.ok(fc.includes('overlay=642:170:shortest=1'));
-        assert.ok(!fc.includes('scale=1920:1080'));
         assert.ok(fc.includes('sidechaincompress='));
-        console.log('INNER_BUMPER_OK');
+        console.log('METALLIC_SHUTTER_OK');
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
-        self.assertIn("INNER_BUMPER_OK", res.stdout)
+        self.assertIn("METALLIC_SHUTTER_OK", res.stdout)
         build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
-        self.assertIn("const bumperSlotLabel = stories[0]?.slotLabel || resolvedSlotLabel;", build_src)
+        self.assertNotIn("const hasBumper = fs.existsSync(bumperPath);", build_src)
+        self.assertIn("renderShutterTransitionClip(", build_src)
 
     def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
         fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")
@@ -492,6 +494,7 @@ class TestIndicF5Core(unittest.TestCase):
         assert.ok(vfIdx !== -1);
         const vf = args[vfIdx + 1];
         assert.ok(vf.includes('textfile=runtime/ticker_live.txt:reload=1'));
+        assert.ok(vf.includes('t*50'));
         assert.ok(vf.includes('%{localtime\\:%I\\:%M %p IST}\':x=220:y=120'));
         assert.ok(vf.includes('drawbox=x=240:y=h-60:w=iw-240:h=60:color=0x061838@1:t=fill'));
         assert.ok(args.includes('-c:a') && args[args.indexOf('-c:a') + 1] === 'copy');
