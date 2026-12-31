@@ -1,0 +1,505 @@
+{
+  "batch_id": "2026-12-31_round3_1798732315452",
+  "istDate": "2026-12-31",
+  "session": "round3",
+  "createdAt": "2026-12-31T15:52:14.774Z",
+  "updatedAt": "2026-12-31T17:24:09.062Z",
+  "items": {
+    "st_b89166816797": {
+      "story_id": "st_b89166816797",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "8763c74bbc1de102a3eeb759b30ebc55cf3791168ce9339c0bf0e9bf3898c7af",
+      "audio_hash": "b93ac88e8ce956a3d011cf7ae484e6d7b25c1cdb742abb17912d7414f262d6b0",
+      "status": "audio_ready"
+    },
+    "st_75d04e4dcf59": {
+      "story_id": "st_75d04e4dcf59",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "fcb88f8805365740b1678a15c712cfc794d6d151f6e405b2be103668c6ad1f76",
+      "audio_hash": "b1a7b7e21a6d1750853081207da547a7e275a847d2c9544af0832635776a00cb",
+      "status": "audio_ready"
+    },
+    "st_ad9037f533f2": {
+      "story_id": "st_ad9037f533f2",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "44c1f650b442bc45008edf12edf1c44e717fa1194f210327944526b3bb89b6e6",
+      "audio_hash": "281b73379f55b6398b9d779a483ba1b8bbb60d9b277250dcb59b52d5ec929074",
+      "status": "audio_ready"
+    },
+    "st_e5edf37cf00e": {
+      "story_id": "st_e5edf37cf00e",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "3b1137b46af37c68591df277f2bcf8c0d794d0ef43552de1ddf48508235e8c92",
+      "audio_hash": "9167cb79d97b29ea96279196520f052b4780da4e6eaeb7e8a168962ca41f3670",
+      "status": "audio_ready"
+    },
+    "st_601255dea652": {
+      "story_id": "st_601255dea652",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "8a7e021e8d3d6b138dcf9afad92790dbcb26e5790468ac4fb03ef9b1e0d321be",
+      "audio_hash": "97b54e84c10483c8d2981ef0c3a3e1b6254a22ef5d3f2f675a317e233ff28946",
+      "status": "audio_ready"
+    },
+    "st_7a47279f55ed": {
+      "story_id": "st_7a47279f55ed",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "66be5f4e7164b10e97dc9a9226ccc4ef440ef98b1fd72554ee2133d0a362d7f2",
+      "audio_hash": "c17721576acfbc3acfc2099994b1822f8e10285397373047d6ff357de997621c",
+      "status": "audio_ready"
+    },
+    "st_578e3191cb02": {
+      "story_id": "st_578e3191cb02",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "96d664496cc03a877cc4b974d19ed7742a85223d98f8e9163ccc09c25a0e10b8",
+      "audio_hash": "c1bfa798629463b5eb588fa809d54753b7a03c5149a713204d8c212f2022f22b",
+      "status": "audio_ready"
+    },
+    "st_cd1a08734e2e": {
+      "story_id": "st_cd1a08734e2e",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "a13e32abde50edf784715c6adba3883b67e8145b2e9b5c2fc00c9b24085711ef",
+      "audio_hash": "e83171cb85893da97bcdc58fbbd06a727e123cd39b84fd586942941577304968",
+      "status": "audio_ready"
+    },
+    "st_ff06511f007e": {
+      "story_id": "st_ff06511f007e",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "f76dec3414c57120c3b656cf5ca40a1698bed0888adaed5fa5a0a6df712d1a01",
+      "audio_hash": "d4b7eacbcbf6fbeb38d12b89c0030b8b888b08e6b42f34e9eb109752520d9cb5",
+      "status": "audio_ready"
+    },
+    "st_ee640e9b742f": {
+      "story_id": "st_ee640e9b742f",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "763f31fd59ec0408ab096ec4abe2c69eb406c2cb682c2b284346e7f869485f6a",
+      "audio_hash": "b88330e13a25ad421a7143249c2acb20506964ef278df6894a7f4dc402828c13",
+      "status": "audio_ready"
+    },
+    "st_234a1ff456b6": {
+      "story_id": "st_234a1ff456b6",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "5d32357add088c4d8c143d3ec57079cfe028d24478f937332d6875dd71a4c725",
+      "audio_hash": "b7115ce0b91fe52b9f8b0d6c1ec123ca798729ffeb24e713fbb2da838d68381f",
+      "status": "audio_ready"
+    },
+    "st_68d48ea7c4b7": {
+      "story_id": "st_68d48ea7c4b7",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "be5f1fd564f937cc50f4484966c1ea2bc4bc7e9717810b4130650134dc9231e3",
+      "audio_hash": "a62bb5891abdb0ab206bd3d6ba01785e160a51a621bb445615fc5f6f8bdd1d1d",
+      "status": "audio_ready"
+    },
+    "st_f078340722f3": {
+      "story_id": "st_f078340722f3",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "2b04bff0651f5f611c5a92a7c41b600e049baa3081e0074a2fc97c4e684903cb",
+      "audio_hash": "a1aa936f4f4eef60e66fd5f353607a7d11635e1ff442b72827243e58ae407694",
+      "status": "audio_ready"
+    },
+    "st_f8e7e081a87e": {
+      "story_id": "st_f8e7e081a87e",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "7648902cac0d90434f04028d4ec073a5d43711a57d813fe09256ab8687d98267",
+      "audio_hash": "471ac92bdf5ee2dca7f3994709c95db6c168440dac47312dbcf605f14928c8cf",
+      "status": "audio_ready"
+    },
+    "st_51c925f0fe26": {
+      "story_id": "st_51c925f0fe26",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "d694ab923d57dd3db40455929135b02357708e3fae158c66fa4456b576275909",
+      "audio_hash": "4a64292fd2d3078c92039e534e57a9e137555851891be45352ffb73da7b1749b",
+      "status": "audio_ready"
+    },
+    "st_6f4fc6dc2455": {
+      "story_id": "st_6f4fc6dc2455",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "6d0602aead31a79b18e6e5335703eeca594bf56b3e98234bb502d2851b23de4b",
+      "audio_hash": "d9bdc082bbb16524cfa714733da945552d35a6cb6d955e151e147682177a766f",
+      "status": "audio_ready"
+    },
+    "st_8007d5e06ebb": {
+      "story_id": "st_8007d5e06ebb",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "19821677dcd7e08f45a49d5d16df981d3fbfeaebee1a5e13521bc9a7907910dc",
+      "audio_hash": "5ca61060e5b758b3314af66ba0803ab9b74db79d621b8f58a3b37ab46626a8d5",
+      "status": "audio_ready"
+    },
+    "st_fa1ad9d32c6d": {
+      "story_id": "st_fa1ad9d32c6d",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "4732ff890a2ba3e8673f98131b5ca5390718cc9fc6f4df37cead3eba2482abd3",
+      "audio_hash": "9cdf8f30e71cb931d4e357d87f7a97d9bd689d3aa9961f9c41fe806f2733ecf9",
+      "status": "audio_ready"
+    },
+    "st_374235ebe361": {
+      "story_id": "st_374235ebe361",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "2423b5c8abf196938ff3ba36a18ef65934342744d77dd59dd0886894f8fd1674",
+      "audio_hash": "fa8f764c0395ca8bd528cbc962b02042c5f0b293676ba47eaaa7dc3768610657",
+      "status": "audio_ready"
+    },
+    "st_ec053e8141b5": {
+      "story_id": "st_ec053e8141b5",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "98483628c95e683f5b4de8d4be6afbb5a1f9b203df0fc398408381737d677b3b",
+      "audio_hash": "b2dc1b955ae4c11392f3a79d6aa68187bb7b9f9ade4aafa07799d61280a5ed28",
+      "status": "audio_ready"
+    },
+    "st_e90dfd8198c0": {
+      "story_id": "st_e90dfd8198c0",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "e2a8b69abb40838ca1b688a8084e806d97f2387f7a72ba7433dff6ae6a55e335",
+      "audio_hash": "64cc3199f59b6216647beab9c7a663fab0637373b0265477a7a3cfb16272551e",
+      "status": "audio_ready"
+    },
+    "st_7f969447313f": {
+      "story_id": "st_7f969447313f",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "913eb72ca2f39dc1c7e20ff212d995733961e9604cc7d60c58bbfdc37c75c2cb",
+      "audio_hash": "1b549583b6f45fd38bc2081cdeffc9561c85e1bd93016c59ddb03e154388de47",
+      "status": "audio_ready"
+    },
+    "st_1a52504cad56": {
+      "story_id": "st_1a52504cad56",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "30ed626e88fff57b0dc4a483a5fb39d9b66a1337ebd5bc2a54ac4cfe9107134c",
+      "audio_hash": "cbedb5bc9d248a106009f65820f55aa5ba9e76a337a1919f658f75b6abcc770f",
+      "status": "audio_ready"
+    },
+    "st_8af97bfb1df1": {
+      "story_id": "st_8af97bfb1df1",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "74092a895233d84b6d05dcbe443ab24c202f122b0f31f9b28d37c17ad3c78643",
+      "audio_hash": "d087ce3180987c496269dddb43ccb7abe9088435b73fcf9b69ca099b35ed6998",
+      "status": "audio_ready"
+    },
+    "st_b86e0b68f090": {
+      "story_id": "st_b86e0b68f090",
+      "kind": "story",
+      "slotKey": "slot06",
+      "script_hash": "71d390176b2e8ada3a68207bd48393787e5266becdc464bd5db2a33f1301e731",
+      "audio_hash": "f6079d750a4ec02bd9483404d3a26c1b9a9eb2a011f7312b66bae1b0479c1d12",
+      "status": "audio_ready"
+    },
+    "st_b9c4a34ddedd": {
+      "story_id": "st_b9c4a34ddedd",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "e0a86ca4b6ab8942e80a8e748d1b368cd48f26cf053f0e978dac41a59764a9d4",
+      "audio_hash": "c65e3485a3e8d16da56084b85bdfdd6a722d5ec1b5c757fc0ad81486e7d0e2a0",
+      "status": "audio_ready"
+    },
+    "st_dbb642405f81": {
+      "story_id": "st_dbb642405f81",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "9dd5cced5c90c13d57f09e850f02bb72dbcb752437b72fd61bef05ce8e846ca0",
+      "audio_hash": "e8bed8205f2e93dc261b07e73f760c84bb9d6994749bdb990a8d2ec01a31847e",
+      "status": "audio_ready"
+    },
+    "st_831ba43b9b6b": {
+      "story_id": "st_831ba43b9b6b",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "d5689e2ff61b70db029b55425cc464eeb06abe8a408f8908dc3f00a416b3a2d7",
+      "audio_hash": "f43a62cc0680e665f5a5222c91737f65af05a5b1be5b67dac92e8a8abe95dddc",
+      "status": "audio_ready"
+    },
+    "st_ba5d960a3566": {
+      "story_id": "st_ba5d960a3566",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "a54aed9b803e69c6cb3d112d2949748022abc85d8bfbbcbe2b96dd32ba6fe632",
+      "audio_hash": "715688bcb54a32a005404002224ff0039c7c857db05b0afb6b82e9bb334f65fe",
+      "status": "audio_ready"
+    },
+    "st_52575b5142c2": {
+      "story_id": "st_52575b5142c2",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "1754344fddac8a0c57a30c66e232c89e54ba43be404821f1332c9159f00b4c6f",
+      "audio_hash": "e1cf9c5fb505b37f05d85c8dabba36415ec33a3475153c7a53b792640ceda47c",
+      "status": "audio_ready"
+    },
+    "st_879233c25918": {
+      "story_id": "st_879233c25918",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "61b303745f558795765b3c4e62a93076a850846b524bd16bd4871558e9bf2593",
+      "audio_hash": "3f60491973f97791ef8f49b22dd5a5f090549fb854c84ca84a0026b581d2bc11",
+      "status": "audio_ready"
+    },
+    "st_e2c2bdd75f17": {
+      "story_id": "st_e2c2bdd75f17",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "5c1ae4402c2e2df9b27aa961a9feaeaf7256cbe0660ba20a3bf87e3f2bcdb60a",
+      "audio_hash": "60d66f282a6519ed2c254e4b3766cc85ce8b77845cb77bdf3965af419de8027e",
+      "status": "audio_ready"
+    },
+    "st_8e1dd283f971": {
+      "story_id": "st_8e1dd283f971",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "1b34256cac455be9866c833f6697a823a2ab809486a960633f87219848fde5f7",
+      "audio_hash": "2e07abc50ab56b2966518964376b908a8720c1d8d019b6682c703095dc2bb5a2",
+      "status": "audio_ready"
+    },
+    "st_e823374c2f16": {
+      "story_id": "st_e823374c2f16",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "d91d2b4dcf9473d2dd7ef20dd4def68559041e62ed45d9aaa1584a3b33239f7e",
+      "audio_hash": "f6b15c2f68a9ab85281dcc885e7c1dccf4cc99c28e4f0c8b8d89fa016627d342",
+      "status": "audio_ready"
+    },
+    "st_c7a669caba46": {
+      "story_id": "st_c7a669caba46",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "5e83a5b0f51c13d1c4cb8749c95595012fa4f1fec400176677cecac0249640fd",
+      "audio_hash": "ea8f0796efa97527ea62e70a461bae6c67d2aa552aa8b18cf4a8ca7fd43f5e67",
+      "status": "audio_ready"
+    },
+    "st_69609f2c4518": {
+      "story_id": "st_69609f2c4518",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "dd4a60294f6d926a974c98df6ad36bb7b4f3da9c60690ad5dc7f192a38f2c4f7",
+      "audio_hash": "0481a1295bce95ddb7434f0d671304405bbf9ea716417253cc7f858eeed9e9f9",
+      "status": "audio_ready"
+    },
+    "st_6f7bfb91a3ff": {
+      "story_id": "st_6f7bfb91a3ff",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "7150def7612b021fedf199ae46b370d794eea7f428671a629ae16429324b3632",
+      "audio_hash": "62f32fed8b4c923a9cd0a1c03e6b043b3574c0bfaa7a8f27b51b6f47d632b651",
+      "status": "audio_ready"
+    },
+    "st_efd764e8bc49": {
+      "story_id": "st_efd764e8bc49",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "6435d5c78f13945812b691c92eb70028a7123429f0b83cdbcf309682fdba859a",
+      "audio_hash": "38ce8e658ec9aadc12f54c728a12ac3eeba876fe50555daae602888f03c4f624",
+      "status": "audio_ready"
+    },
+    "st_092f0db00626": {
+      "story_id": "st_092f0db00626",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "1d6a68730596e2b1e6343e4dc0f689b3ef2bd2fd64b9df76e860af9d3a7c332d",
+      "audio_hash": "0ecb5e54391d39135849a4cf7d4afe60183cf5cf11e759b85441700f85a3d3f1",
+      "status": "audio_ready"
+    },
+    "st_81eda7bd6826": {
+      "story_id": "st_81eda7bd6826",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "7796e65a722efe3f931e05fb55cb1e56b8f5075b4f69bffb61e5f463bb77f316",
+      "audio_hash": "0ddbd429c2f27fe0d3d38f0b3d982fa8ba0724430d13d17242f516cb48c7d448",
+      "status": "audio_ready"
+    },
+    "st_11ae42edda28": {
+      "story_id": "st_11ae42edda28",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "0494f1d677bf55cc3255c53fbdb20b99f1db87495a760b7141765b1de28d9aac",
+      "audio_hash": "ddfa12c5cbd7df84270b9c0b33c08f33b03a0c4d40b74b1eb5e203198334f8f3",
+      "status": "audio_ready"
+    },
+    "st_3e8cbe0c4abf": {
+      "story_id": "st_3e8cbe0c4abf",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "56a52a3e96b392c53de163b76f8e376b670bd8c7b616677c5363a0519ee3d7ae",
+      "audio_hash": "bc9835c24bcb2b24e0fa04851b3b235e861f149eb8f4594ae25ee2582b36ff08",
+      "status": "audio_ready"
+    },
+    "st_ed97799bded4": {
+      "story_id": "st_ed97799bded4",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "3cc024bd2585b39036ce08fa17dec5549b97edb5fc5743620dbca14d34e04f24",
+      "audio_hash": "d509f1cf10136aeb9a152d0f0cc76f65d5148c230a79d4a503f896661a51f072",
+      "status": "audio_ready"
+    },
+    "st_c230c6cf7c29": {
+      "story_id": "st_c230c6cf7c29",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "6b0a64dd409fbc068956411299260bc474f007ca2a4e5b64bdaa262e00329a60",
+      "audio_hash": "914bbd832c09e74761c8472754806f3eeb6efed8bb7ecdfac9722e154e6c4fa1",
+      "status": "audio_ready"
+    },
+    "st_1c1d9300e75b": {
+      "story_id": "st_1c1d9300e75b",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "8eeea1d647c353dd09ce9db3c5959021f62d26f209e0f5257b5f6d8e4fcafd66",
+      "audio_hash": "9a6439e54f198a129df0c24cdb0339c6ead384c32bba96f8cd0e1486b2b6b86c",
+      "status": "audio_ready"
+    },
+    "st_277ef530e90d": {
+      "story_id": "st_277ef530e90d",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "c6ad2ebb7c1a26d137de25f203e9a0d132fa0fe2715664b3ca8ae4b7ef55a680",
+      "audio_hash": "fd5e4557729ae139e6a2b93c04c420908d4c828be85da8ab4d749f6ec0d437f0",
+      "status": "audio_ready"
+    },
+    "st_a4a7525e1819": {
+      "story_id": "st_a4a7525e1819",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "3dcf4da99804cc5cf69136dca87b52685919ecad3bb42e89827bf8befcf5fb31",
+      "audio_hash": "9505c5a223bdd3098d2ae2924c328f04b9999a88c29cc952c29b6d596740ed39",
+      "status": "audio_ready"
+    },
+    "st_427b0398e6d4": {
+      "story_id": "st_427b0398e6d4",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "8bde6eb5899f1f4e72dd5fd8d54dd4a2b33dac331f9ce56ccaa3a7ed2cc5021f",
+      "audio_hash": "3c34ddce3a1ee69f02e13c92c77171f27ab2723a6ec163ed77ef4dc5a3a2c5d7",
+      "status": "audio_ready"
+    },
+    "st_20969fc2410f": {
+      "story_id": "st_20969fc2410f",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "3b8aaf8a8168e1fa4cdf6d048001b9e61322a31b710f7953ee3b9806517115e5",
+      "audio_hash": "f2ebc6cac5b011c367706167c12793d0f7efb2c25d55af1686c2575c908aa796",
+      "status": "audio_ready"
+    },
+    "st_0697651c12f7": {
+      "story_id": "st_0697651c12f7",
+      "kind": "story",
+      "slotKey": "slot07",
+      "script_hash": "339cf6042b2b8a8054309b9d8701acbcd7e49060a398e225af25b694e1ba2378",
+      "audio_hash": "97e1360390c184e54204d80445ccc35da7af7a0414f423e2ed4e161497619149",
+      "status": "audio_ready"
+    },
+    "sh_815113d12ad9": {
+      "story_id": "sh_815113d12ad9",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "3e8989eeaf3ed038ac679b1e222033096db7e5135c821a3db6c38af5f05adc05",
+      "audio_hash": "eb2fb5cd9f42d84b0f0ff04f51db50197a4dd1f1604873c04c9bd98fb32c3581",
+      "status": "audio_ready"
+    },
+    "sh_5f90b2ba7c81": {
+      "story_id": "sh_5f90b2ba7c81",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "d9f0b7fe4ac2a38d4f375f0cf77b4d051ee2e98c5fbb942f6a348425a90b0eaf",
+      "audio_hash": "f46cffebf2d2cd85e7fbe11de7c63c15a4f0fc25a275c7af8238cac950232a93",
+      "status": "audio_ready"
+    },
+    "sh_a95a6beff99d": {
+      "story_id": "sh_a95a6beff99d",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "2d21ddfeed8959ff93397b4e7ef52a58d8c067853effd149ef47b3469d2dbee0",
+      "audio_hash": "48b1b0e8773e79341ae0741853c06374dd9715fa9395b271f607d6ff0d4566a0",
+      "status": "audio_ready"
+    },
+    "sh_6295e988982b": {
+      "story_id": "sh_6295e988982b",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "18ea7e5b8b873784e2f56402120bad0aff49d964621d228af5b2d68214eec066",
+      "audio_hash": "556779e037c6c2b4fcc5ea63356ea7c7e3d9f2f556279b91c2f340b02e144f6a",
+      "status": "audio_ready"
+    },
+    "sh_e37c0708bba5": {
+      "story_id": "sh_e37c0708bba5",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "2fde10307775695553474504fe444e197ef4b5b2ba18f45b8c051b087c34f736",
+      "audio_hash": "0c3bd0f2c94422a39cf31c79b9414c9bbbe42236bdda1b64d5606292f0539e6a",
+      "status": "audio_ready"
+    },
+    "sh_93f89f4eac3b": {
+      "story_id": "sh_93f89f4eac3b",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "dd6ed2f3be3db9819a741f43b96fe338a4d2ad119f3f6a548ec508aad8ca8daf",
+      "audio_hash": "f33939d318acfbf86db35895a7eb45b1f926f4a88e16b305a1faab00e5322178",
+      "status": "audio_ready"
+    },
+    "sh_50a59723494e": {
+      "story_id": "sh_50a59723494e",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "0bf25ed8b132cb5cf98778e140661a93f93e1fa7d88c19b18eaa5efe3bba414f",
+      "audio_hash": "e66c407ed1c2460e8f8ecdba839bde5e845df88d500928b328740de22466f4d9",
+      "status": "audio_ready"
+    },
+    "sh_e09c7c0b3d66": {
+      "story_id": "sh_e09c7c0b3d66",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "8da4171e7602a8f674cfd97ab84d33ad2e8658dbe3d324f22ccd8120660015b6",
+      "audio_hash": "1023e26505cd0d7f206073bcad6dfe33ff59330d049a5a3f1dc124f6c7833bbf",
+      "status": "audio_ready"
+    },
+    "sh_1a4294cc067e": {
+      "story_id": "sh_1a4294cc067e",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "c7d1cfab653bd63ff41e4cc9055109cfba56bcd046af95dcbfe87fe8875c23ea",
+      "audio_hash": "9d15b6d7271bf6a3cfa7e4e2a036bf1973dece7b7ab6f56970599da2e6a61204",
+      "status": "audio_ready"
+    },
+    "sh_a0730e985006": {
+      "story_id": "sh_a0730e985006",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "5b1837b730de0d83d62b2b9c552793c9e7030b450c012dc21c903dcb597f023d",
+      "audio_hash": "5ad6b942b120aa1d1f23ae9e4c5f2b8b441c4ed024fdc01b04cb40d7b3f9284e",
+      "status": "audio_ready"
+    },
+    "sh_f1201aec512c": {
+      "story_id": "sh_f1201aec512c",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "580dcfc33172835291038e76b3544802771094d23917a4c27f0786ded3ebee54",
+      "audio_hash": "be455a56d37af28963520b046061da21d3d8bf94c280cad783846955238088aa",
+      "status": "audio_ready"
+    },
+    "sh_8e285a0b8567": {
+      "story_id": "sh_8e285a0b8567",
+      "kind": "short",
+      "slotKey": "shorts",
+      "script_hash": "d37dcdd918afda1ddf6a75f0be4b00ee2fcde45575962290052160519adb1f61",
+      "audio_hash": "e2d15877581e959ecaec1c7808ca8ccf4571be53ae955d15f9da878aa9af471d",
+      "status": "audio_ready"
+    }
+  }
+}
