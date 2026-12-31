@@ -381,10 +381,13 @@ const ENTITY_MAP = [
   ['धनबाद स्टेशन', 'Dhanbad Junction railway station Indian Railways'],
   ['आरपीएफ', 'Indian Railways RPF railway station platform'],
   ['RPF', 'Indian Railways RPF railway station platform'],
+  ['बिहार विधानसभा', 'Bihar Vidhan Sabha building Patna'],
+  ['पटना स्टेशन', 'Patna Junction railway station Indian Railways'],
+  ['नीतीश कुमार', 'Nitish Kumar Bihar CM'],
   ['झारखंड विधानसभा', 'Jharkhand Vidhan Sabha building Ranchi'],
-  ['विधानसभा', 'Jharkhand Vidhan Sabha building Ranchi'],
-  ['शीतकालीन सत्र', 'Jharkhand Vidhan Sabha building Ranchi'],
-  ['सदन की कार्यवाही', 'Jharkhand Vidhan Sabha building Ranchi'],
+  ['विधानसभा', 'Bihar Jharkhand Vidhan Sabha building'],
+  ['शीतकालीन सत्र', 'Bihar Jharkhand Vidhan Sabha building'],
+  ['सदन की कार्यवाही', 'Bihar Jharkhand Vidhan Sabha building'],
   ['इरफान अंसारी', 'Irfan Ansari Jharkhand minister'],
   ['इरफ़ान अंसारी', 'Irfan Ansari Jharkhand minister'],
   ['हेमंत सोरेन', 'Hemant Soren Jharkhand CM'],
@@ -2089,14 +2092,21 @@ ${JSON.stringify(digest)}`;
   }
 }
 
-const JHARKHAND_DISTRICTS = [
+const BIHAR_JHARKHAND_DISTRICTS = [
+  // Jharkhand 24 districts
   'रांची', 'धनबाद', 'जमशेदपुर', 'पूर्वी सिंहभूम', 'बोकारो', 'गिरिडीह', 'हज़ारीबाग', 'हजारीबाग',
   'देवघर', 'दुमका', 'पलामू', 'गढ़वा', 'गोड्डा', 'साहिबगंज', 'पाकुड़', 'जामताड़ा', 'कोडरमा',
-  'चतरा', 'रामगढ़', 'लोहरदगा', 'गुमला', 'सिमडेगा', 'खूंटी', 'सरायकेला', 'पश्चिमी सिंहभूम', 'लातेहार'
+  'चतरा', 'रामगढ़', 'लोहरदगा', 'गुमला', 'सिमडेगा', 'खूंटी', 'सरायकेला', 'पश्चिमी सिंहभूम', 'लातेहार',
+  // Bihar 38 districts
+  'पटना', 'गया', 'भागलपुर', 'मुजफ्फरपुर', 'दरभंगा', 'पूर्णिया', 'बेगूसराय', 'मोतिहारी', 'पूर्वी चंपारण',
+  'बेतिया', 'पश्चिमी चंपारण', 'आरा', 'भोजपुर', 'बक्सर', 'नालंदा', 'बिहारशरीफ', 'नवादा', 'जहानाबाद',
+  'अरवल', 'औरंगाबाद', 'रोहतास', 'सासाराम', 'कैमूर', 'भभुआ', 'सारण', 'छपरा', 'सिवान', 'गोपालगंज',
+  'वैशाली', 'हाजीपुर', 'समस्तीपुर', 'मधुबनी', 'सीतामढ़ी', 'शिवहर', 'सहरसा', 'सुपौल', 'मधेपुरा',
+  'कटिहार', 'अररिया', 'किशनगंज', 'खगड़िया', 'मुंगेर', 'लखीसराय', 'शेखपुरा', 'जमुई', 'बांका'
 ];
 
 function detectJharkhandDistrict(text = '') {
-  for (const d of JHARKHAND_DISTRICTS) {
+  for (const d of BIHAR_JHARKHAND_DISTRICTS) {
     if (text.includes(d)) return d;
   }
   return '';
@@ -2126,7 +2136,7 @@ async function buildMorningSpecialStories(istDate, rssContextText) {
     { topic: 'panchang', headline: `आज का पंचांग व तिथि (${dayName})`, script: `आज ${dayName} का पंचांग, शुभ मुहूर्त और राहुकाल का समय विशेष महत्व रखता है। किसी भी नए कार्य की शुरुआत अभिजीत मुहूर्त में करना शुभ माना गया है और राहुकाल के दौरान बड़े लेन-देन से बचना चाहिए।` },
     { topic: 'vaar_vishesh', headline: `वार विशेष (${dayName}): आज क्या करें और क्या न करें`, script: `आज ${dayName} के वार विशेष नियमों के अनुसार संयम, स्वच्छता और बुजुर्गों के सम्मान का विशेष महत्व है। आज जल्दबाज़ी में बड़े फैसले लेने और अनावश्यक विवाद से पूरी तरह बचना चाहिए।` },
     { topic: 'festivals', headline: 'आगामी व्रत, त्योहार और ग्रहण की प्रमुख तिथियां', script: 'आने वाले दिनों के प्रमुख व्रत, एकादशी, संक्रांति और सूर्य या चंद्र ग्रहण से जुड़ी तिथियों और नियमों की जानकारी पहले से होना जरूरी है, ताकि पूजा-पाठ और यात्रा की योजना समय पर बन सके।' },
-    { topic: 'weather_morning', headline: 'सुबह का मौसम अलर्ट: झारखंड के जिलों में तापमान व कोहरे की स्थिति', script: 'झारखंड में सुबह के समय हल्के कोहरे और ठंडी हवाओं का असर देखा जा सकता है। मौसम विभाग के अनुसार दिन चढ़ने के साथ मौसम साफ रहने की संभावना है, लेकिन सुबह यात्रा करने वालों को सावधानी बरतनी चाहिए।' }
+    { topic: 'weather_morning', headline: 'सुबह का मौसम अलर्ट: बिहार-झारखंड के जिलों में तापमान व कोहरे की स्थिति', script: 'बिहार और झारखंड में सुबह के समय हल्के कोहरे और ठंडी हवाओं का असर देखा जा सकता है। मौसम विभाग के अनुसार दिन चढ़ने के साथ मौसम साफ रहने की संभावना है, लेकिन सुबह यात्रा करने वालों को सावधानी बरतनी चाहिए।' }
   ];
 
   let items = fallback;
@@ -2137,7 +2147,7 @@ async function buildMorningSpecialStories(istDate, rssContextText) {
 2. panchang: Today's Panchang / Tithi & Rahukaal guidance.
 3. vaar_vishesh: ${dayName} Vaar Vishesh — what to do & strictly what to avoid today.
 4. festivals: Upcoming Festivals, Vrats & Grahan (Eclipses) highlights.
-5. weather_morning: Morning Weather Alert for Jharkhand.
+5. weather_morning: Morning Weather Alert for Bihar and Jharkhand.
 Context: ${rssContextText.slice(0, 900)}`;
       const res = await callGemini({ contents: [{ parts: [{ text: prompt }] }], generationConfig: { responseMimeType: 'application/json' } }, 18000);
       if (res.ok) {
@@ -2150,7 +2160,7 @@ Context: ${rssContextText.slice(0, 900)}`;
   return items.map((it) => ({
     orderKey: 'morning_special',
     category: 'सुबह विशेष',
-    location: 'झारखंड',
+    location: 'बिहार-झारखंड',
     district: '',
     credit: 'News Yatra विशेष',
     sourceName: 'News Yatra',
@@ -2177,7 +2187,7 @@ Context: ${rssContextText.slice(0, 900)}`;
 
 function isPanIndiaShortCandidate(item) {
   const cat = String(item.categoryKey || '');
-  if (cat === 'jharkhand' || cat === 'dhanbad_local') return false;
+  if (cat === 'jharkhand' || cat === 'jharkhand_districts' || cat === 'dhanbad_local' || cat === 'bihar' || cat === 'bihar_districts') return false;
   const text = `${item.headline || ''} ${item.description || ''}`;
   if (detectJharkhandDistrict(text)) return false;
   const panIndiaKw = /upi|यूपीआई|whatsapp|व्हाट्सएप|instagram|इंस्टाग्राम|tech|टेक|ai|मोबाइल|बैंक|rbi|टैक्स|सरकार|मोदी|पीएम|योजना|कैबिनेट|संसद|सुप्रीम कोर्ट|सोना|चांदी|पेट्रोल|डीजल|महंगाई|रेलवे|क्राइम|साइबर|ठगी|गिरफ्तार|फिल्म|बॉलीवुड|भारत|देश/i;
@@ -2358,7 +2368,7 @@ function shouldIncludeMorningSpecial(env = process.env) {
         st.sourceFacts || '',
         st.sourceFacts || '',
         st.bullets || [],
-        st.location || 'झारखंड',
+        st.location || 'बिहार-झारखंड',
         {
           isFirst: false,
           isLast: false,
