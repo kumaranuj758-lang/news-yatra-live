@@ -1,0 +1,170 @@
+name: E2E 5-Story Live Test (Fish Audio + Thumbnail + Render + YouTube)
+
+on:
+  workflow_dispatch:
+    inputs:
+      batch_id:
+        description: "Source HF batch_id to slice 5 stories from"
+        required: false
+        default: "2026-12-31_round2_1798689734992"
+        type: string
+      session:
+        description: "Source session"
+        required: false
+        default: "round2"
+        type: string
+      test_limit:
+        description: "Number of stories for dry-run test"
+        required: false
+        default: "5"
+        type: string
+      youtube_privacy:
+        description: "YouTube test upload privacy (unlisted or private)"
+        required: false
+        default: "unlisted"
+        type: choice
+        options:
+          - unlisted
+          - private
+
+permissions:
+  contents: read
+
+jobs:
+  e2e-5story-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install FFmpeg, Hindi fonts, Node deps & Chromium
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ffmpeg fonts-noto-core
+          npm install
+          npx playwright install chromium
+          pip install -q --upgrade huggingface_hub
+
+      - name: Pull round2 stories.json from HF & slice 5 stories
+        env:
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          BATCH_ID="${{ inputs.batch_id || '2026-12-31_round2_1798689734992' }}"
+          SESSION="${{ inputs.session || 'round2' }}"
+          LIMIT="${{ inputs.test_limit || '5' }}"
+          python3 hf_audio_sync.py pull-pending --stories full_stories.json --session="$SESSION" --batch-id="$BATCH_ID"
+          node -e "
+            const fs = require('fs');
+            const full = JSON.parse(fs.readFileSync('full_stories.json', 'utf8'));
+            const limit = Math.max(1, Number(process.argv[1] || 5));
+            const picked = (full.stories || []).slice(0, limit).map((st, i) => ({
+              ...st,
+              id: i + 1,
+              slotKey: 'slot04',
+              approved: true,
+              images: (Array.isArray(st.images) && st.images.length) ? st.images : ['images/default-news.jpg']
+            }));
+            const testBatchId = full.batch_id + '_e2e5';
+            const slotMeta = (full.slotsManifest || []).find(m => m.slotKey === 'slot04') || {
+              slotKey: 'slot04',
+              title: 'दोपहर बुलेटिन (5-Story Live Test)',
+              windowLabel: '12:00 PM - 03:00 PM',
+              themeColor: '#4338ca'
+            };
+            slotMeta.storyCount = picked.length;
+            slotMeta.storyIds = picked.map(s => s.story_id);
+            slotMeta.story_ids = picked.map(s => s.story_id);
+            const out = {
+              ...full,
+              batch_id: testBatchId,
+              stories: picked,
+              shorts: [],
+              slotsManifest: [slotMeta]
+            };
+            fs.writeFileSync('stories.json', JSON.stringify(out, null, 2), 'utf8');
+            fs.writeFileSync('selected_final.json', JSON.stringify({
+              batch_id: testBatchId,
+              status: 'approved',
+              slotApprovals: { slot04: { status: 'approved' } },
+              stories: picked
+            }, null, 2), 'utf8');
+            console.log('Prepared 5-story test batch:', testBatchId, 'stories=' + picked.length);
+          " "$LIMIT"
+
+      - name: Generate 5 MP3 audio files via Fish Audio API (s3-pro-free)
+        env:
+          FISH_API_KEY: ${{ secrets.FISH_API_KEY }}
+          FISH_VOICE_ID: ${{ secrets.FISH_VOICE_ID }}
+        run: |
+          BATCH_ID=$(node -e "console.log(require('./stories.json').batch_id)")
+          mkdir -p "output/${BATCH_ID}/audio"
+          python3 scripts/fish_audio_tts.py --stories stories.json --out-dir "output/${BATCH_ID}/audio"
+          ls -lh "output/${BATCH_ID}/audio"
+
+      - name: Generate 1280x720 2x2 YouTube Thumbnail
+        run: |
+          node generate-thumbnail.js --stories=stories.json --out-dir=thumbnails
+          ls -lh thumbnails/
+
+      - name: Render 5-story Upload MP4 & measure render time
+        id: render_step
+        run: |
+          BATCH_ID=$(node -e "console.log(require('./stories.json').batch_id)")
+          OUT_MP4="output/${BATCH_ID}/upload_test_5stories.mp4"
+          START_TS=$(date +%s)
+          node build-video.js --session=${{ inputs.session || 'round2' }} --date=2026-12-31 --batch-id="$BATCH_ID" --slot-key=slot04 --template=upload --allow-missing-photos --out="$OUT_MP4"
+          END_TS=$(date +%s)
+          ELAPSED=$((END_TS - START_TS))
+          echo "RENDER_DURATION_SEC=${ELAPSED}"
+          echo "out_mp4=${OUT_MP4}" >> "$GITHUB_OUTPUT"
+          echo "render_sec=${ELAPSED}" >> "$GITHUB_OUTPUT"
+          ls -lh "$OUT_MP4"
+
+      - name: Test YouTube Upload (videos.insert + thumbnails.set)
+        env:
+          YOUTUBE_TOKEN_JSON: ${{ secrets.YOUTUBE_TOKEN_JSON }}
+        run: |
+          OUT_MP4="${{ steps.render_step.outputs.out_mp4 }}"
+          PRIVACY="${{ inputs.youtube_privacy || 'unlisted' }}"
+          node -e "
+            const fs = require('fs');
+            const { uploadYouTubeVideoWithThumbnail } = require('./upload-youtube');
+            (async () => {
+              const raw = (process.env.YOUTUBE_TOKEN_JSON || '').trim();
+              if (!raw) throw new Error('YOUTUBE_TOKEN_JSON is not set');
+              const tok = raw.startsWith('{') ? JSON.parse(raw) : JSON.parse(fs.readFileSync(raw, 'utf8'));
+              let accessToken = tok.access_token || tok.token || '';
+              if (tok.refresh_token && tok.client_id && tok.client_secret) {
+                const body = new URLSearchParams({
+                  client_id: tok.client_id,
+                  client_secret: tok.client_secret,
+                  refresh_token: tok.refresh_token,
+                  grant_type: 'refresh_token'
+                });
+                const r = await fetch('https://oauth2.googleapis.com/token', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body });
+                if (r.ok) { const j = await r.json(); if (j.access_token) accessToken = j.access_token; }
+              }
+              const s = JSON.parse(fs.readFileSync('stories.json', 'utf8'));
+              const res = await uploadYouTubeVideoWithThumbnail({
+                accessToken,
+                videoPath: process.argv[1],
+                thumbnailPath: 'thumbnails/thumb_slot04.jpg',
+                title: 'News Yatra 5-Story Live Test | ' + (s.istDate || '2026-12-31'),
+                description: 'Automated 5-story end-to-end test (Fish Audio + 2x2 Thumbnail + YouTube API)',
+                tags: 'News Yatra,Hindi News,Bihar News,Jharkhand News',
+                privacyStatus: process.argv[2]
+              });
+              console.log('YOUTUBE_TEST_RESULT=' + JSON.stringify(res));
+            })().catch(e => { console.error(e); process.exit(1); });
+          " "$OUT_MP4" "$PRIVACY"
