@@ -262,16 +262,7 @@ jobs:
           fi
           mkdir -p ~/.ssh
           KEY_FILE="$(mktemp ~/.ssh/oracle_vps_test_XXXXXX)"
-          python3 -c '
-import base64, os, sys
-raw = os.environ.get("ORACLE_VPS_SSH_KEY", "").replace("\r\n", "\n").replace("\r", "\n").strip()
-if "\\n" in raw and "\n" not in raw:
-    raw = raw.replace("\\n", "\n")
-if raw.startswith("LS0t"):
-    raw = base64.b64decode(raw).decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
-with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as f:
-    f.write(raw + "\n")
-' "$KEY_FILE"
+          python3 -c "import base64, os, sys; raw = os.environ.get('ORACLE_VPS_SSH_KEY', '').replace('\r\n', '\n').replace('\r', '\n').strip(); raw = raw.replace('\\\\n', '\n') if ('\\\\n' in raw and '\n' not in raw) else raw; raw = base64.b64decode(raw).decode('utf-8', errors='replace').replace('\r\n', '\n').strip() if raw.startswith('LS0t') else raw; open(sys.argv[1], 'w', encoding='utf-8', newline='\n').write(raw + '\n')" "$KEY_FILE"
           chmod 600 "$KEY_FILE"
           if ! ssh-keygen -y -f "$KEY_FILE" >/dev/null 2>&1; then
             echo "ORACLE_SSH_KEY_INVALID: ORACLE_VPS_SSH_KEY secret could not be parsed by ssh-keygen/libcrypto (check PEM/OpenSSH format or passphrase)."
