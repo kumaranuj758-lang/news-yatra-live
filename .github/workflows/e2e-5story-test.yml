@@ -72,7 +72,7 @@ jobs:
             const { buildManifest } = require('./batch-manifest');
 
             async function expandStoryScript(st) {
-              const raw = String(st.script || st.summary || st.description || '').trim();
+              const raw = String(st.anchorScript || st.script || st.summary || st.description || st.headline || '').trim();
               const wc = raw ? raw.split(/\s+/).length : 0;
               if (wc >= 65 && wc <= 95) return { script: raw, words: wc, expanded: false };
 
@@ -103,8 +103,10 @@ jobs:
                     const j = await r.json();
                     const txt = (j?.candidates?.[0]?.content?.parts?.[0]?.text || '').trim().replace(/\s+/g, ' ');
                     if (txt && txt.split(/\s+/).length >= 55) return { script: txt, words: txt.split(/\s+/).length, expanded: true };
+                  } else {
+                    console.log('Gemini HTTP', r.status);
                   }
-                } catch {}
+                } catch (e) { console.log('Gemini err', e.message); }
               }
               const groqKey = (process.env.GROQ_API_KEY || '').trim();
               if (groqKey) {
@@ -118,8 +120,10 @@ jobs:
                     const j = await r.json();
                     const txt = (j?.choices?.[0]?.message?.content || '').trim().replace(/\s+/g, ' ');
                     if (txt && txt.split(/\s+/).length >= 55) return { script: txt, words: txt.split(/\s+/).length, expanded: true };
+                  } else {
+                    console.log('Groq HTTP', r.status);
                   }
-                } catch {}
+                } catch (e) { console.log('Groq err', e.message); }
               }
               return { script: raw, words: wc, expanded: false };
             }
@@ -136,6 +140,7 @@ jobs:
                 picked.push({
                   ...st,
                   id: i + 1,
+                  anchorScript: res.script,
                   script: res.script,
                   slotKey: 'slot04',
                   approved: true,
@@ -257,8 +262,22 @@ jobs:
           fi
           mkdir -p ~/.ssh
           KEY_FILE="$(mktemp ~/.ssh/oracle_vps_test_XXXXXX)"
+          python3 -c '
+import base64, os, sys
+raw = os.environ.get("ORACLE_VPS_SSH_KEY", "").replace("\r\n", "\n").replace("\r", "\n").strip()
+if "\\n" in raw and "\n" not in raw:
+    raw = raw.replace("\\n", "\n")
+if raw.startswith("LS0t"):
+    raw = base64.b64decode(raw).decode("utf-8", errors="replace").replace("\r\n", "\n").strip()
+with open(sys.argv[1], "w", encoding="utf-8", newline="\n") as f:
+    f.write(raw + "\n")
+' "$KEY_FILE"
           chmod 600 "$KEY_FILE"
-          printf '%s\n' "$ORACLE_VPS_SSH_KEY" > "$KEY_FILE"
+          if ! ssh-keygen -y -f "$KEY_FILE" >/dev/null 2>&1; then
+            echo "ORACLE_SSH_KEY_INVALID: ORACLE_VPS_SSH_KEY secret could not be parsed by ssh-keygen/libcrypto (check PEM/OpenSSH format or passphrase)."
+            rm -f "$KEY_FILE"
+            exit 1
+          fi
           SSH_OPTS="-i $KEY_FILE -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null"
           REMOTE_DIR="/home/${ORACLE_VPS_USER}/news_yatra/queue"
           REMOTE_MP4="${REMOTE_DIR}/live_test_5stories.mp4"
