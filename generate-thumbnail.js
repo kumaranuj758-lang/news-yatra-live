@@ -374,7 +374,7 @@ function buildThumbnailHtml(opts = {}) {
 
 async function renderThumbnailJpg(html, outJpgPath) {
   const { chromium } = require('playwright');
-  fs.mkdirSync(path.dirname(path.abspath(outJpgPath)), { recursive: true });
+  fs.mkdirSync(path.dirname(path.resolve(outJpgPath)), { recursive: true });
   const browser = await chromium.launch({ headless: true, args: ['--no-sandbox'] });
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 1 });
