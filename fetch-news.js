@@ -979,6 +979,34 @@ function isErrorOrEmptyPage(titleOrHeadline = '', bodyText = '') {
   return ERROR_PAGE_PATTERNS.some((re) => re.test(combined));
 }
 
+function verifyLinkMatchesStory(headline = '', pageTitle = '', pageH1 = '', finalUrl = '') {
+  const urlStr = String(finalUrl || '').trim();
+  if (urlStr) {
+    try {
+      const u = new URL(urlStr);
+      const pathClean = u.pathname.replace(/\/+$/, '');
+      if (!pathClean || /^\/(?:home|index(?:\.html?)?|news|latest-news|india|bihar|jharkhand)$/i.test(pathClean)) {
+        return { ok: false, reason: 'homepage_redirect', overlap: 0 };
+      }
+    } catch {}
+  }
+  const hTokens = normalizeTitleTokens(headline);
+  const pTokens = normalizeTitleTokens(`${pageTitle} ${pageH1}`);
+  if (hTokens.length >= 2 && pTokens.length >= 2) {
+    const pSet = new Set(pTokens);
+    let matches = 0;
+    for (const tk of hTokens) {
+      if (pSet.has(tk)) matches++;
+    }
+    const overlap = matches / hTokens.length;
+    if (overlap < 0.15) {
+      return { ok: false, reason: 'title_mismatch', overlap };
+    }
+    return { ok: true, reason: '', overlap };
+  }
+  return { ok: true, reason: '', overlap: 1 };
+}
+
 async function fetchArticleDetails(url) {
   try {
     const res = await fetch(url, {
@@ -987,11 +1015,18 @@ async function fetchArticleDetails(url) {
       signal: AbortSignal.timeout(7000)
     });
     if (!res.ok) {
-      return { ok: false, status: res.status, errorReason: `http_${res.status}`, ogImage: '', bodyText: '' };
+      return { ok: false, status: res.status, errorReason: `http_${res.status}`, ogImage: '', bodyText: '', canonicalUrl: url };
     }
     const html = await res.text();
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
     const pageTitle = titleMatch ? decodeHtml(titleMatch[1]) : '';
+    const h1Match = html.match(/<h1[^>]*>([\s\S]*?)<\/h1>/i);
+    const pageH1 = h1Match ? decodeHtml(h1Match[1]) : '';
+    const canonMatch =
+      html.match(/<link[^>]+rel=["']canonical["'][^>]+href=["']([^"']+)["']/i) ||
+      html.match(/<link[^>]+href=["']([^"']+)["'][^>]+rel=["']canonical["']/i);
+    const resolvedFinal = res.url || url;
+    const canonicalUrl = (canonMatch && /^https?:\/\//i.test(canonMatch[1])) ? canonMatch[1].trim() : resolvedFinal;
     const imgMatch =
       html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
       html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
@@ -1005,20 +1040,23 @@ async function fetchArticleDetails(url) {
     const rawBody = [descMatch ? decodeHtml(descMatch[1]) : '', ...paras].filter(Boolean).join(' ').slice(0, 3000);
     const bodyText = stripPublisher(rawBody);
     if (ERROR_PAGE_PATTERNS.some((re) => re.test(`${pageTitle} ${bodyText}`))) {
-      return { ok: false, status: res.status, errorReason: 'soft_404', ogImage: '', bodyText: '' };
+      return { ok: false, status: res.status, errorReason: 'soft_404', ogImage: '', bodyText: '', canonicalUrl, pageTitle, pageH1 };
     }
     if (!bodyText || bodyText.replace(/\s+/g, ' ').trim().length < 120) {
-      return { ok: false, status: res.status, errorReason: 'too_short', ogImage: '', bodyText: '' };
+      return { ok: false, status: res.status, errorReason: 'too_short', ogImage: '', bodyText: '', canonicalUrl, pageTitle, pageH1 };
     }
     return {
       ok: true,
       status: res.status,
       errorReason: '',
+      canonicalUrl,
+      pageTitle,
+      pageH1,
       ogImage: imgMatch && isCleanImageUrl(imgMatch[1]) ? imgMatch[1] : '',
       bodyText
     };
   } catch {
-    return { ok: false, status: 0, errorReason: 'fetch_failed', ogImage: '', bodyText: '' };
+    return { ok: false, status: 0, errorReason: 'fetch_failed', ogImage: '', bodyText: '', canonicalUrl: url };
   }
 }
 
@@ -1181,12 +1219,32 @@ Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
   }
 }
 
+function mergeBatchLlmResponsesByStoryId(batchItems = [], rawItems = []) {
+  const seenCount = new Map();
+  const byStoryId = new Map();
+  for (const row of rawItems || []) {
+    if (!row) continue;
+    const sid = String(row.storyId || '').trim();
+    if (!sid) continue;
+    seenCount.set(sid, (seenCount.get(sid) || 0) + 1);
+    byStoryId.set(sid, row);
+  }
+  const merged = new Map();
+  for (const it of batchItems || []) {
+    const sid = String(it.storyId || it.story_id || it.base_story_id || it.idx || '').trim();
+    if (!sid || seenCount.get(sid) !== 1) continue;
+    merged.set(sid, byStoryId.get(sid));
+  }
+  return merged;
+}
+
 async function buildAnchorNarrationBatch(batchItems, usedOpenings = [], totalStoriesCount = batchItems.length, showDateIst = '') {
   const results = new Map();
   if (!Array.isArray(batchItems) || !batchItems.length) return results;
   const resolvedShowDate = showDateIst || formatHindiDateIST(getTargetShowDateIST(0));
 
   const compactInput = batchItems.map((it) => ({
+    storyId: String(it.storyId || it.story_id || it.base_story_id || it.idx),
     idx: it.idx,
     position: it.idx === 0 ? 'first_in_bulletin' : (it.idx === totalStoriesCount - 1 ? 'last_in_bulletin' : 'middle'),
     slotKey: it.slotKey || '',
@@ -1211,7 +1269,7 @@ NAME ACCURACY RULE (MANDATORY): Use the FULL, EXACT name of every person, leader
 ERROR-PAGE SAFETY RULE (MANDATORY): If a story's facts look like a 404/error page, broken link, login/bot wall, or lack real factual news, set its "script" to "SKIP" (NEVER invent a story).
 
 Return ONLY valid JSON:
-{"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
+{"items": [{"storyId": "...", "idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
 
 STYLE & ACCURACY RULES:
 - 60 to 90 words per story, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. For price/rate news (gold, silver, fuel, mandi), you MUST include concrete numbers (₹ amount, change amount, city/source) from the source facts. Never invent dates, times, durations, causes, or official statements. If source facts are few, write a shorter story (do NOT pad).
@@ -1250,12 +1308,10 @@ ${JSON.stringify(compactInput)}`;
       const parsed = JSON.parse(raw);
       const arr = Array.isArray(parsed) ? parsed : (Array.isArray(parsed?.items) ? parsed.items : []);
       if (arr.length) {
-        parsedMap = new Map();
-        for (const row of arr) {
-          if (row && Number.isInteger(Number(row.idx))) {
-            parsedMap.set(Number(row.idx), row);
-          }
-        }
+        parsedMap = mergeBatchLlmResponsesByStoryId(
+          batchItems.map((b) => ({ ...b, storyId: String(b.storyId || b.story_id || b.base_story_id || b.idx) })),
+          arr
+        );
       }
     }
   } catch (e) {
@@ -1265,7 +1321,8 @@ ${JSON.stringify(compactInput)}`;
   for (const it of batchItems) {
     const isFirst = it.idx === 0;
     const isLast = it.idx === totalStoriesCount - 1;
-    const row = parsedMap ? parsedMap.get(it.idx) : null;
+    const sid = String(it.storyId || it.story_id || it.base_story_id || it.idx);
+    const row = parsedMap ? parsedMap.get(sid) : null;
     const rawScript = row?.script ? String(row.script) : '';
     const aiText = stripMetaPhrases(rawScript.replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim(), isLast);
     if (aiText.length > 25) {
@@ -2075,12 +2132,28 @@ async function main() {
         console.warn(`[Skipped Thin Price Story] "${cleanHeadline}" (source=${item.sourceName || 'unknown'}): missing concrete ₹/numbers in source facts.`);
         continue;
       }
+      const linkCheck = verifyLinkMatchesStory(cleanHeadline, details.pageTitle, details.pageH1, details.canonicalUrl || item.sourceUrl);
+      if (!linkCheck.ok) {
+        skippedThinStories.push({ headline: cleanHeadline, sourceName: item.sourceName, reason: linkCheck.reason });
+        console.warn(`[LinkMatch Guard] Mismatched URL for "${cleanHeadline}" -> ${details.canonicalUrl || item.sourceUrl} (${linkCheck.reason})`);
+        continue;
+      }
       const loc = detectLocation(fullText, item.categoryKey, item.districtKey);
       const prepIdx = preparedMeta.length;
+      item.canonicalUrl = details.canonicalUrl || item.sourceUrl;
+      item.linkMismatch = !linkCheck.ok;
       preparedMeta.push({ item, cleanHeadline, cleanDesc, fullText, details, loc });
       if (aiRewritesCount < MAX_AI_REWRITES) {
         aiRewritesCount++;
-        pendingAi.push({ idx: prepIdx, headline: cleanHeadline, cleanDesc, bodyText: details.bodyText, loc, sourceName: item.sourceName || '' });
+        pendingAi.push({
+          idx: prepIdx,
+          storyId: item.story_id || String(prepIdx),
+          headline: cleanHeadline,
+          cleanDesc,
+          bodyText: details.bodyText,
+          loc,
+          sourceName: item.sourceName || ''
+        });
       }
     }
     if (skippedThinStories.length) {
@@ -2183,6 +2256,8 @@ async function main() {
       credit: `स्रोत: ${item.sourceName}`,
       sourceName: item.sourceName,
       sourceUrl: item.sourceUrl,
+      canonicalUrl: item.canonicalUrl || item.canonical_url || item.sourceUrl,
+      linkMismatch: Boolean(item.linkMismatch),
       sourceFacts: (details.bodyText || cleanDesc || '').slice(0, 1200),
       publishedAt: item.publishedAt,
       ogImage: '',
@@ -2835,6 +2910,8 @@ module.exports = {
   validateEntityAndLocationGrounding,
   isErrorOrEmptyPage,
   hasEnoughArticleDetails,
+  verifyLinkMatchesStory,
+  mergeBatchLlmResponsesByStoryId,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,

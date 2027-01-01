@@ -528,6 +528,17 @@ class TestIndicF5Core(unittest.TestCase):
         assert.strictEqual(isErrorOrEmptyPage('बिहार समाचार', 'Just a moment... Verify you are human by enabling JavaScript and cookies to pass Cloudflare security check on this site.'), true);
         assert.strictEqual(isErrorOrEmptyPage('खाली खबर', 'बहुत छोटा टेक्स्ट।'), true);
 
+        const { verifyLinkMatchesStory, mergeBatchLlmResponsesByStoryId } = require('./fetch-news');
+        assert.strictEqual(verifyLinkMatchesStory('पटना में बिहार कैबिनेट की बैठक में बड़ा फैसला', 'पटना: बिहार कैबिनेट की बैठक में बड़ा फैसला - Live Hindustan', '', 'https://www.livehindustan.com/bihar/patna-cabinet-meeting-12345.html').ok, true);
+        assert.strictEqual(verifyLinkMatchesStory('पटना में बिहार कैबिनेट की बैठक', 'Home - Latest News', '', 'https://www.livehindustan.com/').ok, false);
+        assert.strictEqual(verifyLinkMatchesStory('पटना में बिहार कैबिनेट की बैठक', 'क्रिकेट: भारत ने ऑस्ट्रेलिया को हराया', '', 'https://www.livehindustan.com/cricket/india-aus-999.html').ok, false);
+        const batchMerged = mergeBatchLlmResponsesByStoryId(
+          [{ storyId: 'st_a', idx: 0 }, { storyId: 'st_b', idx: 1 }],
+          [{ storyId: 'st_b', script: 'B' }, { storyId: 'st_a', script: 'A' }]
+        );
+        assert.strictEqual(batchMerged.get('st_a').script, 'A');
+        assert.strictEqual(batchMerged.get('st_b').script, 'B');
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },

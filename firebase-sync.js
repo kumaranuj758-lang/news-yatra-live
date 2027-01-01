@@ -222,7 +222,11 @@ async function pullApproved(fb, session, explicitDate = '') {
     merged.stories = (merged.stories || []).map((st) => {
       const sid = String(getItemStoryId(st) || st.id || '');
       const fb = fbBySid.get(sid);
-      return fb?.feedback ? { ...st, feedback: fb.feedback, feedbackNote: fb.feedbackNote || st.feedbackNote || '', needs_fix: fb.status === 'needs_fix' } : st;
+      return {
+        ...st,
+        ...(fb?.feedback ? { feedback: fb.feedback, feedbackNote: fb.feedbackNote || st.feedbackNote || '', needs_fix: fb.status === 'needs_fix' } : {}),
+        ...(fb?.sourceUrl ? { sourceUrl: fb.sourceUrl, canonicalUrl: fb.canonicalUrl || fb.sourceUrl } : {})
+      };
     });
   }
   const activeBatchId = String(merged.batch_id || '').trim();
