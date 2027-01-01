@@ -564,7 +564,7 @@ window.__REVIEW_DATA__ = null;
       if (!imgEl.dataset.proxyRetried && /^https?:\/\//i.test(cleanOrig) && !/images\.weserv\.nl/i.test(cleanOrig)) {
         imgEl.dataset.proxyRetried = '1';
         imgEl.referrerPolicy = 'no-referrer';
-        imgEl.src = 'https://images.weserv.nl/?url=' + encodeURIComponent(cleanOrig.replace(/^https?:\/\//i, ''));
+        imgEl.src = 'https://images.weserv.nl/?url=' + encodeURIComponent(cleanOrig.replace(/^https?:\/\//i, '')) + '&output=webp';
         return;
       }
       imgEl.style.display = 'none';
@@ -573,7 +573,7 @@ window.__REVIEW_DATA__ = null;
         const msg = document.createElement('span');
         msg.className = 'img-err-msg';
         msg.style.cssText = 'font-size:10px;color:#fca5a5;padding:4px;text-align:center;display:block;';
-        msg.textContent = '⚠️ इमेज लोड नहीं हुई — सीधा .jpg/.png/.webp लिंक दें';
+        msg.textContent = '⚠️ इमेज लोड नहीं हुई — कृपया डायरेक्ट इमेज URL दें';
         parent.insertBefore(msg, imgEl);
       }
     }
