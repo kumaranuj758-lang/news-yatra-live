@@ -216,6 +216,15 @@ async function pullApproved(fb, session, explicitDate = '') {
   if (data.shortApprovals && typeof data.shortApprovals === 'object') {
     merged.shortApprovals = data.shortApprovals;
   }
+  if (data.reviewFeedback && typeof data.reviewFeedback === 'object') {
+    merged.reviewFeedback = data.reviewFeedback;
+    const fbBySid = new Map(Object.values(data.reviewFeedback).map((v) => [String(v?.story_id || v?.id || ''), v]));
+    merged.stories = (merged.stories || []).map((st) => {
+      const sid = String(getItemStoryId(st) || st.id || '');
+      const fb = fbBySid.get(sid);
+      return fb?.feedback ? { ...st, feedback: fb.feedback, feedbackNote: fb.feedbackNote || st.feedbackNote || '', needs_fix: fb.status === 'needs_fix' } : st;
+    });
+  }
   const activeBatchId = String(merged.batch_id || '').trim();
   if (activeBatchId) {
     try {

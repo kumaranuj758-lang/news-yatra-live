@@ -553,6 +553,13 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("uploadStoryMediaFiles", review_src)
         build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
         self.assertIn("downloadStoryMedia", build_src)
+        self.assertIn("FEEDBACK_REASONS", review_src)
+        self.assertIn("feedback-drawer-toggle", review_src)
+        self.assertIn("copyAllFeedbackMarkdown", review_src)
+        self.assertIn("jumpToFeedbackStory", review_src)
+        self.assertIn("saveFeedbackAsPromptRule", review_src)
+        fb_src = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
+        self.assertIn("data.reviewFeedback", fb_src)
 
     def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
         fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")

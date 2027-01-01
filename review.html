@@ -908,13 +908,16 @@ window.__REVIEW_DATA__ = null;
           const allItems = {};
           for (const s of reviewData?.stories || []) {
             const st = getStoryStatus(s);
-            if (st === 'approved' || st === 'needs_fix' || s.edited) {
+            if (st === 'approved' || st === 'needs_fix' || s.edited || s.feedback) {
               allItems[String(s.id)] = {
                 id: s.id,
+                story_id: s.story_id || String(s.id || ''),
+                slotKey: s.slotKey || 'slot01',
                 headline: s.headline,
                 status: st,
                 feedbackNote: s.feedbackNote || '',
-                edited: Boolean(s.edited)
+                feedback: s.feedback || null,
+                edited: Boolean(story.edited || s.edited)
               };
             }
           }
@@ -979,6 +982,19 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    const FEEDBACK_REASONS = [
+      'Wrong Location', 'Wrong Name', 'Wrong Date', 'Stale News',
+      'Weak Script', 'Bad Media/Photo', 'Audio/TTS Issue', 'Other'
+    ];
+
+    function formatNowIST() {
+      return new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: true
+      }) + ' IST';
+    }
+
     function toggleFlagPanel(sIdx) {
       const st = reviewData.stories[sIdx];
       st._showFlag = !st._showFlag;
@@ -990,12 +1006,121 @@ window.__REVIEW_DATA__ = null;
       const st = reviewData.stories[sIdx];
       const noteEl = document.getElementById(`flag-note-${sIdx}`);
       const note = (noteEl ? noteEl.value : '').trim();
+      const reasons = Array.from(document.querySelectorAll(`input[name="flag-reason-${sIdx}"]:checked`)).map((el) => el.value);
       st.needs_fix = true;
       st.approved = false;
-      st.feedbackNote = note;
+      st.feedbackNote = [reasons.join(', '), note].filter(Boolean).join(' — ');
+      st.feedback = {
+        status: 'rejected',
+        reasons,
+        note,
+        timestampIST: formatNowIST()
+      };
       st._showFlag = false;
       render();
-      await saveStoryFeedback(st, 'needs_fix', note);
+      renderFeedbackDrawer();
+      await saveStoryFeedback(st, 'needs_fix', st.feedbackNote);
+    }
+
+    function toggleFeedbackDrawer(forceOpen = null) {
+      const drawer = document.getElementById('feedback-drawer');
+      if (!drawer) return;
+      const shouldOpen = forceOpen === null ? (drawer.style.display === 'none' || !drawer.style.display) : Boolean(forceOpen);
+      drawer.style.display = shouldOpen ? 'flex' : 'none';
+      if (shouldOpen) renderFeedbackDrawer();
+    }
+
+    function getRejectedFeedbackList() {
+      return (reviewData?.stories || [])
+        .map((s, idx) => ({ story: s, idx }))
+        .filter(({ story }) => story.needs_fix || story.feedback?.status === 'rejected');
+    }
+
+    function jumpToFeedbackStory(slotKey, sIdx) {
+      if (slotKey) activeSlotFilter = slotKey;
+      renderSlotsControlBar();
+      render();
+      const el = document.getElementById(`story-card-${sIdx}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    async function saveFeedbackAsPromptRule(sIdx) {
+      const st = reviewData?.stories?.[sIdx];
+      if (!st) return;
+      const fb = st.feedback || {};
+      const ruleText = `[${(fb.reasons || []).join(', ') || 'Script'}] ${fb.note || st.feedbackNote || st.headline}`;
+      const existing = JSON.parse(localStorage.getItem('ny_prompt_feedback_rules') || '[]');
+      if (!existing.includes(ruleText)) existing.push(ruleText);
+      localStorage.setItem('ny_prompt_feedback_rules', JSON.stringify(existing));
+      if (location.protocol.startsWith('http') && !IS_LOCAL_SERVER) {
+        await patchFirestoreFields({ promptFeedbackRules: existing }).catch(() => {});
+      }
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = `✅ Auto-Fix Rule सेव हो गया: ${ruleText.slice(0, 70)}`;
+    }
+
+    async function copyAllFeedbackMarkdown() {
+      const list = getRejectedFeedbackList();
+      if (!list.length) return alert('कोई Rejected Feedback नहीं है।');
+      const lines = [`# News Yatra Feedback Log (${reviewData?.batch_id || ''})`, ''];
+      for (const { story } of list) {
+        const fb = story.feedback || {};
+        const reasons = (fb.reasons || []).join(', ') || 'General';
+        lines.push(`- **[${story.slotKey || 'slot01'}] ${story.headline}**`);
+        lines.push(`  - Reasons: ${reasons}`);
+        lines.push(`  - Note: ${fb.note || story.feedbackNote || '—'}`);
+        if (fb.timestampIST) lines.push(`  - Time: ${fb.timestampIST}`);
+      }
+      const text = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        const statusEl = document.getElementById('build-status');
+        if (statusEl) statusEl.textContent = `📋 ${list.length} Feedback आइटम क्लिपबोर्ड पर कॉपी हो गए!`;
+      } catch {
+        prompt('Copy Feedback Markdown:', text);
+      }
+    }
+
+    function renderFeedbackDrawer() {
+      const list = getRejectedFeedbackList();
+      const countEl = document.getElementById('feedback-count-badge');
+      if (countEl) countEl.textContent = String(list.length);
+      const bodyEl = document.getElementById('feedback-drawer-body');
+      if (!bodyEl) return;
+      if (!list.length) {
+        bodyEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:12px;">अभी कोई Rejected ख़बर नहीं है।</div>';
+        return;
+      }
+      const bySlot = new Map();
+      for (const item of list) {
+        const sk = item.story.slotKey || 'slot01';
+        if (!bySlot.has(sk)) bySlot.set(sk, []);
+        bySlot.get(sk).push(item);
+      }
+      const scriptReasons = new Set(['Wrong Location', 'Wrong Name', 'Wrong Date', 'Weak Script']);
+      bodyEl.innerHTML = Array.from(bySlot.entries()).map(([sk, items]) => `
+        <div style="margin-bottom:10px;">
+          <div style="font-size:11px;font-weight:800;color:#facc15;margin-bottom:6px;text-transform:uppercase;">${sk} (${items.length})</div>
+          ${items.map(({ story, idx }) => {
+            const fb = story.feedback || {};
+            const reasons = Array.isArray(fb.reasons) ? fb.reasons : [];
+            const isScriptIssue = reasons.some((r) => scriptReasons.has(r));
+            return `
+              <div style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px;margin-bottom:6px;">
+                <div style="font-size:12px;font-weight:700;color:#fff;margin-bottom:4px;">${story.headline}</div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">
+                  ${reasons.map((r) => `<span style="background:#7f1d1d;color:#fecaca;font-size:10px;padding:1px 6px;border-radius:4px;">${r}</span>`).join('')}
+                </div>
+                <div style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">${fb.note || story.feedbackNote || '—'}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" onclick="jumpToFeedbackStory('${sk}', ${idx})" style="font-size:10px;background:#1d4ed8;color:#fff;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;">Jump to Story</button>
+                  ${isScriptIssue ? `<button type="button" onclick="saveFeedbackAsPromptRule(${idx})" style="font-size:10px;background:#0f766e;color:#fff;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;">Save as Rule / Auto-Fix</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `).join('');
     }
 
     async function rerunFlaggedStories() {
@@ -1440,6 +1565,7 @@ window.__REVIEW_DATA__ = null;
         if (activeFilter !== 'all' && stStatus !== activeFilter) return;
         const card = document.createElement('div');
         card.className = 'story-card';
+        card.id = `story-card-${sIdx}`;
         const srcUrl = String(story.sourceUrl || story.canonical_url || story.url || story.source_url || '').trim();
         const pubText = story.publishedAt ? ` | 🕒 ${story.publishedAt}` : '';
         const srcMetaLabel = `${story.sourceName || 'Source'}${pubText}`;
@@ -1500,10 +1626,16 @@ window.__REVIEW_DATA__ = null;
           ` : ''}
           ${story._showFlag ? `
             <div class="inline-panel">
-              <label>क्या गलती है? (जैसे: Scene 1 में गलत फोटो, ऑडियो उच्चारण गलत, या स्क्रिप्ट सुधार):</label>
-              <textarea rows="2" id="flag-note-${sIdx}" placeholder="सुधार का कारण लिखें...">${story.feedbackNote || ''}</textarea>
+              <label>क्या गलती है? (Quick Reason चुनें + कारण लिखें):</label>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px 0;">
+                ${FEEDBACK_REASONS.map((r) => {
+                  const checked = Array.isArray(story.feedback?.reasons) && story.feedback.reasons.includes(r);
+                  return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;background:#1e293b;padding:3px 7px;border-radius:4px;cursor:pointer;"><input type="checkbox" name="flag-reason-${sIdx}" value="${r}" ${checked ? 'checked' : ''} />${r}</label>`;
+                }).join('')}
+              </div>
+              <textarea rows="2" id="flag-note-${sIdx}" placeholder="सटीक गलती हिंदी या अंग्रेज़ी में लिखें...">${story.feedback?.note || story.feedbackNote || ''}</textarea>
               <div style="display:flex;gap:8px;">
-                <button class="btn-flag active" onclick="submitStoryFlag(${sIdx})">सुधार के लिए भेजें (Flag)</button>
+                <button class="btn-flag active" onclick="submitStoryFlag(${sIdx})">सुधार के लिए भेजें (Save Feedback)</button>
                 <button class="btn-util" onclick="toggleFlagPanel(${sIdx})">रद्द करें</button>
               </div>
             </div>
@@ -1888,6 +2020,20 @@ window.__REVIEW_DATA__ = null;
     }
 
     ensureFirebaseAuth();
+    setTimeout(() => { try { renderFeedbackDrawer(); } catch {} }, 300);
   </script>
+  <button id="feedback-drawer-toggle" type="button" onclick="toggleFeedbackDrawer()" style="position:fixed;right:18px;bottom:18px;z-index:9998;background:#dc2626;color:#fff;border:2px solid #facc15;border-radius:999px;padding:10px 16px;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.45);">
+    📝 Feedback Log (<span id="feedback-count-badge">0</span>)
+  </button>
+  <div id="feedback-drawer" style="display:none;position:fixed;right:18px;bottom:68px;width:360px;max-width:92vw;max-height:70vh;z-index:9999;background:#020617;border:2px solid #facc15;border-radius:12px;flex-direction:column;box-shadow:0 12px 32px rgba(0,0,0,0.65);overflow:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0b132b;border-bottom:1px solid #1e3a8a;">
+      <strong style="color:#facc15;font-size:13px;">📝 Consolidated Feedback Log</strong>
+      <div style="display:flex;gap:6px;">
+        <button type="button" onclick="copyAllFeedbackMarkdown()" style="font-size:11px;background:#0f766e;color:#fff;border:0;border-radius:5px;padding:4px 8px;cursor:pointer;">📋 Copy All Feedback</button>
+        <button type="button" onclick="toggleFeedbackDrawer(false)" style="font-size:11px;background:#334155;color:#fff;border:0;border-radius:5px;padding:4px 8px;cursor:pointer;">✕</button>
+      </div>
+    </div>
+    <div id="feedback-drawer-body" style="padding:10px;overflow-y:auto;flex:1;"></div>
+  </div>
 </body>
 </html>
