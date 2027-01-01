@@ -314,8 +314,10 @@
 
   <div id="slots-control-bar" class="story-card" style="display:none;border-color:#38bdf8;">
     <div class="story-head" style="margin-bottom:8px;">
-      <div class="story-title" style="color:#38bdf8;">📺 Daily Slots — Independent Verify &amp; Approve (7 Slots)</div>
-      <button class="filter-btn active" onclick="selectSlotFilter('all')">All Slots</button>
+      <div class="story-title" style="color:#38bdf8;">📺 Daily Slots — स्लॉट चुनें और मंज़ूर करें (Slot Selection)</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="filter-btn" onclick="selectSlotFilter('all')">Auto (ऑटोमैटिक)</button>
+      </div>
     </div>
     <div id="slots-buttons-grid" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
   </div>
@@ -343,6 +345,7 @@
     <div class="status-strip" id="build-status">प्रसारण समय (IST): अभी (तुरंत)</div>
     <div class="footer-row-1">
       <select class="schedule-select" id="schedule-slot" onchange="onScheduleChange()">
+        <option value="auto">Auto (ऑटोमैटिक स्लॉट)</option>
         <option value="now">अभी चलाएँ (Now)</option>
         <option value="08:00">08:00 AM IST</option>
         <option value="12:00">12:00 PM IST</option>
@@ -350,27 +353,74 @@
         <option value="21:00">09:00 PM IST</option>
         <option value="manual">Manual Time (IST)</option>
       </select>
-      <select class="schedule-select" id="voice-engine" title="Voice Engine">
-        <option value="default">Default TTS</option>
-        <option value="local">Local AI Voice</option>
-      </select>
       <input type="time" class="manual-time-input" id="manual-ist-time" style="display:none" onchange="updateIstPreview()" />
+      <button class="btn-util" type="button" onclick="toggleGhTokenConfig()" title="GitHub Token Settings">🔑 GitHub Token</button>
       <button class="btn-del-compact" onclick="markUploaded()">Uploaded / डिलीट</button>
     </div>
-    <button class="btn-build" id="build-btn" onclick="approveAndBuild()">मंज़ूरी दें / वीडियो बनाएं</button>
+    <div id="gh-token-panel" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;">
+      <input id="gh-pat-input" type="password" placeholder="Paste GitHub PAT (workflow scope)..." style="background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:11px;min-width:220px;" />
+      <button type="button" class="btn-util" onclick="saveGhPat()">Save Token</button>
+      <button type="button" class="btn-util" onclick="clearGhPat()">Clear</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn-build" id="build-btn" onclick="approveAndBuild()">मंज़ूरी दें / सेव करें</button>
+      <button class="btn-build" id="render-github-btn" style="background:linear-gradient(135deg,#0f766e,#0d9488);" onclick="triggerGitHubRender()">🚀 Render on GitHub</button>
+    </div>
   </div>
 
   <script id="inline-review-data">
 window.__REVIEW_DATA__ = null;
-</script>
+  </script>
   <script>
     let reviewData = null;
     let activeFilter = 'all';
-    let activeSlotFilter = 'all';
+    let activeSlotFilter = '';
     let slotApprovalsState = {};
+    let slotCustomThumbsState = {};
     let shortApprovalsState = {};
     let shortsListState = [];
     let manualPhotosState = {};
+    let storyMediaState = {};
+    let editDebounceTimer = null;
+
+    function debounceSaveEdits(fn, delayMs = 350) {
+      if (editDebounceTimer) clearTimeout(editDebounceTimer);
+      editDebounceTimer = setTimeout(() => { try { fn(); } catch {} }, delayMs);
+    }
+
+    function getStoryBySid(sid) {
+      const key = String(sid || '').trim();
+      return (reviewData?.stories || []).find((s) => (s.story_id || String(s.id || '')) === key)
+        || (shortsListState || []).find((sh) => (sh.story_id || String(sh.id || '')) === key)
+        || null;
+    }
+
+    function syncStoryMediaCompat(story, sid) {
+      if (!story) return [];
+      let items = Array.isArray(story.mediaItems) ? story.mediaItems.filter((m) => m && m.src) : [];
+      if (!items.length && Array.isArray(storyMediaState[sid]) && storyMediaState[sid].length) {
+        items = storyMediaState[sid];
+      }
+      if (!items.length && manualPhotosState[sid]?.dataUrl) {
+        items = [{ type: 'image', src: manualPhotosState[sid].dataUrl, source: 'upload' }];
+      }
+      if (!items.length && story.imageUrl) {
+        items = [{ type: 'image', src: story.imageUrl, source: 'url' }];
+      }
+      if (!items.length && Array.isArray(story.images) && story.images.length) {
+        items = story.images.filter(Boolean).map((u) => ({
+          type: /\.(mp4|webm)(\?|$)/i.test(u) ? 'video' : 'image',
+          src: u,
+          source: /^https?:\/\//i.test(u) ? 'url' : 'upload'
+        }));
+      }
+      story.mediaItems = items;
+      storyMediaState[sid] = items;
+      const imgs = items.filter((m) => m.type === 'image').map((m) => m.src);
+      story.imageUrl = imgs[0] || '';
+      story.images = imgs;
+      return items;
+    }
 
     function getPhotoDocId(batchId, storyId) {
       return `${String(batchId || '').trim()}__${String(storyId || '').trim()}`;
@@ -390,11 +440,25 @@ window.__REVIEW_DATA__ = null;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          let dataUrl = canvas.toDataURL('image/jpeg', 0.72);
-          if (dataUrl.length > 720000) {
-            dataUrl = canvas.toDataURL('image/jpeg', 0.55);
-          }
-          resolve({ dataUrl, width: w, height: h, sizeBytes: Math.round((dataUrl.length * 3) / 4) });
+          const finish = (blob, mime) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve({
+              blob,
+              mimeType: mime,
+              dataUrl: String(reader.result || ''),
+              width: w,
+              height: h,
+              sizeBytes: blob ? blob.size : 0
+            });
+            reader.readAsDataURL(blob);
+          };
+          canvas.toBlob((webpBlob) => {
+            if (webpBlob && webpBlob.size > 0 && webpBlob.size <= 650000) {
+              finish(webpBlob, 'image/webp');
+            } else {
+              canvas.toBlob((jpgBlob) => finish(jpgBlob || webpBlob, 'image/jpeg'), 'image/jpeg', 0.80);
+            }
+          }, 'image/webp', 0.80);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
@@ -402,6 +466,166 @@ window.__REVIEW_DATA__ = null;
         };
         img.src = url;
       });
+    }
+
+    async function uploadMediaBlobToFirebaseStorage(blob, batchId, storyId, ext, mimeType) {
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken || IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return '';
+      const bucket = `${projectId}.appspot.com`;
+      const objectName = `news_yatra_media/${batchId}/${storyId}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      try {
+        const upUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o?uploadType=media&name=${encodeURIComponent(objectName)}`;
+        const res = await fetch(upUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': mimeType, Authorization: `Bearer ${idToken}` },
+          body: blob
+        });
+        if (!res.ok) return '';
+        const meta = await res.json();
+        const token = meta?.downloadTokens ? `&token=${encodeURIComponent(meta.downloadTokens)}` : '';
+        return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectName)}?alt=media${token}`;
+      } catch {
+        return '';
+      }
+    }
+
+    async function persistStoryMediaToFirestore(storyId, kind, items) {
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken) return;
+      const docId = getPhotoDocId(batchId, storyId);
+      const firstImg = items.find((m) => m.type === 'image')?.src || '';
+      await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({
+          fields: {
+            batch_id: toFirestoreValue(batchId),
+            story_id: toFirestoreValue(storyId),
+            kind: toFirestoreValue(kind),
+            dataUrl: toFirestoreValue(firstImg.startsWith('data:') ? firstImg : ''),
+            mediaItems: toFirestoreValue(items),
+            updatedAt: toFirestoreValue(new Date().toISOString())
+          }
+        })
+      }).catch(() => {});
+    }
+
+    async function uploadStoryMediaFiles(storyId, kind, inputEl) {
+      const files = Array.from(inputEl?.files || []);
+      if (!files.length) return;
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || !storyId) return alert('Missing batch_id or story_id');
+      const statusEl = document.getElementById('build-status');
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      for (const file of files) {
+        const isVideo = /^video\/(mp4|webm)$/i.test(file.type) || /\.(mp4|webm)$/i.test(file.name);
+        if (statusEl) statusEl.textContent = `📤 ${storyId}: ${file.name} प्रोसेस हो रहा है...`;
+        if (isVideo) {
+          const ext = file.name.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
+          const mime = ext === 'webm' ? 'video/webm' : 'video/mp4';
+          const storageUrl = await uploadMediaBlobToFirebaseStorage(file, batchId, storyId, ext, mime);
+          const previewSrc = storageUrl || URL.createObjectURL(file);
+          items.push({ type: 'video', src: previewSrc, source: 'upload', name: file.name });
+        } else {
+          const { blob, mimeType, dataUrl } = await compressImageInBrowser(file, 1280);
+          const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
+          const storageUrl = await uploadMediaBlobToFirebaseStorage(blob, batchId, storyId, ext, mimeType);
+          const finalSrc = storageUrl || dataUrl;
+          items.push({ type: 'image', src: finalSrc, source: 'upload' });
+          manualPhotosState[storyId] = { batch_id: batchId, story_id: storyId, kind, dataUrl: finalSrc };
+        }
+      }
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, storyId);
+      } else {
+        storyMediaState[storyId] = items;
+      }
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+      if (statusEl) statusEl.textContent = `✅ ${storyId} में ${files.length} मीडिया आइटम जुड़ गए (कुल ${items.length})`;
+    }
+
+    async function addStoryMediaUrl(storyId, kind = 'story') {
+      const inp = document.getElementById(`media-url-${storyId}`);
+      const rawUrl = String(inp?.value || '').trim();
+      if (!/^https?:\/\//i.test(rawUrl)) return alert('Please paste a valid http/https image or video URL.');
+      const isVideo = /\.(mp4|webm)(\?|$)/i.test(rawUrl);
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      items.push({ type: isVideo ? 'video' : 'image', src: rawUrl, source: 'url' });
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, storyId);
+      } else {
+        storyMediaState[storyId] = items;
+      }
+      if (!isVideo) manualPhotosState[storyId] = { batch_id: String(reviewData?.batch_id || ''), story_id: storyId, kind, dataUrl: rawUrl };
+      if (inp) inp.value = '';
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+    }
+
+    async function moveStoryMediaItem(storyId, idx, dir, kind = 'story') {
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      const target = idx + dir;
+      if (target < 0 || target >= items.length) return;
+      [items[idx], items[target]] = [items[target], items[idx]];
+      if (story) { story.mediaItems = items; syncStoryMediaCompat(story, storyId); }
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      render();
+    }
+
+    async function removeStoryMediaItem(storyId, idx, kind = 'story') {
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      items.splice(idx, 1);
+      if (story) { story.mediaItems = items; syncStoryMediaCompat(story, storyId); }
+      if (!items.length) delete manualPhotosState[storyId];
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+    }
+
+    function renderStoryMediaStrip(story, sid, kind = 'story') {
+      const items = syncStoryMediaCompat(story, sid);
+      const stripHtml = items.length
+        ? items.map((m, idx) => `
+            <div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;background:#020617;border:1px solid #334155;border-radius:6px;padding:4px;gap:4px;">
+              ${m.type === 'video'
+                ? `<video src="${m.src}" preload="none" controls style="width:116px;height:66px;object-fit:cover;border-radius:4px;background:#0f172a;"></video>`
+                : `<img src="${m.src}" loading="lazy" decoding="async" style="width:116px;height:66px;object-fit:cover;border-radius:4px;" />`}
+              <div style="display:flex;gap:4px;align-items:center;font-size:10px;">
+                <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, -1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Left">◀</button>
+                <span style="color:#94a3b8;">${m.type === 'video' ? '🎬' : '🖼'} ${idx + 1}</span>
+                <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, 1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Right">▶</button>
+                <button type="button" onclick="openMediaCropModal('${sid}', ${idx}, '${kind}')" style="background:#1d4ed8;color:#fff;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Crop / Reposition">✂️</button>
+                <button type="button" onclick="removeStoryMediaItem('${sid}', ${idx}, '${kind}')" style="background:#7f1d1d;color:#fecaca;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Remove">×</button>
+              </div>
+            </div>
+          `).join('')
+        : `<span style="font-size:12px;color:#fca5a5;">⚠️ Media missing (${sid}) — Upload photo/video or paste URL</span>`;
+      return `
+        <div style="display:flex;flex-direction:column;gap:8px;margin:8px 0;padding:8px;background:#0b132b;border-radius:6px;border:1px solid #1e3a8a;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${stripHtml}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <label style="font-size:12px;background:#1d4ed8;color:#fff;padding:5px 10px;border-radius:4px;cursor:pointer;">
+              📷/🎬 Add Photos or Videos
+              <input type="file" accept="image/*,video/mp4,video/webm" multiple style="display:none;" onchange="uploadStoryMediaFiles('${sid}', '${kind}', this)" />
+            </label>
+            <input id="media-url-${sid}" type="url" placeholder="Paste image or .mp4/.webm URL..." style="flex:1;min-width:190px;background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:12px;" />
+            <button type="button" onclick="addStoryMediaUrl('${sid}', '${kind}')" style="font-size:12px;background:#0f766e;color:#fff;border:0;padding:5px 10px;border-radius:4px;cursor:pointer;">+ Add URL</button>
+          </div>
+        </div>
+      `;
     }
 
     async function uploadManualPhoto(storyId, kind, inputEl) {
@@ -693,13 +917,16 @@ window.__REVIEW_DATA__ = null;
           const allItems = {};
           for (const s of reviewData?.stories || []) {
             const st = getStoryStatus(s);
-            if (st === 'approved' || st === 'needs_fix' || s.edited) {
+            if (st === 'approved' || st === 'needs_fix' || s.edited || s.feedback) {
               allItems[String(s.id)] = {
                 id: s.id,
+                story_id: s.story_id || String(s.id || ''),
+                slotKey: s.slotKey || 'slot01',
                 headline: s.headline,
                 status: st,
                 feedbackNote: s.feedbackNote || '',
-                edited: Boolean(s.edited)
+                feedback: s.feedback || null,
+                edited: Boolean(story.edited || s.edited)
               };
             }
           }
@@ -729,9 +956,14 @@ window.__REVIEW_DATA__ = null;
       const hEl = document.getElementById(`edit-headline-${sIdx}`);
       const sEl = document.getElementById(`edit-script-${sIdx}`);
       const qEl = document.getElementById(`edit-query-${sIdx}`);
+      const uEl = document.getElementById(`edit-source-url-${sIdx}`);
       if (hEl) st.headline = hEl.value.trim();
       if (sEl) st.script = sEl.value.trim();
       if (qEl) st.imageQuery = qEl.value.trim();
+      if (uEl) {
+        const nextUrl = uEl.value.trim();
+        if (nextUrl) { st.sourceUrl = nextUrl; st.canonicalUrl = nextUrl; st.linkMismatch = false; }
+      }
       st.edited = true;
       st._showEdit = false;
       render();
@@ -764,6 +996,19 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    const FEEDBACK_REASONS = [
+      'Wrong Location', 'Wrong Name', 'Wrong Date', 'Stale News',
+      'Weak Script', 'Bad Media/Photo', 'Audio/TTS Issue', 'Other'
+    ];
+
+    function formatNowIST() {
+      return new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: true
+      }) + ' IST';
+    }
+
     function toggleFlagPanel(sIdx) {
       const st = reviewData.stories[sIdx];
       st._showFlag = !st._showFlag;
@@ -775,12 +1020,121 @@ window.__REVIEW_DATA__ = null;
       const st = reviewData.stories[sIdx];
       const noteEl = document.getElementById(`flag-note-${sIdx}`);
       const note = (noteEl ? noteEl.value : '').trim();
+      const reasons = Array.from(document.querySelectorAll(`input[name="flag-reason-${sIdx}"]:checked`)).map((el) => el.value);
       st.needs_fix = true;
       st.approved = false;
-      st.feedbackNote = note;
+      st.feedbackNote = [reasons.join(', '), note].filter(Boolean).join(' — ');
+      st.feedback = {
+        status: 'rejected',
+        reasons,
+        note,
+        timestampIST: formatNowIST()
+      };
       st._showFlag = false;
       render();
-      await saveStoryFeedback(st, 'needs_fix', note);
+      renderFeedbackDrawer();
+      await saveStoryFeedback(st, 'needs_fix', st.feedbackNote);
+    }
+
+    function toggleFeedbackDrawer(forceOpen = null) {
+      const drawer = document.getElementById('feedback-drawer');
+      if (!drawer) return;
+      const shouldOpen = forceOpen === null ? (drawer.style.display === 'none' || !drawer.style.display) : Boolean(forceOpen);
+      drawer.style.display = shouldOpen ? 'flex' : 'none';
+      if (shouldOpen) renderFeedbackDrawer();
+    }
+
+    function getRejectedFeedbackList() {
+      return (reviewData?.stories || [])
+        .map((s, idx) => ({ story: s, idx }))
+        .filter(({ story }) => story.needs_fix || story.feedback?.status === 'rejected');
+    }
+
+    function jumpToFeedbackStory(slotKey, sIdx) {
+      if (slotKey) activeSlotFilter = slotKey;
+      renderSlotsControlBar();
+      render();
+      const el = document.getElementById(`story-card-${sIdx}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    async function saveFeedbackAsPromptRule(sIdx) {
+      const st = reviewData?.stories?.[sIdx];
+      if (!st) return;
+      const fb = st.feedback || {};
+      const ruleText = `[${(fb.reasons || []).join(', ') || 'Script'}] ${fb.note || st.feedbackNote || st.headline}`;
+      const existing = JSON.parse(localStorage.getItem('ny_prompt_feedback_rules') || '[]');
+      if (!existing.includes(ruleText)) existing.push(ruleText);
+      localStorage.setItem('ny_prompt_feedback_rules', JSON.stringify(existing));
+      if (location.protocol.startsWith('http') && !IS_LOCAL_SERVER) {
+        await patchFirestoreFields({ promptFeedbackRules: existing }).catch(() => {});
+      }
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = `✅ Auto-Fix Rule सेव हो गया: ${ruleText.slice(0, 70)}`;
+    }
+
+    async function copyAllFeedbackMarkdown() {
+      const list = getRejectedFeedbackList();
+      if (!list.length) return alert('कोई Rejected Feedback नहीं है।');
+      const lines = [`# News Yatra Feedback Log (${reviewData?.batch_id || ''})`, ''];
+      for (const { story } of list) {
+        const fb = story.feedback || {};
+        const reasons = (fb.reasons || []).join(', ') || 'General';
+        lines.push(`- **[${story.slotKey || 'slot01'}] ${story.headline}**`);
+        lines.push(`  - Reasons: ${reasons}`);
+        lines.push(`  - Note: ${fb.note || story.feedbackNote || '—'}`);
+        if (fb.timestampIST) lines.push(`  - Time: ${fb.timestampIST}`);
+      }
+      const text = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        const statusEl = document.getElementById('build-status');
+        if (statusEl) statusEl.textContent = `📋 ${list.length} Feedback आइटम क्लिपबोर्ड पर कॉपी हो गए!`;
+      } catch {
+        prompt('Copy Feedback Markdown:', text);
+      }
+    }
+
+    function renderFeedbackDrawer() {
+      const list = getRejectedFeedbackList();
+      const countEl = document.getElementById('feedback-count-badge');
+      if (countEl) countEl.textContent = String(list.length);
+      const bodyEl = document.getElementById('feedback-drawer-body');
+      if (!bodyEl) return;
+      if (!list.length) {
+        bodyEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:12px;">अभी कोई Rejected ख़बर नहीं है।</div>';
+        return;
+      }
+      const bySlot = new Map();
+      for (const item of list) {
+        const sk = item.story.slotKey || 'slot01';
+        if (!bySlot.has(sk)) bySlot.set(sk, []);
+        bySlot.get(sk).push(item);
+      }
+      const scriptReasons = new Set(['Wrong Location', 'Wrong Name', 'Wrong Date', 'Weak Script']);
+      bodyEl.innerHTML = Array.from(bySlot.entries()).map(([sk, items]) => `
+        <div style="margin-bottom:10px;">
+          <div style="font-size:11px;font-weight:800;color:#facc15;margin-bottom:6px;text-transform:uppercase;">${sk} (${items.length})</div>
+          ${items.map(({ story, idx }) => {
+            const fb = story.feedback || {};
+            const reasons = Array.isArray(fb.reasons) ? fb.reasons : [];
+            const isScriptIssue = reasons.some((r) => scriptReasons.has(r));
+            return `
+              <div style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px;margin-bottom:6px;">
+                <div style="font-size:12px;font-weight:700;color:#fff;margin-bottom:4px;">${story.headline}</div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">
+                  ${reasons.map((r) => `<span style="background:#7f1d1d;color:#fecaca;font-size:10px;padding:1px 6px;border-radius:4px;">${r}</span>`).join('')}
+                </div>
+                <div style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">${fb.note || story.feedbackNote || '—'}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" onclick="jumpToFeedbackStory('${sk}', ${idx})" style="font-size:10px;background:#1d4ed8;color:#fff;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;">Jump to Story</button>
+                  ${isScriptIssue ? `<button type="button" onclick="saveFeedbackAsPromptRule(${idx})" style="font-size:10px;background:#0f766e;color:#fff;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;">Save as Rule / Auto-Fix</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `).join('');
     }
 
     async function rerunFlaggedStories() {
@@ -990,6 +1344,9 @@ window.__REVIEW_DATA__ = null;
       if (!bar || !grid) return;
       const manifest = reviewData?.slotsManifest || [];
       if (!manifest.length) { bar.style.display = 'none'; return; }
+      if (!activeSlotFilter && manifest[0]?.slotKey) {
+        activeSlotFilter = manifest[0].slotKey;
+      }
       bar.style.display = 'block';
       grid.style.display = 'grid';
       grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(290px, 1fr))';
@@ -998,8 +1355,13 @@ window.__REVIEW_DATA__ = null;
         const st = slotApprovalsState[m.slotKey]?.status || m.status || 'pending';
         const isSel = activeSlotFilter === m.slotKey;
         const badgeIcon = (st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'rendering' ? '⏳ Rendering' : st === 'approved' ? '✓ Approved' : '🕒 Pending';
-        const thumbSrc = m.thumbnailFile || `thumbnails/thumb_${m.slotKey}.jpg`;
+        const customThumb = slotCustomThumbsState[m.slotKey] || slotApprovalsState[m.slotKey]?.customThumbnailDataUrl || '';
+        const thumbSrc = customThumb || m.thumbnailFile || `thumbnails/thumb_${m.slotKey}.jpg`;
         const safeTitle = String(m.windowLabel || m.title || m.slotKey).replace(/'/g, "\\'");
+        const slotYtTitle = String(slotApprovalsState[m.slotKey]?.ytTitle || m.ytTitle || reviewData?.ytTitle || '').replace(/"/g, '&quot;');
+        const slotYtDesc = String(slotApprovalsState[m.slotKey]?.ytDescription || m.ytDescription || reviewData?.ytDescription || '');
+        const slotYtTags = String(slotApprovalsState[m.slotKey]?.ytTags || m.ytTags || reviewData?.ytTags || '').replace(/"/g, '&quot;');
+        const thumbApproved = slotApprovalsState[m.slotKey]?.thumbnailApproved !== false;
         return `
           <div style="background:#061838;border:2px solid ${isSel ? '#facc15' : (m.themeColor || '#1e3a8a')};border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
             <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;" onclick="selectSlotFilter('${m.slotKey}')">
@@ -1007,14 +1369,66 @@ window.__REVIEW_DATA__ = null;
               <span class="badge" style="background:${m.themeColor || '#1e3a8a'};color:#fff;">${badgeIcon}</span>
             </div>
             <div style="font-size:11px;color:#cbd5e1;">${m.windowLabel || m.title}</div>
-            <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #334155;background:#020617;cursor:pointer;" onclick="openThumbnailLightbox('${thumbSrc}', '${safeTitle}')" title="Click to inspect 1280x720 thumbnail">
-              <img src="${thumbSrc}" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.parentElement.style.display='none'" />
+            <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #334155;background:#020617;cursor:pointer;" onclick="openThumbnailLightbox(document.getElementById('slot-thumb-img-${m.slotKey}').src, '${safeTitle}')" title="Click to inspect 1280x720 thumbnail">
+              <img id="slot-thumb-img-${m.slotKey}" src="${thumbSrc}" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.style.opacity='0.35'" />
               <span style="position:absolute;bottom:6px;right:6px;background:rgba(2,6,23,0.82);color:#fde047;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid #facc15;">🔍 1280×720 Preview</span>
             </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#e2e8f0;">
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                <input type="checkbox" id="slot-thumb-approved-${m.slotKey}" ${thumbApproved ? 'checked' : ''} />
+                <span>✓ Approve Thumbnail</span>
+              </label>
+              <label style="cursor:pointer;background:#1e293b;border:1px solid #475569;color:#fde047;padding:3px 8px;border-radius:6px;font-weight:700;">
+                📤 Upload Custom
+                <input type="file" accept=".jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleSlotThumbnailUpload('${m.slotKey}', this)" />
+              </label>
+            </div>
+            <input id="slot-yt-title-${m.slotKey}" type="text" value="${slotYtTitle}" placeholder="YouTube Title..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytTitle: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
+            <textarea id="slot-yt-desc-${m.slotKey}" rows="2" placeholder="YouTube Description..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytDescription: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;resize:vertical;">${slotYtDesc}</textarea>
+            <input id="slot-yt-tags-${m.slotKey}" type="text" value="${slotYtTags}" placeholder="YouTube Tags (comma separated)..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytTags: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
             <button class="btn-approve ${st === 'approved' || st === 'ready' || st === 'rendered' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${(st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'approved' ? '✓ Approved' : '✓ Approve Slot'}</button>
           </div>
         `;
       }).join('');
+    }
+
+    async function handleSlotThumbnailUpload(slotKey, inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById('build-status');
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Thumbnail read failed'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file'));
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = 1280;
+              canvas.height = 720;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#061838';
+              ctx.fillRect(0, 0, 1280, 720);
+              const scale = Math.max(1280 / img.width, 720 / img.height);
+              const w = img.width * scale;
+              const h = img.height * scale;
+              ctx.drawImage(img, (1280 - w) / 2, (720 - h) / 2, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.88));
+            };
+            img.src = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+        slotCustomThumbsState[slotKey] = dataUrl;
+        const imgEl = document.getElementById(`slot-thumb-img-${slotKey}`);
+        if (imgEl) { imgEl.src = dataUrl; imgEl.style.opacity = '1'; }
+        const chk = document.getElementById(`slot-thumb-approved-${slotKey}`);
+        if (chk) chk.checked = true;
+        if (statusEl) statusEl.textContent = `✅ ${slotKey} कस्टम थंबनेल (1280×720) लोड हो गया — अब "Approve Slot" दबाएँ।`;
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Thumbnail Upload Error: ' + err.message;
+      }
     }
 
     async function approveSingleSlot(slotKey) {
@@ -1022,7 +1436,7 @@ window.__REVIEW_DATA__ = null;
       if (!slotStories.length) return;
       const statusEl = document.getElementById('build-status');
       const missingPhotos = slotStories
-        .filter((s) => !s.dropped && !manualPhotosState[s.story_id || String(s.id || '')]?.dataUrl && !(Array.isArray(s.images) && s.images.length))
+        .filter((s) => !s.dropped && !syncStoryMediaCompat(s, s.story_id || String(s.id || '')).length)
         .map((s) => s.story_id || String(s.id || ''));
       if (missingPhotos.length) {
         if (statusEl) statusEl.textContent = `❌ ${slotKey} में फोटो कम हैं: [${missingPhotos.join(', ')}] — पहले हर खबर की फोटो अपलोड करें।`;
@@ -1034,13 +1448,20 @@ window.__REVIEW_DATA__ = null;
         (s.scenes || []).forEach((sc) => { sc.approved = true; });
       }
       const manifestEntry = (reviewData?.slotsManifest || []).find((m) => m.slotKey === slotKey) || {};
+      const titleInput = document.getElementById(`slot-yt-title-${slotKey}`);
+      const descInput = document.getElementById(`slot-yt-desc-${slotKey}`);
+      const tagsInput = document.getElementById(`slot-yt-tags-${slotKey}`);
+      const thumbChk = document.getElementById(`slot-thumb-approved-${slotKey}`);
+      const customThumbDataUrl = slotCustomThumbsState[slotKey] || slotApprovalsState[slotKey]?.customThumbnailDataUrl || '';
       const slotPayload = {
         status: 'approved',
         approved_at: new Date().toISOString(),
         slotKey,
-        ytTitle: manifestEntry.ytTitle || reviewData?.ytTitle || '',
-        ytDescription: manifestEntry.ytDescription || reviewData?.ytDescription || '',
-        ytTags: manifestEntry.ytTags || reviewData?.ytTags || '',
+        ytTitle: (titleInput?.value || manifestEntry.ytTitle || reviewData?.ytTitle || '').trim(),
+        ytDescription: (descInput?.value || manifestEntry.ytDescription || reviewData?.ytDescription || '').trim(),
+        ytTags: (tagsInput?.value || manifestEntry.ytTags || reviewData?.ytTags || '').trim(),
+        thumbnailApproved: thumbChk ? Boolean(thumbChk.checked) : true,
+        customThumbnailDataUrl,
         batch_id: String(reviewData?.batch_id || ''),
         session: getActiveSession(),
         stories: slotStories.map((s) => ({
@@ -1095,8 +1516,19 @@ window.__REVIEW_DATA__ = null;
         const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';
         const fsSlotApprovals = doc?.fields?.slotApprovals?.mapValue?.fields || {};
         for (const [sk, sv] of Object.entries(fsSlotApprovals)) {
-          const stVal = sv?.mapValue?.fields?.status?.stringValue;
-          if (stVal) slotApprovalsState[sk] = { ...(slotApprovalsState[sk] || {}), status: stVal };
+          const sf = sv?.mapValue?.fields || {};
+          const stVal = sf?.status?.stringValue;
+          if (stVal) {
+            slotApprovalsState[sk] = {
+              ...(slotApprovalsState[sk] || {}),
+              status: stVal,
+              ...(sf?.ytTitle?.stringValue ? { ytTitle: sf.ytTitle.stringValue } : {}),
+              ...(sf?.ytDescription?.stringValue ? { ytDescription: sf.ytDescription.stringValue } : {}),
+              ...(sf?.ytTags?.stringValue ? { ytTags: sf.ytTags.stringValue } : {}),
+              ...(sf?.customThumbnailDataUrl?.stringValue ? { customThumbnailDataUrl: sf.customThumbnailDataUrl.stringValue } : {}),
+              ...(typeof sf?.thumbnailApproved?.booleanValue === 'boolean' ? { thumbnailApproved: sf.thumbnailApproved.booleanValue } : {})
+            };
+          }
         }
         const fsShortApprovals = doc?.fields?.shortApprovals?.mapValue?.fields || {};
         for (const [shk, shv] of Object.entries(fsShortApprovals)) {
@@ -1137,18 +1569,30 @@ window.__REVIEW_DATA__ = null;
       if (pendingBanner) pendingBanner.style.display = 'none';
       const root = document.getElementById('stories-container');
       root.innerHTML = '';
+      const manifestList = reviewData?.slotsManifest || [];
+      if (!activeSlotFilter && manifestList[0]?.slotKey) {
+        activeSlotFilter = manifestList[0].slotKey;
+      }
       (reviewData.stories || []).forEach((story, sIdx) => {
-        if (activeSlotFilter !== 'all' && (story.slotKey || 'slot01') !== activeSlotFilter) return;
+        if (activeSlotFilter && activeSlotFilter !== 'all' && (story.slotKey || 'slot01') !== activeSlotFilter) return;
         const stStatus = getStoryStatus(story);
         if (activeFilter !== 'all' && stStatus !== activeFilter) return;
         const card = document.createElement('div');
         card.className = 'story-card';
-        const srcUrl = String(story.sourceUrl || story.canonical_url || story.url || story.source_url || '').trim();
+        card.id = `story-card-${sIdx}`;
+        const srcUrl = String(story.canonicalUrl || story.sourceUrl || story.canonical_url || story.url || story.source_url || '').trim();
+        let srcDomain = '';
+        try { srcDomain = /^https?:\/\//i.test(srcUrl) ? new URL(srcUrl).hostname.replace(/^www\./, '') : ''; } catch {}
         const pubText = story.publishedAt ? ` | 🕒 ${story.publishedAt}` : '';
-        const srcMetaLabel = `${story.sourceName || 'Source'}${pubText}`;
+        const srcMetaLabel = `${story.sourceName || srcDomain || 'Source'}${pubText}`;
+        const mismatchBadge = story.linkMismatch ? `<span style="background:#7f1d1d;color:#fecaca;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Link Mismatch</span>` : '';
+        const factBadge = story.factWarning ? `<span style="background:#78350f;color:#fde68a;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Fact Check: ${story.factWarning}</span>` : '';
         const srcBelowHtml = /^https?:\/\//i.test(srcUrl)
-          ? `<div style="font-size:12px;color:#cbd5e1;margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:6px;border:1px solid #1e3a8a;">🔗 <strong>स्रोत (${srcMetaLabel}):</strong> <a href="${srcUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;text-decoration:underline;word-break:break-all;">${srcUrl}</a></div>`
-          : `<div style="font-size:12px;color:#94a3b8;margin:6px 0;">📰 <strong>स्रोत:</strong> ${srcMetaLabel}</div>`;
+          ? `<div style="font-size:12px;color:#cbd5e1;margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:6px;border:1px solid #1e3a8a;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>🔗 <a href="${srcUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;font-weight:700;text-decoration:underline;">Verify on ${srcDomain || 'Source'}</a> <span style="color:#94a3b8;">(${srcMetaLabel})</span>${mismatchBadge}${factBadge}</div>
+              <button type="button" onclick="navigator.clipboard?.writeText('${srcUrl.replace(/'/g, "\\'")}')" style="font-size:10px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:4px;padding:2px 7px;cursor:pointer;">📋 Copy Link</button>
+            </div>`
+          : `<div style="font-size:12px;color:#94a3b8;margin:6px 0;">📰 <strong>स्रोत:</strong> ${srcMetaLabel}${mismatchBadge}</div>`;
         card.innerHTML = `
           <div class="story-head">
             <div class="story-title">${sIdx + 1}. ${story.headline}</div>
@@ -1169,18 +1613,7 @@ window.__REVIEW_DATA__ = null;
           ${srcBelowHtml}
           <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>
           <div class="scenes-grid" id="grid-${sIdx}"></div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#0b132b;border-radius:6px;border:1px solid #1e3a8a;">
-            ${manualPhotosState[story.story_id || story.id]?.dataUrl
-              ? `<img src="${manualPhotosState[story.story_id || story.id].dataUrl}" style="width:120px;height:68px;object-fit:cover;border-radius:4px;" />`
-              : `<span style="font-size:12px;color:#fca5a5;">⚠️ Photo missing (${story.story_id || story.id})</span>`}
-            <label style="font-size:12px;background:#1d4ed8;color:#fff;padding:6px 10px;border-radius:4px;cursor:pointer;">
-              ${manualPhotosState[story.story_id || story.id]?.dataUrl ? '🔄 Replace Photo' : '📷 Upload Photo'}
-              <input type="file" accept="image/*" style="display:none;" onchange="uploadManualPhoto('${story.story_id || story.id}', 'story', this)" />
-            </label>
-            ${manualPhotosState[story.story_id || story.id]?.dataUrl
-              ? `<button class="btn-flag" onclick="deleteManualPhoto('${story.story_id || story.id}')">🗑 Delete</button>`
-              : ''}
-          </div>
+          ${renderStoryMediaStrip(story, story.story_id || String(story.id || ''), 'story')}
           ${story.audioFile ? `
             <div class="audio-panel">
               <audio id="audio-${sIdx}" controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
@@ -1206,6 +1639,8 @@ window.__REVIEW_DATA__ = null;
               <textarea rows="3" id="edit-script-${sIdx}">${story.script || ''}</textarea>
               <label>Image Query (English, optional):</label>
               <input type="text" id="edit-query-${sIdx}" value="${(story.imageQuery || '').replace(/"/g, '&quot;')}" placeholder="e.g. Patna Bihar Ranchi Jharkhand school students" />
+              <label>Source URL (Verify / Fix Link):</label>
+              <input type="url" id="edit-source-url-${sIdx}" value="${srcUrl.replace(/"/g, '&quot;')}" placeholder="https://..." />
               <div style="display:flex;gap:8px;">
                 <button class="btn-approve active" onclick="saveStoryEdit(${sIdx})">सेव करें (Save)</button>
                 <button class="btn-util" onclick="toggleEditPanel(${sIdx})">रद्द करें</button>
@@ -1214,10 +1649,16 @@ window.__REVIEW_DATA__ = null;
           ` : ''}
           ${story._showFlag ? `
             <div class="inline-panel">
-              <label>क्या गलती है? (जैसे: Scene 1 में गलत फोटो, ऑडियो उच्चारण गलत, या स्क्रिप्ट सुधार):</label>
-              <textarea rows="2" id="flag-note-${sIdx}" placeholder="सुधार का कारण लिखें...">${story.feedbackNote || ''}</textarea>
+              <label>क्या गलती है? (Quick Reason चुनें + कारण लिखें):</label>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px 0;">
+                ${FEEDBACK_REASONS.map((r) => {
+                  const checked = Array.isArray(story.feedback?.reasons) && story.feedback.reasons.includes(r);
+                  return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;background:#1e293b;padding:3px 7px;border-radius:4px;cursor:pointer;"><input type="checkbox" name="flag-reason-${sIdx}" value="${r}" ${checked ? 'checked' : ''} />${r}</label>`;
+                }).join('')}
+              </div>
+              <textarea rows="2" id="flag-note-${sIdx}" placeholder="सटीक गलती हिंदी या अंग्रेज़ी में लिखें...">${story.feedback?.note || story.feedbackNote || ''}</textarea>
               <div style="display:flex;gap:8px;">
-                <button class="btn-flag active" onclick="submitStoryFlag(${sIdx})">सुधार के लिए भेजें (Flag)</button>
+                <button class="btn-flag active" onclick="submitStoryFlag(${sIdx})">सुधार के लिए भेजें (Save Feedback)</button>
                 <button class="btn-util" onclick="toggleFlagPanel(${sIdx})">रद्द करें</button>
               </div>
             </div>
@@ -1492,9 +1933,95 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    function toggleGhTokenConfig() {
+      const p = document.getElementById('gh-token-panel');
+      if (!p) return;
+      const show = p.style.display === 'none' || !p.style.display;
+      p.style.display = show ? 'flex' : 'none';
+      if (show) {
+        const inp = document.getElementById('gh-pat-input');
+        if (inp) inp.value = localStorage.getItem('ny_gh_pat') || '';
+      }
+    }
+
+    function saveGhPat() {
+      const inp = document.getElementById('gh-pat-input');
+      const val = String(inp?.value || '').trim();
+      if (!val) return alert('Please paste a valid GitHub PAT.');
+      localStorage.setItem('ny_gh_pat', val);
+      const p = document.getElementById('gh-token-panel');
+      if (p) p.style.display = 'none';
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = '🔑 GitHub Token localStorage में सेव हो गया है।';
+    }
+
+    function clearGhPat() {
+      localStorage.removeItem('ny_gh_pat');
+      const inp = document.getElementById('gh-pat-input');
+      if (inp) inp.value = '';
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = '🔑 GitHub Token हटा दिया गया है।';
+    }
+
+    async function triggerGitHubRender() {
+      const statusEl = document.getElementById('build-status');
+      const rBtn = document.getElementById('render-github-btn');
+      let pat = (localStorage.getItem('ny_gh_pat') || '').trim();
+      if (!pat) {
+        toggleGhTokenConfig();
+        if (statusEl) statusEl.textContent = '🔑 कृपया पहले ऊपर अपना GitHub Token (workflow scope) पेस्ट करके Save Token दबाएँ।';
+        return;
+      }
+      const renderBatchDate = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+      const renderSession = getActiveSession();
+      const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
+      const slotKeyInput = (!activeSlotFilter || activeSlotFilter === 'all' || activeSlotFilter === 'auto') ? 'all_approved' : activeSlotFilter;
+      const actionsUrl = 'https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml';
+
+      if (rBtn) rBtn.disabled = true;
+      if (statusEl) statusEl.textContent = `⏳ Triggering render-and-schedule.yml on GitHub (slot=${slotKeyInput})...`;
+      try {
+        const res = await fetch('https://api.github.com/repos/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml/dispatches', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${pat}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              session: renderSession,
+              slot_key: slotKeyInput,
+              batch_date: renderBatchDate,
+              batch_id: renderBatchId
+            }
+          })
+        });
+        if (res.status === 204 || res.ok) {
+          if (statusEl) statusEl.innerHTML = `✅ Triggered on GitHub! <a href="${actionsUrl}" target="_blank" style="color:#facc15;text-decoration:underline;font-weight:700;">Open Actions Tab →</a>`;
+        } else if (res.status === 401) {
+          if (statusEl) statusEl.textContent = '❌ 401 Bad Token — GitHub Token अमान्य या एक्सपायर है।';
+        } else if (res.status === 403) {
+          if (statusEl) statusEl.textContent = '❌ 403 Missing workflow scope — PAT में Actions/workflow अनुमति नहीं है।';
+        } else if (res.status === 404) {
+          if (statusEl) statusEl.textContent = '❌ 404 Wrong workflow filename — render-and-schedule.yml नहीं मिला।';
+        } else if (res.status === 422) {
+          const detail = await res.text().catch(() => '');
+          if (statusEl) statusEl.textContent = `❌ 422 Input mismatch: ${detail.slice(0, 120)}`;
+        } else {
+          if (statusEl) statusEl.textContent = `❌ GitHub Dispatch Error (HTTP ${res.status})`;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = '❌ Network Error: ' + err.message;
+      } finally {
+        if (rBtn) rBtn.disabled = false;
+      }
+    }
+
     async function approveAndBuild() {
-      const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'now';
-      const voiceEngine = document.getElementById('voice-engine') ? document.getElementById('voice-engine').value : 'default';
+      const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'auto';
+      const voiceEngine = 'online';
       const schedInfo = getScheduledIstInfo(slot);
       const manifest = reviewData?.slotsManifest || [];
       const computedSlotApprovals = { ...slotApprovalsState };
@@ -1601,7 +2128,253 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    let cropModalState = null;
+
+    function openMediaCropModal(sid, idx, kind = 'story') {
+      const story = getStoryBySid(sid);
+      const items = syncStoryMediaCompat(story, sid);
+      const item = items[idx];
+      if (!item) return;
+      const modal = document.getElementById('media-crop-modal');
+      if (!modal) return;
+      const existingCrop = item.crop || { x: 0, y: 0, zoom: 1, aspect: '16:9' };
+      cropModalState = {
+        sid, idx, kind, item,
+        isVideo: item.type === 'video',
+        src: item.originalSrc || item.src,
+        x: Number(existingCrop.x || 0),
+        y: Number(existingCrop.y || 0),
+        zoom: Math.max(1, Math.min(4, Number(existingCrop.zoom || 1))),
+        aspect: existingCrop.aspect || '16:9',
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        imgEl: null
+      };
+      document.getElementById('crop-zoom-slider').value = String(cropModalState.zoom);
+      document.getElementById('crop-zoom-val').textContent = `${cropModalState.zoom.toFixed(2)}x`;
+      document.getElementById('crop-aspect-select').value = cropModalState.aspect;
+      const canvas = document.getElementById('crop-preview-canvas');
+      const vidWrap = document.getElementById('crop-video-wrap');
+      const vidEl = document.getElementById('crop-preview-video');
+      modal.style.display = 'flex';
+      if (cropModalState.isVideo) {
+        canvas.style.display = 'none';
+        vidWrap.style.display = 'block';
+        vidEl.src = cropModalState.src;
+        drawCropPreview();
+      } else {
+        vidWrap.style.display = 'none';
+        vidEl.removeAttribute('src');
+        canvas.style.display = 'block';
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (!cropModalState) return;
+          cropModalState.imgEl = img;
+          drawCropPreview();
+        };
+        img.src = cropModalState.src;
+      }
+    }
+
+    function closeMediaCropModal() {
+      const modal = document.getElementById('media-crop-modal');
+      if (modal) modal.style.display = 'none';
+      const vidEl = document.getElementById('crop-preview-video');
+      if (vidEl) { vidEl.pause(); vidEl.removeAttribute('src'); vidEl.load(); }
+      const canvas = document.getElementById('crop-preview-canvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx && ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      cropModalState = null;
+    }
+
+    function setCropAspect(aspect) {
+      if (!cropModalState) return;
+      cropModalState.aspect = aspect;
+      drawCropPreview();
+    }
+
+    function setCropZoom(val) {
+      if (!cropModalState) return;
+      cropModalState.zoom = Math.max(1, Math.min(4, Number(val) || 1));
+      document.getElementById('crop-zoom-val').textContent = `${cropModalState.zoom.toFixed(2)}x`;
+      drawCropPreview();
+    }
+
+    function resetMediaCrop() {
+      if (!cropModalState) return;
+      cropModalState.x = 0;
+      cropModalState.y = 0;
+      cropModalState.zoom = 1;
+      cropModalState.aspect = '16:9';
+      document.getElementById('crop-zoom-slider').value = '1';
+      document.getElementById('crop-zoom-val').textContent = '1.00x';
+      document.getElementById('crop-aspect-select').value = '16:9';
+      drawCropPreview();
+    }
+
+    function drawCropPreview() {
+      if (!cropModalState) return;
+      const cw = cropModalState.aspect === '1:1' ? 420 : (cropModalState.aspect === 'Free' ? 480 : 640);
+      const ch = cropModalState.aspect === '1:1' ? 420 : (cropModalState.aspect === 'Free' ? 360 : 360);
+      if (cropModalState.isVideo) {
+        const wrap = document.getElementById('crop-video-wrap');
+        const vid = document.getElementById('crop-preview-video');
+        wrap.style.width = `${cw}px`;
+        wrap.style.height = `${ch}px`;
+        const tx = (-cropModalState.x * 40).toFixed(1);
+        const ty = (-cropModalState.y * 40).toFixed(1);
+        vid.style.transform = `translate(${tx}%, ${ty}%) scale(${cropModalState.zoom})`;
+        return;
+      }
+      const canvas = document.getElementById('crop-preview-canvas');
+      if (!canvas || !cropModalState.imgEl) return;
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      const img = cropModalState.imgEl;
+      const baseScale = Math.max(cw / img.width, ch / img.height);
+      const drawW = img.width * baseScale * cropModalState.zoom;
+      const drawH = img.height * baseScale * cropModalState.zoom;
+      const maxPanX = Math.max(0, (drawW - cw) / 2);
+      const maxPanY = Math.max(0, (drawH - ch) / 2);
+      const dx = (cw - drawW) / 2 - cropModalState.x * maxPanX;
+      const dy = (ch - drawH) / 2 - cropModalState.y * maxPanY;
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+    }
+
+    async function applyMediaCrop() {
+      if (!cropModalState) return;
+      const { sid, idx, kind, item, isVideo, x, y, zoom, aspect, imgEl } = cropModalState;
+      const story = getStoryBySid(sid);
+      const items = syncStoryMediaCompat(story, sid).slice();
+      const target = items[idx];
+      if (!target) return closeMediaCropModal();
+      const cropMeta = { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)), zoom: Number(zoom.toFixed(2)), aspect };
+      if (isVideo) {
+        target.originalSrc = target.originalSrc || target.src;
+        target.crop = cropMeta;
+      } else if (imgEl) {
+        const outW = aspect === '1:1' ? 1080 : 1280;
+        const outH = aspect === '1:1' ? 1080 : (aspect === 'Free' ? 960 : 720);
+        const off = document.createElement('canvas');
+        off.width = outW;
+        off.height = outH;
+        const ctx = off.getContext('2d');
+        const baseScale = Math.max(outW / imgEl.width, outH / imgEl.height);
+        const drawW = imgEl.width * baseScale * zoom;
+        const drawH = imgEl.height * baseScale * zoom;
+        const maxPanX = Math.max(0, (drawW - outW) / 2);
+        const maxPanY = Math.max(0, (drawH - outH) / 2);
+        const dx = (outW - drawW) / 2 - x * maxPanX;
+        const dy = (outH - drawH) / 2 - y * maxPanY;
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(imgEl, dx, dy, drawW, drawH);
+        const blob = await new Promise((resolve) => off.toBlob((b) => resolve(b), 'image/jpeg', 0.82));
+        const batchId = String(reviewData?.batch_id || '').trim();
+        const storageUrl = blob ? await uploadMediaBlobToFirebaseStorage(blob, batchId, sid, 'jpg', 'image/jpeg') : '';
+        const finalSrc = storageUrl || off.toDataURL('image/jpeg', 0.82);
+        target.originalSrc = target.originalSrc || target.src;
+        target.src = finalSrc;
+        target.crop = cropMeta;
+        if (idx === 0) manualPhotosState[sid] = { batch_id: batchId, story_id: sid, kind, dataUrl: finalSrc };
+      }
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, sid);
+      }
+      await persistStoryMediaToFirestore(sid, kind, items);
+      closeMediaCropModal();
+      renderShortsReview();
+      render();
+    }
+
     ensureFirebaseAuth();
+    setTimeout(() => { try { renderFeedbackDrawer(); } catch {} }, 300);
+  </script>
+  <button id="feedback-drawer-toggle" type="button" onclick="toggleFeedbackDrawer()" style="position:fixed;right:18px;bottom:18px;z-index:9998;background:#dc2626;color:#fff;border:2px solid #facc15;border-radius:999px;padding:10px 16px;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.45);">
+    📝 Feedback Log (<span id="feedback-count-badge">0</span>)
+  </button>
+  <div id="feedback-drawer" style="display:none;position:fixed;right:18px;bottom:68px;width:360px;max-width:92vw;max-height:70vh;z-index:9999;background:#020617;border:2px solid #facc15;border-radius:12px;flex-direction:column;box-shadow:0 12px 32px rgba(0,0,0,0.65);overflow:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0b132b;border-bottom:1px solid #1e3a8a;">
+      <strong style="color:#facc15;font-size:13px;">📝 Consolidated Feedback Log</strong>
+      <div style="display:flex;gap:6px;">
+        <button type="button" onclick="copyAllFeedbackMarkdown()" style="font-size:11px;background:#0f766e;color:#fff;border:0;border-radius:5px;padding:4px 8px;cursor:pointer;">📋 Copy All Feedback</button>
+        <button type="button" onclick="toggleFeedbackDrawer(false)" style="font-size:11px;background:#334155;color:#fff;border:0;border-radius:5px;padding:4px 8px;cursor:pointer;">✕</button>
+      </div>
+    </div>
+    <div id="feedback-drawer-body" style="padding:10px;overflow-y:auto;flex:1;"></div>
+  </div>
+  <div id="media-crop-modal" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,0.88);align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#0b132b;border:2px solid #facc15;border-radius:12px;padding:14px;max-width:700px;width:100%;display:flex;flex-direction:column;gap:10px;align-items:center;">
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:#facc15;font-size:14px;">✂️ Crop, Zoom &amp; Reposition Media</strong>
+        <button type="button" onclick="closeMediaCropModal()" style="background:#334155;color:#fff;border:0;border-radius:5px;padding:4px 9px;cursor:pointer;">✕</button>
+      </div>
+      <div style="position:relative;overflow:hidden;border:2px dashed #facc15;border-radius:8px;background:#020617;cursor:grab;touch-action:none;" id="crop-stage">
+        <canvas id="crop-preview-canvas" style="display:block;max-width:100%;height:auto;"></canvas>
+        <div id="crop-video-wrap" style="display:none;overflow:hidden;position:relative;max-width:100%;">
+          <video id="crop-preview-video" controls muted loop style="width:100%;height:100%;object-fit:cover;transform-origin:center center;"></video>
+        </div>
+      </div>
+      <div style="width:100%;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-size:12px;color:#e2e8f0;">
+        <label>Aspect:
+          <select id="crop-aspect-select" onchange="setCropAspect(this.value)" style="background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:3px 6px;">
+            <option value="16:9">16:9 (Broadcast)</option>
+            <option value="1:1">1:1 (Square)</option>
+            <option value="Free">Free</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;flex:1;min-width:180px;">Zoom:
+          <input id="crop-zoom-slider" type="range" min="1" max="4" step="0.05" value="1" oninput="setCropZoom(this.value)" style="flex:1;" />
+          <span id="crop-zoom-val">1.00x</span>
+        </label>
+        <div style="display:flex;gap:8px;">
+          <button type="button" onclick="resetMediaCrop()" style="background:#334155;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;">Reset</button>
+          <button type="button" onclick="applyMediaCrop()" style="background:#16a34a;color:#fff;border:0;border-radius:6px;padding:6px 14px;font-weight:700;cursor:pointer;">Apply Crop</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function bindCropStageEvents() {
+      const stage = document.getElementById('crop-stage');
+      if (!stage) return;
+      stage.addEventListener('pointerdown', (e) => {
+        if (!cropModalState) return;
+        cropModalState.dragging = true;
+        cropModalState.dragStartX = e.clientX;
+        cropModalState.dragStartY = e.clientY;
+        stage.setPointerCapture?.(e.pointerId);
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!cropModalState || !cropModalState.dragging) return;
+        const dx = (e.clientX - cropModalState.dragStartX) / 180;
+        const dy = (e.clientY - cropModalState.dragStartY) / 180;
+        cropModalState.dragStartX = e.clientX;
+        cropModalState.dragStartY = e.clientY;
+        cropModalState.x = Math.max(-1, Math.min(1, cropModalState.x - dx));
+        cropModalState.y = Math.max(-1, Math.min(1, cropModalState.y - dy));
+        drawCropPreview();
+      });
+      const stopDrag = () => { if (cropModalState) cropModalState.dragging = false; };
+      stage.addEventListener('pointerup', stopDrag);
+      stage.addEventListener('pointercancel', stopDrag);
+      stage.addEventListener('wheel', (e) => {
+        if (!cropModalState) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        const nextZ = Math.max(1, Math.min(4, cropModalState.zoom + delta));
+        document.getElementById('crop-zoom-slider').value = String(nextZ);
+        setCropZoom(nextZ);
+      }, { passive: false });
+    })();
   </script>
 </body>
 </html>

@@ -1,0 +1,2380 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>News Yatra — Image Approval Screen</title>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+      font-family: "Segoe UI", "Nirmala UI", sans-serif;
+      background: #061838;
+      color: #f8fafc;
+      padding: 18px 16px 155px;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 3px solid #dc2626;
+      padding-bottom: 14px;
+      margin-bottom: 24px;
+      gap: 16px;
+      flex-wrap: wrap;
+    }
+    .brand { font-size: 26px; font-weight: 800; color: #facc15; }
+    .sub { font-size: 14px; color: #cbd5e1; margin-top: 4px; }
+    .story-card {
+      background: #0b224d;
+      border: 1px solid #1e3a8a;
+      border-radius: 12px;
+      padding: 18px;
+      margin-bottom: 24px;
+    }
+    .story-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 12px;
+      margin-bottom: 12px;
+      flex-wrap: wrap;
+    }
+    .story-title { font-size: 19px; font-weight: 700; color: #fff; line-height: 1.4; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+      background: #1e40af;
+      color: #fef08a;
+    }
+    .badge.type { background: #b91c1c; color: #fff; }
+    .meta-line { font-size: 13px; color: #94a3b8; margin-bottom: 14px; }
+    .audio-panel {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      background: #071633;
+      border: 1px solid #1e3a8a;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 10px;
+      flex-wrap: wrap;
+    }
+    .audio-panel audio { height: 34px; flex: 1; min-width: 240px; }
+    .dur-pill {
+      font-size: 12px;
+      font-weight: 700;
+      color: #fde047;
+      background: #1e3a8a;
+      padding: 4px 10px;
+      border-radius: 999px;
+    }
+    details.script-box {
+      background: #071633;
+      border: 1px solid #1e3a8a;
+      border-radius: 8px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      font-size: 13px;
+      color: #e2e8f0;
+    }
+    details.script-box summary { cursor: pointer; font-weight: 700; color: #facc15; }
+    details.script-box p { margin-top: 8px; line-height: 1.55; }
+    .scenes-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+      gap: 14px;
+    }
+    .scene-box {
+      background: #071633;
+      border: 2px solid #1e3a8a;
+      border-radius: 10px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .scene-box.approved { border-color: #22c55e; }
+    .scene-box.playing-scene {
+      border-color: #facc15;
+      box-shadow: 0 0 0 2px #facc15, 0 0 18px rgba(250, 204, 21, 0.45);
+    }
+    .scene-img-wrap {
+      position: relative;
+      aspect-ratio: 16 / 9;
+      background: #020617;
+    }
+    .scene-img-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      display: block;
+    }
+    .slot-pill {
+      position: absolute;
+      top: 8px;
+      left: 8px;
+      background: rgba(6, 24, 56, 0.88);
+      color: #facc15;
+      font-size: 11px;
+      font-weight: 700;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .score-pill {
+      position: absolute;
+      bottom: 8px;
+      right: 8px;
+      background: rgba(0, 0, 0, 0.78);
+      color: #e2e8f0;
+      font-size: 11px;
+      padding: 3px 8px;
+      border-radius: 6px;
+    }
+    .scene-body {
+      padding: 10px 12px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+      flex: 1;
+    }
+    .spoken { font-size: 12px; color: #cbd5e1; line-height: 1.4; min-height: 34px; }
+    .actions { display: flex; gap: 6px; margin-top: auto; flex-wrap: wrap; }
+    button {
+      cursor: pointer;
+      border: none;
+      border-radius: 7px;
+      font-weight: 700;
+      font-size: 12px;
+      padding: 7px 10px;
+    }
+    .tab-bar { display: flex; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      padding: 8px 14px;
+      border-radius: 8px;
+      background: #0b224d;
+      color: #cbd5e1;
+      border: 1px solid #1e3a8a;
+      font-weight: 700;
+      font-size: 13px;
+    }
+    .tab-btn.active { background: #facc15; color: #061838; border-color: #facc15; }
+    .upload-card {
+      background: #0b224d;
+      border: 1px solid #1e3a8a;
+      border-radius: 10px;
+      padding: 14px;
+      margin-bottom: 12px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+    }
+    .btn-swap { background: #facc15; color: #061838; flex: 1; }
+    .btn-util { background: #1e3a8a; color: #f8fafc; }
+    .btn-approve { background: #1e293b; color: #e2e8f0; border: 1px solid #475569; }
+    .btn-approve.active { background: #16a34a; color: #fff; border-color: #22c55e; }
+    .btn-flag { background: #1e293b; color: #fca5a5; border: 1px solid #ef4444; }
+    .btn-flag.active { background: #dc2626; color: #fff; border-color: #f87171; }
+    .btn-edit-story { background: #1e3a8a; color: #93c5fd; border: 1px solid #3b82f6; }
+    .btn-edit-story.active { background: #2563eb; color: #fff; }
+    .summary-bar {
+      position: sticky;
+      top: 66px;
+      z-index: 45;
+      background: rgba(11, 34, 77, 0.96);
+      border: 1px solid #1e3a8a;
+      border-radius: 10px;
+      padding: 8px 12px;
+      margin-bottom: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      flex-wrap: wrap;
+    }
+    .summary-counts { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; font-size: 12px; font-weight: 700; }
+    .stat-pill { padding: 4px 9px; border-radius: 999px; background: #0f172a; border: 1px solid #334155; }
+    .stat-pill.st-app { color: #4ade80; border-color: #16a34a; }
+    .stat-pill.st-edt { color: #60a5fa; border-color: #2563eb; }
+    .stat-pill.st-fix { color: #f87171; border-color: #dc2626; }
+    .stat-pill.st-pen { color: #facc15; border-color: #ca8a04; }
+    .filter-row { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+    .filter-btn { background: #0f172a; color: #cbd5e1; border: 1px solid #334155; padding: 5px 10px; font-size: 11px; }
+    .filter-btn.active { background: #facc15; color: #061838; border-color: #facc15; }
+    .btn-rerun-flagged { background: #ea580c; color: #fff; padding: 6px 12px; font-size: 12px; }
+    .speed-pills { display: flex; gap: 4px; align-items: center; }
+    .speed-btn { background: #1e293b; color: #cbd5e1; border: 1px solid #475569; padding: 4px 8px; font-size: 11px; border-radius: 6px; }
+    .speed-btn.active { background: #facc15; color: #061838; border-color: #facc15; }
+    .url-inline { display: flex; gap: 4px; width: 100%; margin-top: 4px; }
+    .url-inline input { flex: 1; background: #020617; color: #f8fafc; border: 1px solid #334155; border-radius: 6px; padding: 5px 8px; font-size: 11px; min-width: 0; }
+    .url-inline button { padding: 5px 8px; font-size: 11px; }
+    .story-actions-bar { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; margin-top: 10px; padding-top: 10px; border-top: 1px solid #1e3a8a; }
+    .inline-panel { margin-top: 10px; background: #061838; border: 1px solid #334155; border-radius: 8px; padding: 10px; display: flex; flex-direction: column; gap: 8px; }
+    .inline-panel input, .inline-panel textarea { width: 100%; box-sizing: border-box; background: #020617; color: #f8fafc; border: 1px solid #475569; border-radius: 6px; padding: 7px 9px; font-size: 13px; font-family: inherit; }
+    .inline-panel label { font-size: 11px; color: #93c5fd; font-weight: 700; }
+    .footer-bar {
+      position: fixed;
+      bottom: 0;
+      left: 0;
+      right: 0;
+      background: rgba(6, 24, 56, 0.97);
+      border-top: 2px solid #facc15;
+      padding: 8px 12px 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 7px;
+      z-index: 100;
+    }
+    .status-strip {
+      font-size: 11px;
+      color: #93c5fd;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+    .footer-row-1 {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      width: 100%;
+    }
+    .schedule-select, .manual-time-input {
+      background: #0b224d;
+      color: #f8fafc;
+      border: 1px solid #facc15;
+      border-radius: 6px;
+      padding: 6px 8px;
+      font-size: 12px;
+      font-weight: 600;
+      height: 34px;
+    }
+    .schedule-select { flex: 1; min-width: 110px; }
+    .manual-time-input { width: 106px; }
+    .btn-del-compact {
+      background: #1e3a8a;
+      color: #f8fafc;
+      padding: 6px 10px;
+      font-size: 12px;
+      height: 34px;
+      white-space: nowrap;
+    }
+    .btn-build {
+      background: #dc2626;
+      color: #fff;
+      font-size: 15px;
+      font-weight: 800;
+      width: 100%;
+      height: 44px;
+      padding: 0 16px;
+      border-radius: 8px;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <div class="brand">NEWS YATRA — इमेज मंज़ूरी पैनल (Step 7)</div>
+      <div class="sub" id="meta-summary">Loading review_data.json...</div>
+    </div>
+    <button class="btn-approve active" onclick="approveAllSlots()">सभी को ✓ ठीक करें</button>
+  </header>
+
+  <div class="tab-bar">
+    <button class="tab-btn active" id="tab-btn-review" onclick="switchTab('review')">इमेज रिव्यू (Review)</button>
+    <button class="tab-btn" id="tab-btn-uploads" onclick="switchTab('uploads')">Upload Videos</button>
+  </div>
+
+  <div class="summary-bar" id="summary-bar">
+    <div class="summary-counts" id="summary-counts">
+      <span class="stat-pill st-app">Approved: 0</span>
+      <span class="stat-pill st-edt">Edited: 0</span>
+      <span class="stat-pill st-fix">Needs Fix: 0</span>
+      <span class="stat-pill st-pen">Pending: 0</span>
+    </div>
+    <div class="filter-row">
+      <button class="filter-btn active" data-filter="all" onclick="setFilter('all')">All</button>
+      <button class="filter-btn" data-filter="pending" onclick="setFilter('pending')">Pending</button>
+      <button class="filter-btn" data-filter="needs_fix" onclick="setFilter('needs_fix')">Needs Fix</button>
+      <button class="filter-btn" data-filter="approved" onclick="setFilter('approved')">Approved</button>
+      <button class="btn-rerun-flagged" onclick="rerunFlaggedStories()">Re-run Only Flagged Stories</button>
+    </div>
+  </div>
+
+  <div id="audio-pending-banner" class="story-card" style="display:none;border-color:#facc15;background:#1e1b4b;text-align:center;padding:28px;"></div>
+
+  <div id="zip-download-banner" class="story-card" style="display:none;border-color:#22c55e;background:#052e16;">
+    <div style="display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap;">
+      <strong style="color:#4ade80;">📦 Video Final — Download All Uploads (.ZIP)</strong>
+      <a id="zip-download-link" href="#" target="_blank" rel="noopener" style="background:#16a34a;color:#fff;padding:8px 14px;border-radius:8px;text-decoration:none;font-weight:700;font-size:13px;">⬇ Download ZIP</a>
+    </div>
+  </div>
+
+  <div id="slots-control-bar" class="story-card" style="display:none;border-color:#38bdf8;">
+    <div class="story-head" style="margin-bottom:8px;">
+      <div class="story-title" style="color:#38bdf8;">📺 Daily Slots — स्लॉट चुनें और मंज़ूर करें (Slot Selection)</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="filter-btn" onclick="selectSlotFilter('all')">Auto (ऑटोमैटिक)</button>
+      </div>
+    </div>
+    <div id="slots-buttons-grid" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
+  </div>
+
+  <div id="seo-panel" class="story-card" style="display:none;border-color:#facc15;">
+    <div class="story-head" style="margin-bottom:8px;">
+      <div class="story-title" style="color:#facc15;">🎬 YouTube Viral SEO Metadata</div>
+      <span class="badge" id="yt-title-count">0/92</span>
+    </div>
+    <div class="inline-panel" style="margin-top:0;">
+      <label>YouTube Title (Max 92 chars):</label>
+      <input type="text" id="yt-title-input" maxlength="92" oninput="updateYtSeoState()" placeholder="YouTube Title..." />
+      <label>YouTube Description:</label>
+      <textarea rows="5" id="yt-desc-input" oninput="updateYtSeoState()" placeholder="YouTube Description..."></textarea>
+      <label>YouTube Tags (comma-separated):</label>
+      <input type="text" id="yt-tags-input" oninput="updateYtSeoState()" placeholder="tag1, tag2, ..." />
+    </div>
+  </div>
+
+  <div id="stories-container"></div>
+  <div id="shorts-review-container" style="max-width:1280px;margin:16px auto 0;padding:0 16px;"></div>
+  <div id="uploads-container" style="display:none"></div>
+
+  <div class="footer-bar">
+    <div class="status-strip" id="build-status">प्रसारण समय (IST): अभी (तुरंत)</div>
+    <div class="footer-row-1">
+      <select class="schedule-select" id="schedule-slot" onchange="onScheduleChange()">
+        <option value="auto">Auto (ऑटोमैटिक स्लॉट)</option>
+        <option value="now">अभी चलाएँ (Now)</option>
+        <option value="08:00">08:00 AM IST</option>
+        <option value="12:00">12:00 PM IST</option>
+        <option value="18:00">06:00 PM IST</option>
+        <option value="21:00">09:00 PM IST</option>
+        <option value="manual">Manual Time (IST)</option>
+      </select>
+      <input type="time" class="manual-time-input" id="manual-ist-time" style="display:none" onchange="updateIstPreview()" />
+      <button class="btn-util" type="button" onclick="toggleGhTokenConfig()" title="GitHub Token Settings">🔑 GitHub Token</button>
+      <button class="btn-del-compact" onclick="markUploaded()">Uploaded / डिलीट</button>
+    </div>
+    <div id="gh-token-panel" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;">
+      <input id="gh-pat-input" type="password" placeholder="Paste GitHub PAT (workflow scope)..." style="background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:11px;min-width:220px;" />
+      <button type="button" class="btn-util" onclick="saveGhPat()">Save Token</button>
+      <button type="button" class="btn-util" onclick="clearGhPat()">Clear</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn-build" id="build-btn" onclick="approveAndBuild()">मंज़ूरी दें / सेव करें</button>
+      <button class="btn-build" id="render-github-btn" style="background:linear-gradient(135deg,#0f766e,#0d9488);" onclick="triggerGitHubRender()">🚀 Render on GitHub</button>
+    </div>
+  </div>
+
+  <script id="inline-review-data">
+window.__REVIEW_DATA__ = null;
+  </script>
+  <script>
+    let reviewData = null;
+    let activeFilter = 'all';
+    let activeSlotFilter = '';
+    let slotApprovalsState = {};
+    let slotCustomThumbsState = {};
+    let shortApprovalsState = {};
+    let shortsListState = [];
+    let manualPhotosState = {};
+    let storyMediaState = {};
+    let editDebounceTimer = null;
+
+    function debounceSaveEdits(fn, delayMs = 350) {
+      if (editDebounceTimer) clearTimeout(editDebounceTimer);
+      editDebounceTimer = setTimeout(() => { try { fn(); } catch {} }, delayMs);
+    }
+
+    function getStoryBySid(sid) {
+      const key = String(sid || '').trim();
+      return (reviewData?.stories || []).find((s) => (s.story_id || String(s.id || '')) === key)
+        || (shortsListState || []).find((sh) => (sh.story_id || String(sh.id || '')) === key)
+        || null;
+    }
+
+    function syncStoryMediaCompat(story, sid) {
+      if (!story) return [];
+      let items = Array.isArray(story.mediaItems) ? story.mediaItems.filter((m) => m && m.src) : [];
+      if (!items.length && Array.isArray(storyMediaState[sid]) && storyMediaState[sid].length) {
+        items = storyMediaState[sid];
+      }
+      if (!items.length && manualPhotosState[sid]?.dataUrl) {
+        items = [{ type: 'image', src: manualPhotosState[sid].dataUrl, source: 'upload' }];
+      }
+      if (!items.length && story.imageUrl) {
+        items = [{ type: 'image', src: story.imageUrl, source: 'url' }];
+      }
+      if (!items.length && Array.isArray(story.images) && story.images.length) {
+        items = story.images.filter(Boolean).map((u) => ({
+          type: /\.(mp4|webm)(\?|$)/i.test(u) ? 'video' : 'image',
+          src: u,
+          source: /^https?:\/\//i.test(u) ? 'url' : 'upload'
+        }));
+      }
+      story.mediaItems = items;
+      storyMediaState[sid] = items;
+      const imgs = items.filter((m) => m.type === 'image').map((m) => m.src);
+      story.imageUrl = imgs[0] || '';
+      story.images = imgs;
+      return items;
+    }
+
+    function getPhotoDocId(batchId, storyId) {
+      return `${String(batchId || '').trim()}__${String(storyId || '').trim()}`;
+    }
+
+    async function compressImageInBrowser(file, maxWidth = 1280) {
+      return new Promise((resolve, reject) => {
+        const img = new Image();
+        const url = URL.createObjectURL(file);
+        img.onload = () => {
+          URL.revokeObjectURL(url);
+          const scale = img.width > maxWidth ? (maxWidth / img.width) : 1;
+          const w = Math.max(1, Math.round(img.width * scale));
+          const h = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = w;
+          canvas.height = h;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, w, h);
+          const finish = (blob, mime) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve({
+              blob,
+              mimeType: mime,
+              dataUrl: String(reader.result || ''),
+              width: w,
+              height: h,
+              sizeBytes: blob ? blob.size : 0
+            });
+            reader.readAsDataURL(blob);
+          };
+          canvas.toBlob((webpBlob) => {
+            if (webpBlob && webpBlob.size > 0 && webpBlob.size <= 650000) {
+              finish(webpBlob, 'image/webp');
+            } else {
+              canvas.toBlob((jpgBlob) => finish(jpgBlob || webpBlob, 'image/jpeg'), 'image/jpeg', 0.80);
+            }
+          }, 'image/webp', 0.80);
+        };
+        img.onerror = () => {
+          URL.revokeObjectURL(url);
+          reject(new Error('Could not decode image file'));
+        };
+        img.src = url;
+      });
+    }
+
+    async function uploadMediaBlobToFirebaseStorage(blob, batchId, storyId, ext, mimeType) {
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken || IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return '';
+      const bucket = `${projectId}.appspot.com`;
+      const objectName = `news_yatra_media/${batchId}/${storyId}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      try {
+        const upUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o?uploadType=media&name=${encodeURIComponent(objectName)}`;
+        const res = await fetch(upUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': mimeType, Authorization: `Bearer ${idToken}` },
+          body: blob
+        });
+        if (!res.ok) return '';
+        const meta = await res.json();
+        const token = meta?.downloadTokens ? `&token=${encodeURIComponent(meta.downloadTokens)}` : '';
+        return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectName)}?alt=media${token}`;
+      } catch {
+        return '';
+      }
+    }
+
+    async function persistStoryMediaToFirestore(storyId, kind, items) {
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken) return;
+      const docId = getPhotoDocId(batchId, storyId);
+      const firstImg = items.find((m) => m.type === 'image')?.src || '';
+      await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({
+          fields: {
+            batch_id: toFirestoreValue(batchId),
+            story_id: toFirestoreValue(storyId),
+            kind: toFirestoreValue(kind),
+            dataUrl: toFirestoreValue(firstImg.startsWith('data:') ? firstImg : ''),
+            mediaItems: toFirestoreValue(items),
+            updatedAt: toFirestoreValue(new Date().toISOString())
+          }
+        })
+      }).catch(() => {});
+    }
+
+    async function uploadStoryMediaFiles(storyId, kind, inputEl) {
+      const files = Array.from(inputEl?.files || []);
+      if (!files.length) return;
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || !storyId) return alert('Missing batch_id or story_id');
+      const statusEl = document.getElementById('build-status');
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      for (const file of files) {
+        const isVideo = /^video\/(mp4|webm)$/i.test(file.type) || /\.(mp4|webm)$/i.test(file.name);
+        if (statusEl) statusEl.textContent = `📤 ${storyId}: ${file.name} प्रोसेस हो रहा है...`;
+        if (isVideo) {
+          const ext = file.name.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
+          const mime = ext === 'webm' ? 'video/webm' : 'video/mp4';
+          const storageUrl = await uploadMediaBlobToFirebaseStorage(file, batchId, storyId, ext, mime);
+          const previewSrc = storageUrl || URL.createObjectURL(file);
+          items.push({ type: 'video', src: previewSrc, source: 'upload', name: file.name });
+        } else {
+          const { blob, mimeType, dataUrl } = await compressImageInBrowser(file, 1280);
+          const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
+          const storageUrl = await uploadMediaBlobToFirebaseStorage(blob, batchId, storyId, ext, mimeType);
+          const finalSrc = storageUrl || dataUrl;
+          items.push({ type: 'image', src: finalSrc, source: 'upload' });
+          manualPhotosState[storyId] = { batch_id: batchId, story_id: storyId, kind, dataUrl: finalSrc };
+        }
+      }
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, storyId);
+      } else {
+        storyMediaState[storyId] = items;
+      }
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+      if (statusEl) statusEl.textContent = `✅ ${storyId} में ${files.length} मीडिया आइटम जुड़ गए (कुल ${items.length})`;
+    }
+
+    async function addStoryMediaUrl(storyId, kind = 'story') {
+      const inp = document.getElementById(`media-url-${storyId}`);
+      const rawUrl = String(inp?.value || '').trim();
+      if (!/^https?:\/\//i.test(rawUrl)) return alert('Please paste a valid http/https image or video URL.');
+      const isVideo = /\.(mp4|webm)(\?|$)/i.test(rawUrl);
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      items.push({ type: isVideo ? 'video' : 'image', src: rawUrl, source: 'url' });
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, storyId);
+      } else {
+        storyMediaState[storyId] = items;
+      }
+      if (!isVideo) manualPhotosState[storyId] = { batch_id: String(reviewData?.batch_id || ''), story_id: storyId, kind, dataUrl: rawUrl };
+      if (inp) inp.value = '';
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+    }
+
+    async function moveStoryMediaItem(storyId, idx, dir, kind = 'story') {
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      const target = idx + dir;
+      if (target < 0 || target >= items.length) return;
+      [items[idx], items[target]] = [items[target], items[idx]];
+      if (story) { story.mediaItems = items; syncStoryMediaCompat(story, storyId); }
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      render();
+    }
+
+    async function removeStoryMediaItem(storyId, idx, kind = 'story') {
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      items.splice(idx, 1);
+      if (story) { story.mediaItems = items; syncStoryMediaCompat(story, storyId); }
+      if (!items.length) delete manualPhotosState[storyId];
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+    }
+
+    function renderStoryMediaStrip(story, sid, kind = 'story') {
+      const items = syncStoryMediaCompat(story, sid);
+      const stripHtml = items.length
+        ? items.map((m, idx) => `
+            <div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;background:#020617;border:1px solid #334155;border-radius:6px;padding:4px;gap:4px;">
+              ${m.type === 'video'
+                ? `<video src="${m.src}" preload="none" controls style="width:116px;height:66px;object-fit:cover;border-radius:4px;background:#0f172a;"></video>`
+                : `<img src="${m.src}" loading="lazy" decoding="async" style="width:116px;height:66px;object-fit:cover;border-radius:4px;" />`}
+              <div style="display:flex;gap:4px;align-items:center;font-size:10px;">
+                <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, -1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Left">◀</button>
+                <span style="color:#94a3b8;">${m.type === 'video' ? '🎬' : '🖼'} ${idx + 1}</span>
+                <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, 1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Right">▶</button>
+                <button type="button" onclick="openMediaCropModal('${sid}', ${idx}, '${kind}')" style="background:#1d4ed8;color:#fff;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Crop / Reposition">✂️</button>
+                <button type="button" onclick="removeStoryMediaItem('${sid}', ${idx}, '${kind}')" style="background:#7f1d1d;color:#fecaca;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Remove">×</button>
+              </div>
+            </div>
+          `).join('')
+        : `<span style="font-size:12px;color:#fca5a5;">⚠️ Media missing (${sid}) — Upload photo/video or paste URL</span>`;
+      return `
+        <div style="display:flex;flex-direction:column;gap:8px;margin:8px 0;padding:8px;background:#0b132b;border-radius:6px;border:1px solid #1e3a8a;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${stripHtml}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <label style="font-size:12px;background:#1d4ed8;color:#fff;padding:5px 10px;border-radius:4px;cursor:pointer;">
+              📷/🎬 Add Photos or Videos
+              <input type="file" accept="image/*,video/mp4,video/webm" multiple style="display:none;" onchange="uploadStoryMediaFiles('${sid}', '${kind}', this)" />
+            </label>
+            <input id="media-url-${sid}" type="url" placeholder="Paste image or .mp4/.webm URL..." style="flex:1;min-width:190px;background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:12px;" />
+            <button type="button" onclick="addStoryMediaUrl('${sid}', '${kind}')" style="font-size:12px;background:#0f766e;color:#fff;border:0;padding:5px 10px;border-radius:4px;cursor:pointer;">+ Add URL</button>
+          </div>
+        </div>
+      `;
+    }
+
+    async function uploadManualPhoto(storyId, kind, inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || !storyId) {
+        alert('Missing batch_id or story_id');
+        return;
+      }
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = `📷 ${storyId} के लिए फोटो कंप्रेस और अपलोड हो रही है...`;
+      try {
+        const { dataUrl, width, height, sizeBytes } = await compressImageInBrowser(file);
+        manualPhotosState[storyId] = { batch_id: batchId, story_id: storyId, kind, dataUrl, width, height, sizeBytes };
+        if (location.protocol.startsWith('http') && !IS_LOCAL_SERVER) {
+          const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+          const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+          if (!idToken) throw new Error('Please sign in with Firebase Admin Auth first.');
+          const docId = getPhotoDocId(batchId, storyId);
+          const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`;
+          const res = await fetch(url, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+            body: JSON.stringify({
+              fields: {
+                batch_id: toFirestoreValue(batchId),
+                story_id: toFirestoreValue(storyId),
+                kind: toFirestoreValue(kind),
+                mimeType: toFirestoreValue('image/jpeg'),
+                dataUrl: toFirestoreValue(dataUrl),
+                sizeBytes: toFirestoreValue(sizeBytes),
+                updatedAt: toFirestoreValue(new Date().toISOString())
+              }
+            })
+          });
+          if (!res.ok) throw new Error(`Photo save HTTP ${res.status}`);
+        }
+        renderShortsReview();
+        render();
+        if (statusEl) statusEl.textContent = `✅ फोटो सेव हो गई (${storyId}, ${Math.round(sizeBytes / 1024)} KB)`;
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Photo Upload Error: ' + err.message;
+      }
+    }
+
+    async function deleteManualPhoto(storyId) {
+      const batchId = String(reviewData?.batch_id || '').trim();
+      delete manualPhotosState[storyId];
+      if (location.protocol.startsWith('http') && !IS_LOCAL_SERVER && batchId) {
+        const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+        const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+        if (idToken) {
+          const docId = getPhotoDocId(batchId, storyId);
+          await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`, {
+            method: 'DELETE',
+            headers: { Authorization: `Bearer ${idToken}` }
+          }).catch(() => {});
+        }
+      }
+      renderShortsReview();
+      render();
+    }
+
+    async function loadManualPhotosFromFirestore() {
+      if (IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
+      const batchId = String(reviewData?.batch_id || '').trim();
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!batchId || !idToken) return;
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const items = [
+        ...(reviewData?.stories || []).map((s) => ({ sid: s.story_id || String(s.id || ''), kind: 'story' })),
+        ...(shortsListState || []).map((sh) => ({ sid: sh.story_id || sh.id, kind: 'short' }))
+      ].filter((x) => x.sid);
+      await Promise.all(items.map(async ({ sid, kind }) => {
+        try {
+          const docId = getPhotoDocId(batchId, sid);
+          const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`, {
+            headers: { Authorization: `Bearer ${idToken}` }
+          });
+          if (!res.ok) return;
+          const doc = await res.json();
+          const dataUrl = doc?.fields?.dataUrl?.stringValue || '';
+          if (dataUrl) manualPhotosState[sid] = { batch_id: batchId, story_id: sid, kind, dataUrl };
+        } catch {}
+      }));
+      renderShortsReview();
+      render();
+    }
+    const IS_LOCAL_SERVER = (location.hostname === '127.0.0.1' || location.hostname === 'localhost') && location.port === '3456';
+
+    function localAuthHeaders(extra = {}) {
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      return idToken ? { ...extra, Authorization: `Bearer ${idToken}` } : { ...extra };
+    }
+
+    function getFallbackSessionIST() {
+      const h = Number(new Date().toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false }));
+      if (h >= 4 && h < 10) return 'morning';
+      if (h >= 10 && h < 16) return 'afternoon';
+      return 'evening';
+    }
+
+    function getActiveSession() {
+      return (reviewData?.session || getFallbackSessionIST()).toLowerCase();
+    }
+
+    function toFirestoreValue(val) {
+      if (val === null || val === undefined) return { nullValue: null };
+      if (typeof val === 'boolean') return { booleanValue: val };
+      if (typeof val === 'number') return Number.isInteger(val) ? { integerValue: String(val) } : { doubleValue: val };
+      if (typeof val === 'string') return { stringValue: val };
+      if (Array.isArray(val)) return { arrayValue: { values: val.map(toFirestoreValue) } };
+      if (typeof val === 'object') {
+        const fields = {};
+        for (const [k, v] of Object.entries(val)) {
+          if (v !== undefined) fields[k] = toFirestoreValue(v);
+        }
+        return { mapValue: { fields } };
+      }
+      return { stringValue: String(val) };
+    }
+
+    function getBulletinDocId() {
+      if (reviewData?.firestoreDocId) return String(reviewData.firestoreDocId);
+      const session = getActiveSession();
+      const dt = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+      const br = String(reviewData?.branch || new URLSearchParams(location.search).get('branch') || '').trim();
+      const pref = br && br !== 'main' ? `test_${br.replace(/[^A-Za-z0-9._-]+/g, '_')}_` : '';
+      return /^\d{4}-\d{2}-\d{2}$/.test(dt) ? `${pref}${dt}_${session}` : `${pref}${session}`;
+    }
+
+    async function patchFirestoreFields(fieldsObj) {
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const docId = getBulletinDocId();
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken) throw new Error('Please sign in with Firebase Admin Auth first.');
+      const maskParams = Object.keys(fieldsObj).map((k) => `updateMask.fieldPaths=${encodeURIComponent(k)}`).join('&');
+      const url = `https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${docId}?${maskParams}`;
+      const fsFields = {};
+      for (const [k, v] of Object.entries(fieldsObj)) {
+        fsFields[k] = toFirestoreValue(v);
+      }
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`
+        },
+        body: JSON.stringify({ fields: fsFields })
+      });
+      if (!res.ok) {
+        const txt = await res.text();
+        throw new Error(`Firestore HTTP ${res.status}: ${txt.slice(0, 120)}`);
+      }
+      return await res.json();
+    }
+
+    function ensureFirebaseAuth() {
+      if (location.protocol === 'file:') {
+        init();
+        return;
+      }
+      const existingToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (existingToken) {
+        init();
+        return;
+      }
+      const savedKey = (localStorage.getItem('ny_fb_api_key') || '').trim();
+      const savedEmail = (localStorage.getItem('ny_fb_email') || '').trim();
+      document.body.innerHTML = `
+        <div style="max-width:420px;margin:60px auto;padding:28px;background:#0f172a;border:1px solid #334155;border-radius:14px;color:#f8fafc;font-family:system-ui,sans-serif">
+          <h2 style="margin:0 0 8px;color:#facc15">News Yatra Admin Login</h2>
+          <p style="margin:0 0 18px;font-size:13px;color:#94a3b8">Firebase Authentication (no hardcoded PIN)</p>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Firebase Web API Key</label>
+          <input id="fb-key" type="password" value="${savedKey}" placeholder="AIza..." style="width:100%;padding:10px;margin-bottom:12px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Admin Email</label>
+          <input id="fb-email" type="email" value="${savedEmail}" placeholder="admin@example.com" style="width:100%;padding:10px;margin-bottom:12px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <label style="display:block;font-size:12px;margin-bottom:4px">Password</label>
+          <input id="fb-pass" type="password" placeholder="Password" style="width:100%;padding:10px;margin-bottom:16px;border-radius:8px;border:1px solid #475569;background:#020617;color:#fff;box-sizing:border-box"/>
+          <button id="fb-login-btn" style="width:100%;padding:11px;border:none;border-radius:8px;background:#2563eb;color:#fff;font-weight:700;cursor:pointer">Sign In</button>
+          <div id="fb-err" style="margin-top:10px;font-size:12px;color:#fca5a5"></div>
+        </div>`;
+      document.getElementById('fb-login-btn').onclick = async () => {
+        const apiKey = document.getElementById('fb-key').value.trim();
+        const email = document.getElementById('fb-email').value.trim();
+        const password = document.getElementById('fb-pass').value;
+        const errEl = document.getElementById('fb-err');
+        errEl.textContent = 'Signing in...';
+        try {
+          const r = await fetch(`https://identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${encodeURIComponent(apiKey)}`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ email, password, returnSecureToken: true })
+          });
+          const j = await r.json();
+          if (!r.ok || !j.idToken) throw new Error(j?.error?.message || `HTTP ${r.status}`);
+          localStorage.setItem('ny_fb_api_key', apiKey);
+          localStorage.setItem('ny_fb_email', email);
+          sessionStorage.setItem('ny_fb_id_token', j.idToken);
+          location.reload();
+        } catch (e) {
+          errEl.textContent = 'Login failed: ' + e.message;
+        }
+      };
+    }
+
+    function getStoryStatus(story) {
+      if (story.needs_fix) return 'needs_fix';
+      const scenes = story.scenes || [];
+      if (story.approved || (scenes.length > 0 && scenes.every((sc) => sc.approved))) return 'approved';
+      return 'pending';
+    }
+
+    function isStoryEdited(story) {
+      return Boolean(story.edited || (story.scenes || []).some((sc) => sc.edited));
+    }
+
+    function updateSummaryBar() {
+      const stories = reviewData?.stories || [];
+      let approved = 0, edited = 0, needsFix = 0, pending = 0;
+      for (const s of stories) {
+        const st = getStoryStatus(s);
+        if (st === 'approved') approved++;
+        else if (st === 'needs_fix') needsFix++;
+        else pending++;
+        if (isStoryEdited(s)) edited++;
+      }
+      const metaEl = document.getElementById('meta-summary');
+      if (metaEl && reviewData) {
+        const bid = reviewData.batch_id || '—';
+        const dTime = reviewData.draftedAt || reviewData.generatedAt || '';
+        const dt = reviewData.istDate || '';
+        metaEl.textContent = `Batch: ${bid}${dt ? ` | Date: ${dt}` : ''}${dTime ? ` | Time: ${dTime}` : ''}`;
+      }
+      const countsEl = document.getElementById('summary-counts');
+      if (countsEl) {
+        countsEl.innerHTML = `
+          <span class="stat-pill st-app">Approved: ${approved}</span>
+          <span class="stat-pill st-edt">Edited: ${edited}</span>
+          <span class="stat-pill st-fix">Needs Fix: ${needsFix}</span>
+          <span class="stat-pill st-pen">Pending: ${pending}</span>
+        `;
+      }
+      document.querySelectorAll('.filter-btn').forEach((b) => {
+        b.classList.toggle('active', b.dataset.filter === activeFilter);
+      });
+    }
+
+    function setFilter(f) {
+      activeFilter = f;
+      render();
+    }
+
+    function setPlaybackRate(sIdx, rate, btnEl) {
+      const audioEl = document.getElementById(`audio-${sIdx}`);
+      if (audioEl) audioEl.playbackRate = rate;
+      if (btnEl && btnEl.parentElement) {
+        btnEl.parentElement.querySelectorAll('.speed-btn').forEach((b) => b.classList.remove('active'));
+        btnEl.classList.add('active');
+      }
+    }
+
+    async function saveStoryFeedback(story, status, feedbackNote = '') {
+      if (IS_LOCAL_SERVER) {
+        try {
+          await fetch('/api/story-feedback', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              session: getActiveSession(),
+              id: story.id,
+              headline: story.headline,
+              status,
+              feedbackNote,
+              edited: Boolean(story.edited),
+              images: (story.scenes || []).map((sc) => {
+                const opts = sc.options || [];
+                const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+                return opts[idx] ? opts[idx].file : null;
+              }).filter(Boolean)
+            })
+          });
+        } catch {}
+        return;
+      }
+      if (location.protocol.startsWith('http')) {
+        try {
+          const allItems = {};
+          for (const s of reviewData?.stories || []) {
+            const st = getStoryStatus(s);
+            if (st === 'approved' || st === 'needs_fix' || s.edited || s.feedback) {
+              allItems[String(s.id)] = {
+                id: s.id,
+                story_id: s.story_id || String(s.id || ''),
+                slotKey: s.slotKey || 'slot01',
+                headline: s.headline,
+                status: st,
+                feedbackNote: s.feedbackNote || '',
+                feedback: s.feedback || null,
+                edited: Boolean(story.edited || s.edited)
+              };
+            }
+          }
+          await patchFirestoreFields({ reviewFeedback: allItems });
+        } catch {}
+      }
+    }
+
+    async function approveStory(sIdx) {
+      const st = reviewData.stories[sIdx];
+      st.needs_fix = false;
+      st.approved = true;
+      (st.scenes || []).forEach((sc) => { sc.approved = true; });
+      render();
+      await saveStoryFeedback(st, 'approved', '');
+    }
+
+    function toggleEditPanel(sIdx) {
+      const st = reviewData.stories[sIdx];
+      st._showEdit = !st._showEdit;
+      st._showFlag = false;
+      render();
+    }
+
+    async function saveStoryEdit(sIdx) {
+      const st = reviewData.stories[sIdx];
+      const hEl = document.getElementById(`edit-headline-${sIdx}`);
+      const sEl = document.getElementById(`edit-script-${sIdx}`);
+      const qEl = document.getElementById(`edit-query-${sIdx}`);
+      const uEl = document.getElementById(`edit-source-url-${sIdx}`);
+      if (hEl) st.headline = hEl.value.trim();
+      if (sEl) st.script = sEl.value.trim();
+      if (qEl) st.imageQuery = qEl.value.trim();
+      if (uEl) {
+        const nextUrl = uEl.value.trim();
+        if (nextUrl) { st.sourceUrl = nextUrl; st.canonicalUrl = nextUrl; st.linkMismatch = false; }
+      }
+      st.edited = true;
+      st._showEdit = false;
+      render();
+      if (IS_LOCAL_SERVER) {
+        const statusEl = document.getElementById('build-status');
+        try {
+          const res = await fetch('/api/edit-story', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              session: getActiveSession(),
+              id: st.id,
+              storyIndex: sIdx,
+              headline: st.headline,
+              script: st.script,
+              imageQuery: st.imageQuery || ''
+            })
+          });
+          const data = await res.json();
+          if (data.ok) statusEl.textContent = `✅ खबर #${sIdx + 1} एडिट होकर सेव हो गई।`;
+        } catch {}
+      } else if (location.protocol.startsWith('http')) {
+        const statusEl = document.getElementById('build-status');
+        try {
+          await saveStoryFeedback(st, getStoryStatus(st), st.feedbackNote || '');
+          statusEl.textContent = `✅ खबर #${sIdx + 1} Firestore में एडिट सेव हो गई।`;
+        } catch (err) {
+          statusEl.textContent = 'Firestore Error: ' + err.message;
+        }
+      }
+    }
+
+    const FEEDBACK_REASONS = [
+      'Wrong Location', 'Wrong Name', 'Wrong Date', 'Stale News',
+      'Weak Script', 'Bad Media/Photo', 'Audio/TTS Issue', 'Other'
+    ];
+
+    function formatNowIST() {
+      return new Date().toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric', month: '2-digit', day: '2-digit',
+        hour: '2-digit', minute: '2-digit', hour12: true
+      }) + ' IST';
+    }
+
+    function toggleFlagPanel(sIdx) {
+      const st = reviewData.stories[sIdx];
+      st._showFlag = !st._showFlag;
+      st._showEdit = false;
+      render();
+    }
+
+    async function submitStoryFlag(sIdx) {
+      const st = reviewData.stories[sIdx];
+      const noteEl = document.getElementById(`flag-note-${sIdx}`);
+      const note = (noteEl ? noteEl.value : '').trim();
+      const reasons = Array.from(document.querySelectorAll(`input[name="flag-reason-${sIdx}"]:checked`)).map((el) => el.value);
+      st.needs_fix = true;
+      st.approved = false;
+      st.feedbackNote = [reasons.join(', '), note].filter(Boolean).join(' — ');
+      st.feedback = {
+        status: 'rejected',
+        reasons,
+        note,
+        timestampIST: formatNowIST()
+      };
+      st._showFlag = false;
+      render();
+      renderFeedbackDrawer();
+      await saveStoryFeedback(st, 'needs_fix', st.feedbackNote);
+    }
+
+    function toggleFeedbackDrawer(forceOpen = null) {
+      const drawer = document.getElementById('feedback-drawer');
+      if (!drawer) return;
+      const shouldOpen = forceOpen === null ? (drawer.style.display === 'none' || !drawer.style.display) : Boolean(forceOpen);
+      drawer.style.display = shouldOpen ? 'flex' : 'none';
+      if (shouldOpen) renderFeedbackDrawer();
+    }
+
+    function getRejectedFeedbackList() {
+      return (reviewData?.stories || [])
+        .map((s, idx) => ({ story: s, idx }))
+        .filter(({ story }) => story.needs_fix || story.feedback?.status === 'rejected');
+    }
+
+    function jumpToFeedbackStory(slotKey, sIdx) {
+      if (slotKey) activeSlotFilter = slotKey;
+      renderSlotsControlBar();
+      render();
+      const el = document.getElementById(`story-card-${sIdx}`);
+      if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }
+
+    async function saveFeedbackAsPromptRule(sIdx) {
+      const st = reviewData?.stories?.[sIdx];
+      if (!st) return;
+      const fb = st.feedback || {};
+      const ruleText = `[${(fb.reasons || []).join(', ') || 'Script'}] ${fb.note || st.feedbackNote || st.headline}`;
+      const existing = JSON.parse(localStorage.getItem('ny_prompt_feedback_rules') || '[]');
+      if (!existing.includes(ruleText)) existing.push(ruleText);
+      localStorage.setItem('ny_prompt_feedback_rules', JSON.stringify(existing));
+      if (location.protocol.startsWith('http') && !IS_LOCAL_SERVER) {
+        await patchFirestoreFields({ promptFeedbackRules: existing }).catch(() => {});
+      }
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = `✅ Auto-Fix Rule सेव हो गया: ${ruleText.slice(0, 70)}`;
+    }
+
+    async function copyAllFeedbackMarkdown() {
+      const list = getRejectedFeedbackList();
+      if (!list.length) return alert('कोई Rejected Feedback नहीं है।');
+      const lines = [`# News Yatra Feedback Log (${reviewData?.batch_id || ''})`, ''];
+      for (const { story } of list) {
+        const fb = story.feedback || {};
+        const reasons = (fb.reasons || []).join(', ') || 'General';
+        lines.push(`- **[${story.slotKey || 'slot01'}] ${story.headline}**`);
+        lines.push(`  - Reasons: ${reasons}`);
+        lines.push(`  - Note: ${fb.note || story.feedbackNote || '—'}`);
+        if (fb.timestampIST) lines.push(`  - Time: ${fb.timestampIST}`);
+      }
+      const text = lines.join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        const statusEl = document.getElementById('build-status');
+        if (statusEl) statusEl.textContent = `📋 ${list.length} Feedback आइटम क्लिपबोर्ड पर कॉपी हो गए!`;
+      } catch {
+        prompt('Copy Feedback Markdown:', text);
+      }
+    }
+
+    function renderFeedbackDrawer() {
+      const list = getRejectedFeedbackList();
+      const countEl = document.getElementById('feedback-count-badge');
+      if (countEl) countEl.textContent = String(list.length);
+      const bodyEl = document.getElementById('feedback-drawer-body');
+      if (!bodyEl) return;
+      if (!list.length) {
+        bodyEl.innerHTML = '<div style="color:#94a3b8;font-size:12px;padding:12px;">अभी कोई Rejected ख़बर नहीं है।</div>';
+        return;
+      }
+      const bySlot = new Map();
+      for (const item of list) {
+        const sk = item.story.slotKey || 'slot01';
+        if (!bySlot.has(sk)) bySlot.set(sk, []);
+        bySlot.get(sk).push(item);
+      }
+      const scriptReasons = new Set(['Wrong Location', 'Wrong Name', 'Wrong Date', 'Weak Script']);
+      bodyEl.innerHTML = Array.from(bySlot.entries()).map(([sk, items]) => `
+        <div style="margin-bottom:10px;">
+          <div style="font-size:11px;font-weight:800;color:#facc15;margin-bottom:6px;text-transform:uppercase;">${sk} (${items.length})</div>
+          ${items.map(({ story, idx }) => {
+            const fb = story.feedback || {};
+            const reasons = Array.isArray(fb.reasons) ? fb.reasons : [];
+            const isScriptIssue = reasons.some((r) => scriptReasons.has(r));
+            return `
+              <div style="background:#0f172a;border:1px solid #334155;border-radius:6px;padding:8px;margin-bottom:6px;">
+                <div style="font-size:12px;font-weight:700;color:#fff;margin-bottom:4px;">${story.headline}</div>
+                <div style="display:flex;flex-wrap:wrap;gap:4px;margin-bottom:4px;">
+                  ${reasons.map((r) => `<span style="background:#7f1d1d;color:#fecaca;font-size:10px;padding:1px 6px;border-radius:4px;">${r}</span>`).join('')}
+                </div>
+                <div style="font-size:11px;color:#cbd5e1;margin-bottom:6px;">${fb.note || story.feedbackNote || '—'}</div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap;">
+                  <button type="button" onclick="jumpToFeedbackStory('${sk}', ${idx})" style="font-size:10px;background:#1d4ed8;color:#fff;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;">Jump to Story</button>
+                  ${isScriptIssue ? `<button type="button" onclick="saveFeedbackAsPromptRule(${idx})" style="font-size:10px;background:#0f766e;color:#fff;border:0;border-radius:4px;padding:3px 7px;cursor:pointer;">Save as Rule / Auto-Fix</button>` : ''}
+                </div>
+              </div>
+            `;
+          }).join('')}
+        </div>
+      `).join('');
+    }
+
+    async function rerunFlaggedStories() {
+      const flagged = (reviewData?.stories || []).filter((s) => s.needs_fix);
+      const statusEl = document.getElementById('build-status');
+      if (!flagged.length) {
+        alert('कोई भी कहानी "Needs Fix" के रूप में चिह्नित नहीं है।');
+        return;
+      }
+      statusEl.textContent = `${flagged.length} चिह्नित कहानियों को Firestore में री-रन के लिए भेजा जा रहा है...`;
+      const flaggedList = flagged.map((s) => ({
+        id: s.id,
+        headline: s.headline,
+        story_type: s.story_type,
+        feedbackNote: s.feedbackNote || ''
+      }));
+      try {
+        if (IS_LOCAL_SERVER) {
+          const res = await fetch('/api/rerun-flagged', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ session: getActiveSession(), stories: flaggedList })
+          });
+          const data = await res.json();
+          if (!res.ok || !data.ok) throw new Error(data.error || 'Failed');
+          statusEl.textContent = `✅ ${data.count} Flagged कहानियाँ री-रन के लिए Firestore में सेव हो गईं (Approved कहानियाँ सुरक्षित हैं)।`;
+        } else {
+          await patchFirestoreFields({
+            session: getActiveSession(),
+            status: 'needs_fix_rerun',
+            needsFixStories: flaggedList,
+            needsFixCount: flaggedList.length
+          });
+          statusEl.textContent = `✅ ${flaggedList.length} Flagged कहानियाँ सीधे Firestore में सेव हो गईं (Approved कहानियाँ सुरक्षित हैं)।`;
+        }
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+      }
+    }
+
+    function populateYtSeoPanel() {
+      const panel = document.getElementById('seo-panel');
+      if (!panel) return;
+      panel.style.display = 'block';
+      const tEl = document.getElementById('yt-title-input');
+      const dEl = document.getElementById('yt-desc-input');
+      const gEl = document.getElementById('yt-tags-input');
+      if (tEl) tEl.value = reviewData?.ytTitle || '';
+      if (dEl) dEl.value = reviewData?.ytDescription || '';
+      if (gEl) gEl.value = reviewData?.ytTags || '';
+      updateYtSeoState();
+    }
+
+    function updateYtSeoState() {
+      const tEl = document.getElementById('yt-title-input');
+      const dEl = document.getElementById('yt-desc-input');
+      const gEl = document.getElementById('yt-tags-input');
+      const cEl = document.getElementById('yt-title-count');
+      if (reviewData) {
+        if (tEl) reviewData.ytTitle = tEl.value;
+        if (dEl) reviewData.ytDescription = dEl.value;
+        if (gEl) reviewData.ytTags = gEl.value;
+      }
+      if (cEl && tEl) cEl.textContent = `${tEl.value.length}/92`;
+    }
+
+    async function init() {
+      if (location.protocol !== 'file:') {
+        try {
+          const res = await fetch('./review_data.json?t=' + Date.now(), { cache: 'no-store' });
+          if (res.ok) {
+            reviewData = await res.json();
+          }
+        } catch {}
+      }
+      if (!reviewData && window.__REVIEW_DATA__) {
+        reviewData = window.__REVIEW_DATA__;
+      }
+      if (!reviewData) {
+        const res = await fetch('./review_data.json?t=' + Date.now(), { cache: 'no-store' });
+        reviewData = await res.json();
+      }
+      if (location.protocol !== 'file:') {
+        try {
+          const sRes = await fetch('./stories.json?t=' + Date.now(), { cache: 'no-store' });
+          if (sRes.ok) {
+            const sJson = await sRes.json();
+            if (Array.isArray(sJson.shorts)) shortsListState = sJson.shorts;
+            if (!reviewData.slotsManifest && Array.isArray(sJson.slotsManifest)) reviewData.slotsManifest = sJson.slotsManifest;
+          }
+        } catch {}
+      }
+      document.getElementById('meta-summary').textContent =
+        `${reviewData.title || ''} | Stories: ${(reviewData.stories || []).length} | Shorts: ${shortsListState.length} | Generated: ${reviewData.generated_at || ''}`;
+      checkUploadZipBanner();
+      renderSlotsControlBar();
+      renderShortsReview();
+      populateYtSeoPanel();
+      render();
+    }
+
+    function renderShortsReview() {
+      const box = document.getElementById('shorts-review-container');
+      if (!box) return;
+      if (!shortsListState.length) { box.innerHTML = ''; return; }
+      box.innerHTML = `
+        <div class="story-card" style="border-color:#0d9488;">
+          <h3 style="margin:0 0 10px;color:#5eead4;">📱 Pan-India Shorts (${shortsListState.length})</h3>
+          ${shortsListState.map((sh, i) => {
+            const st = shortApprovalsState[sh.id]?.status || (sh.approved ? 'approved' : 'pending');
+            const audioSrc = sh.audioFile || '';
+            const shUrl = String(sh.sourceUrl || sh.canonical_url || sh.url || sh.source_url || '').trim();
+            const shPub = sh.publishedAt ? ` | 🕒 ${sh.publishedAt}` : '';
+            const shSrcMeta = `${sh.sourceName || 'Source'}${shPub}`;
+            const shSrcHtml = /^https?:\/\//i.test(shUrl)
+              ? `<div style="font-size:12px;color:#94a3b8;">🔗 <a href="${shUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;text-decoration:underline;">${shUrl}</a> (${shSrcMeta})</div>`
+              : (sh.sourceName || sh.publishedAt ? `<div style="font-size:12px;color:#94a3b8;">📰 ${shSrcMeta}</div>` : '');
+            return `
+              <div style="border-top:1px solid #1e3a8a;padding:10px 0;display:flex;flex-direction:column;gap:6px;">
+                <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;">
+                  <strong>${i + 1}. [${sh.id}] ${sh.headline || ''}</strong>
+                  <span class="badge">${st === 'approved' ? '✓ Approved' : st === 'rejected' ? '✕ Rejected' : '🕒 Pending'}</span>
+                </div>
+                <div style="font-size:13px;color:#e2e8f0;background:#0f172a;padding:8px;border-radius:6px;">${sh.script || sh.summary || ''}</div>
+                ${shSrcHtml}
+                <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0b132b;padding:8px;border-radius:6px;border:1px solid #1e3a8a;">
+                  ${manualPhotosState[sh.story_id || sh.id]?.dataUrl
+                    ? `<img src="${manualPhotosState[sh.story_id || sh.id].dataUrl}" style="width:90px;height:60px;object-fit:cover;border-radius:4px;" />`
+                    : `<span style="font-size:11px;color:#fca5a5;">⚠️ Photo missing (${sh.story_id || sh.id})</span>`}
+                  <label style="font-size:11px;background:#1d4ed8;color:#fff;padding:5px 9px;border-radius:4px;cursor:pointer;">
+                    ${manualPhotosState[sh.story_id || sh.id]?.dataUrl ? '🔄 Replace Photo' : '📷 Upload Photo'}
+                    <input type="file" accept="image/*" style="display:none;" onchange="uploadManualPhoto('${sh.story_id || sh.id}', 'short', this)" />
+                  </label>
+                  ${manualPhotosState[sh.story_id || sh.id]?.dataUrl
+                    ? `<button class="btn-flag" onclick="deleteManualPhoto('${sh.story_id || sh.id}')">🗑 Delete</button>`
+                    : ''}
+                </div>
+                ${audioSrc ? `<audio controls preload="metadata" src="${audioSrc}" style="width:100%;max-width:460px;"></audio>` : `<span style="font-size:11px;color:#fca5a5;">Audio pending</span>`}
+                <div style="display:flex;gap:8px;">
+                  <button class="btn-approve ${st === 'approved' ? 'active' : ''}" onclick="setShortApproval('${sh.id}', 'approved')">✓ Approve Short</button>
+                  <button class="btn-flag ${st === 'rejected' ? 'active' : ''}" onclick="setShortApproval('${sh.id}', 'rejected')">✕ Reject Short</button>
+                </div>
+              </div>`;
+          }).join('')}
+        </div>`;
+    }
+
+    async function setShortApproval(shortId, status) {
+      const sh = shortsListState.find((x) => (x.story_id || x.id) === shortId);
+      const bid = String(reviewData?.batch_id || '');
+      const sess = getActiveSession();
+      const sHash = sh?.script_hash || reviewData?.manifest?.items?.[shortId]?.script_hash || '';
+      shortApprovalsState[shortId] = {
+        status,
+        batch_id: bid,
+        session: sess,
+        story_id: shortId,
+        script_hash: sHash,
+        updated_at: new Date().toISOString()
+      };
+      if (sh) sh.approved = (status === 'approved');
+      renderShortsReview();
+      const statusEl = document.getElementById('build-status');
+      if (IS_LOCAL_SERVER) {
+        await fetch('/api/approve', {
+          method: 'POST',
+          headers: localAuthHeaders({ 'Content-Type': 'application/json' }),
+          body: JSON.stringify({ shortApprovals: shortApprovalsState })
+        }).catch(() => {});
+        statusEl.textContent = `✅ Short ${shortId} -> ${status}`;
+      } else if (location.protocol.startsWith('http')) {
+        await patchFirestoreFields({ session: getActiveSession(), shortApprovals: shortApprovalsState });
+        statusEl.textContent = `✅ Short ${shortId} (${status}) Firestore में सेव हो गया!`;
+      }
+    }
+
+    function openThumbnailLightbox(src, title) {
+      let modal = document.getElementById('thumb-lightbox-modal');
+      if (!modal) {
+        modal = document.createElement('div');
+        modal.id = 'thumb-lightbox-modal';
+        modal.style.cssText = 'position:fixed;inset:0;background:rgba(2,6,23,0.92);z-index:9999;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:20px;gap:12px;';
+        modal.innerHTML = `
+          <div style="display:flex;justify-content:space-between;align-items:center;width:100%;max-width:1024px;color:#fff;">
+            <strong id="thumb-lightbox-title" style="font-size:15px;"></strong>
+            <button onclick="document.getElementById('thumb-lightbox-modal').style.display='none'" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-weight:700;cursor:pointer;">✕ Close</button>
+          </div>
+          <img id="thumb-lightbox-img" src="" style="max-width:1024px;width:100%;border-radius:10px;border:3px solid #facc15;box-shadow:0 12px 32px rgba(0,0,0,0.7);" />
+        `;
+        modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.style.display = 'none'; });
+        document.body.appendChild(modal);
+      }
+      document.getElementById('thumb-lightbox-title').textContent = title || 'Thumbnail Preview (1280x720)';
+      document.getElementById('thumb-lightbox-img').src = src;
+      modal.style.display = 'flex';
+    }
+
+    function selectSlotFilter(sk) {
+      activeSlotFilter = sk;
+      renderSlotsControlBar();
+      render();
+    }
+
+    function renderSlotsControlBar() {
+      const bar = document.getElementById('slots-control-bar');
+      const grid = document.getElementById('slots-buttons-grid');
+      if (!bar || !grid) return;
+      const manifest = reviewData?.slotsManifest || [];
+      if (!manifest.length) { bar.style.display = 'none'; return; }
+      if (!activeSlotFilter && manifest[0]?.slotKey) {
+        activeSlotFilter = manifest[0].slotKey;
+      }
+      bar.style.display = 'block';
+      grid.style.display = 'grid';
+      grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(290px, 1fr))';
+      grid.style.gap = '12px';
+      grid.innerHTML = manifest.map((m) => {
+        const st = slotApprovalsState[m.slotKey]?.status || m.status || 'pending';
+        const isSel = activeSlotFilter === m.slotKey;
+        const badgeIcon = (st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'rendering' ? '⏳ Rendering' : st === 'approved' ? '✓ Approved' : '🕒 Pending';
+        const customThumb = slotCustomThumbsState[m.slotKey] || slotApprovalsState[m.slotKey]?.customThumbnailDataUrl || '';
+        const thumbSrc = customThumb || m.thumbnailFile || `thumbnails/thumb_${m.slotKey}.jpg`;
+        const safeTitle = String(m.windowLabel || m.title || m.slotKey).replace(/'/g, "\\'");
+        const slotYtTitle = String(slotApprovalsState[m.slotKey]?.ytTitle || m.ytTitle || reviewData?.ytTitle || '').replace(/"/g, '&quot;');
+        const slotYtDesc = String(slotApprovalsState[m.slotKey]?.ytDescription || m.ytDescription || reviewData?.ytDescription || '');
+        const slotYtTags = String(slotApprovalsState[m.slotKey]?.ytTags || m.ytTags || reviewData?.ytTags || '').replace(/"/g, '&quot;');
+        const thumbApproved = slotApprovalsState[m.slotKey]?.thumbnailApproved !== false;
+        return `
+          <div style="background:#061838;border:2px solid ${isSel ? '#facc15' : (m.themeColor || '#1e3a8a')};border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:8px;">
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;cursor:pointer;" onclick="selectSlotFilter('${m.slotKey}')">
+              <strong style="font-size:13px;color:#fff;">${m.slotKey} (${m.storyCount})</strong>
+              <span class="badge" style="background:${m.themeColor || '#1e3a8a'};color:#fff;">${badgeIcon}</span>
+            </div>
+            <div style="font-size:11px;color:#cbd5e1;">${m.windowLabel || m.title}</div>
+            <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #334155;background:#020617;cursor:pointer;" onclick="openThumbnailLightbox(document.getElementById('slot-thumb-img-${m.slotKey}').src, '${safeTitle}')" title="Click to inspect 1280x720 thumbnail">
+              <img id="slot-thumb-img-${m.slotKey}" src="${thumbSrc}" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.style.opacity='0.35'" />
+              <span style="position:absolute;bottom:6px;right:6px;background:rgba(2,6,23,0.82);color:#fde047;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid #facc15;">🔍 1280×720 Preview</span>
+            </div>
+            <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#e2e8f0;">
+              <label style="display:flex;align-items:center;gap:5px;cursor:pointer;">
+                <input type="checkbox" id="slot-thumb-approved-${m.slotKey}" ${thumbApproved ? 'checked' : ''} />
+                <span>✓ Approve Thumbnail</span>
+              </label>
+              <label style="cursor:pointer;background:#1e293b;border:1px solid #475569;color:#fde047;padding:3px 8px;border-radius:6px;font-weight:700;">
+                📤 Upload Custom
+                <input type="file" accept=".jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleSlotThumbnailUpload('${m.slotKey}', this)" />
+              </label>
+            </div>
+            <input id="slot-yt-title-${m.slotKey}" type="text" value="${slotYtTitle}" placeholder="YouTube Title..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytTitle: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
+            <textarea id="slot-yt-desc-${m.slotKey}" rows="2" placeholder="YouTube Description..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytDescription: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;resize:vertical;">${slotYtDesc}</textarea>
+            <input id="slot-yt-tags-${m.slotKey}" type="text" value="${slotYtTags}" placeholder="YouTube Tags (comma separated)..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytTags: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
+            <button class="btn-approve ${st === 'approved' || st === 'ready' || st === 'rendered' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${(st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'approved' ? '✓ Approved' : '✓ Approve Slot'}</button>
+          </div>
+        `;
+      }).join('');
+    }
+
+    async function handleSlotThumbnailUpload(slotKey, inputEl) {
+      const file = inputEl?.files?.[0];
+      if (!file) return;
+      const statusEl = document.getElementById('build-status');
+      try {
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onerror = () => reject(new Error('Thumbnail read failed'));
+          reader.onload = () => {
+            const img = new Image();
+            img.onerror = () => reject(new Error('Invalid image file'));
+            img.onload = () => {
+              const canvas = document.createElement('canvas');
+              canvas.width = 1280;
+              canvas.height = 720;
+              const ctx = canvas.getContext('2d');
+              ctx.fillStyle = '#061838';
+              ctx.fillRect(0, 0, 1280, 720);
+              const scale = Math.max(1280 / img.width, 720 / img.height);
+              const w = img.width * scale;
+              const h = img.height * scale;
+              ctx.drawImage(img, (1280 - w) / 2, (720 - h) / 2, w, h);
+              resolve(canvas.toDataURL('image/jpeg', 0.88));
+            };
+            img.src = String(reader.result || '');
+          };
+          reader.readAsDataURL(file);
+        });
+        slotCustomThumbsState[slotKey] = dataUrl;
+        const imgEl = document.getElementById(`slot-thumb-img-${slotKey}`);
+        if (imgEl) { imgEl.src = dataUrl; imgEl.style.opacity = '1'; }
+        const chk = document.getElementById(`slot-thumb-approved-${slotKey}`);
+        if (chk) chk.checked = true;
+        if (statusEl) statusEl.textContent = `✅ ${slotKey} कस्टम थंबनेल (1280×720) लोड हो गया — अब "Approve Slot" दबाएँ।`;
+      } catch (err) {
+        if (statusEl) statusEl.textContent = 'Thumbnail Upload Error: ' + err.message;
+      }
+    }
+
+    async function approveSingleSlot(slotKey) {
+      const slotStories = (reviewData?.stories || []).filter((s) => (s.slotKey || 'slot01') === slotKey);
+      if (!slotStories.length) return;
+      const statusEl = document.getElementById('build-status');
+      const missingPhotos = slotStories
+        .filter((s) => !s.dropped && !syncStoryMediaCompat(s, s.story_id || String(s.id || '')).length)
+        .map((s) => s.story_id || String(s.id || ''));
+      if (missingPhotos.length) {
+        if (statusEl) statusEl.textContent = `❌ ${slotKey} में फोटो कम हैं: [${missingPhotos.join(', ')}] — पहले हर खबर की फोटो अपलोड करें।`;
+        return;
+      }
+      for (const s of slotStories) {
+        s.needs_fix = false;
+        s.approved = true;
+        (s.scenes || []).forEach((sc) => { sc.approved = true; });
+      }
+      const manifestEntry = (reviewData?.slotsManifest || []).find((m) => m.slotKey === slotKey) || {};
+      const titleInput = document.getElementById(`slot-yt-title-${slotKey}`);
+      const descInput = document.getElementById(`slot-yt-desc-${slotKey}`);
+      const tagsInput = document.getElementById(`slot-yt-tags-${slotKey}`);
+      const thumbChk = document.getElementById(`slot-thumb-approved-${slotKey}`);
+      const customThumbDataUrl = slotCustomThumbsState[slotKey] || slotApprovalsState[slotKey]?.customThumbnailDataUrl || '';
+      const slotPayload = {
+        status: 'approved',
+        approved_at: new Date().toISOString(),
+        slotKey,
+        ytTitle: (titleInput?.value || manifestEntry.ytTitle || reviewData?.ytTitle || '').trim(),
+        ytDescription: (descInput?.value || manifestEntry.ytDescription || reviewData?.ytDescription || '').trim(),
+        ytTags: (tagsInput?.value || manifestEntry.ytTags || reviewData?.ytTags || '').trim(),
+        thumbnailApproved: thumbChk ? Boolean(thumbChk.checked) : true,
+        customThumbnailDataUrl,
+        batch_id: String(reviewData?.batch_id || ''),
+        session: getActiveSession(),
+        stories: slotStories.map((s) => ({
+          id: s.id,
+          story_id: s.story_id || String(s.id || ''),
+          script_hash: s.script_hash || reviewData?.manifest?.items?.[s.story_id || s.id]?.script_hash || '',
+          slotKey,
+          headline: s.headline,
+          story_type: s.story_type,
+          images: (s.scenes || []).map((sc) => {
+            const opts = sc.options || [];
+            const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+            return opts[idx] ? opts[idx].file : null;
+          }).filter(Boolean)
+        }))
+      };
+      slotApprovalsState[slotKey] = slotPayload;
+      renderSlotsControlBar();
+      render();
+      if (IS_LOCAL_SERVER) {
+        await fetch('/api/approve', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(slotPayload)
+        }).catch(() => {});
+        statusEl.textContent = `✅ ${slotKey} स्थानीय सर्वर पर मंज़ूर हो गया!`;
+      } else if (location.protocol.startsWith('http')) {
+        try {
+          await patchFirestoreFields({
+            session: getActiveSession(),
+            status: 'approved',
+            slotApprovals: slotApprovalsState,
+            approvedAt: new Date().toISOString()
+          });
+          statusEl.textContent = `✅ ${slotKey} Firestore में Approved सेव हो गया! अब सिर्फ यही slot रेंडर होगा।`;
+        } catch (err) {
+          statusEl.textContent = 'Firestore Error: ' + err.message;
+        }
+      }
+    }
+
+    async function checkUploadZipBanner() {
+      if (IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
+      try {
+        const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+        const docId = getBulletinDocId();
+        const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+        const headers = idToken ? { Authorization: `Bearer ${idToken}` } : {};
+        const res = await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_bulletins/${docId}`, { headers });
+        if (!res.ok) return;
+        const doc = await res.json();
+        const zipUrl = doc?.fields?.uploadZipUrl?.stringValue || '';
+        const fsSlotApprovals = doc?.fields?.slotApprovals?.mapValue?.fields || {};
+        for (const [sk, sv] of Object.entries(fsSlotApprovals)) {
+          const sf = sv?.mapValue?.fields || {};
+          const stVal = sf?.status?.stringValue;
+          if (stVal) {
+            slotApprovalsState[sk] = {
+              ...(slotApprovalsState[sk] || {}),
+              status: stVal,
+              ...(sf?.ytTitle?.stringValue ? { ytTitle: sf.ytTitle.stringValue } : {}),
+              ...(sf?.ytDescription?.stringValue ? { ytDescription: sf.ytDescription.stringValue } : {}),
+              ...(sf?.ytTags?.stringValue ? { ytTags: sf.ytTags.stringValue } : {}),
+              ...(sf?.customThumbnailDataUrl?.stringValue ? { customThumbnailDataUrl: sf.customThumbnailDataUrl.stringValue } : {}),
+              ...(typeof sf?.thumbnailApproved?.booleanValue === 'boolean' ? { thumbnailApproved: sf.thumbnailApproved.booleanValue } : {})
+            };
+          }
+        }
+        const fsShortApprovals = doc?.fields?.shortApprovals?.mapValue?.fields || {};
+        for (const [shk, shv] of Object.entries(fsShortApprovals)) {
+          const stVal = shv?.mapValue?.fields?.status?.stringValue;
+          if (stVal) shortApprovalsState[shk] = { ...(shortApprovalsState[shk] || {}), status: stVal };
+        }
+        renderSlotsControlBar();
+        renderShortsReview();
+        loadManualPhotosFromFirestore();
+        if (zipUrl) {
+          const banner = document.getElementById('zip-download-banner');
+          const link = document.getElementById('zip-download-link');
+          if (banner && link) {
+            link.href = zipUrl;
+            banner.style.display = 'block';
+          }
+        }
+      } catch {}
+    }
+
+    function render() {
+      updateSummaryBar();
+      const pendingBanner = document.getElementById('audio-pending-banner');
+      if (reviewData?.status === 'audio_pending') {
+        if (pendingBanner) {
+          pendingBanner.style.display = 'block';
+          pendingBanner.innerHTML = `<h2 style="color:#facc15;margin-bottom:10px;">⏳ ऑडियो बन रहा है...</h2><p style="color:#e2e8f0;font-size:15px;">नया ड्राफ्ट तैयार हो चुका है। IndicF5 ऑडियो पूरा होते ही यहाँ नई खबरें और फ़ोटो दिखेंगी।</p><p style="color:#94a3b8;font-size:13px;margin-top:10px;">Batch ID: <b>${reviewData.batch_id || '—'}</b> | समय: <b>${reviewData.draftedAt || '—'}</b></p>`;
+        }
+        document.getElementById('stories-container').innerHTML = '';
+        const slotsBar = document.getElementById('slots-control-bar');
+        const seoPanel = document.getElementById('seo-panel');
+        const shortsBox = document.getElementById('shorts-review-container');
+        if (slotsBar) slotsBar.style.display = 'none';
+        if (seoPanel) seoPanel.style.display = 'none';
+        if (shortsBox) shortsBox.innerHTML = '';
+        return;
+      }
+      if (pendingBanner) pendingBanner.style.display = 'none';
+      const root = document.getElementById('stories-container');
+      root.innerHTML = '';
+      const manifestList = reviewData?.slotsManifest || [];
+      if (!activeSlotFilter && manifestList[0]?.slotKey) {
+        activeSlotFilter = manifestList[0].slotKey;
+      }
+      (reviewData.stories || []).forEach((story, sIdx) => {
+        if (activeSlotFilter && activeSlotFilter !== 'all' && (story.slotKey || 'slot01') !== activeSlotFilter) return;
+        const stStatus = getStoryStatus(story);
+        if (activeFilter !== 'all' && stStatus !== activeFilter) return;
+        const card = document.createElement('div');
+        card.className = 'story-card';
+        card.id = `story-card-${sIdx}`;
+        const srcUrl = String(story.canonicalUrl || story.sourceUrl || story.canonical_url || story.url || story.source_url || '').trim();
+        let srcDomain = '';
+        try { srcDomain = /^https?:\/\//i.test(srcUrl) ? new URL(srcUrl).hostname.replace(/^www\./, '') : ''; } catch {}
+        const pubText = story.publishedAt ? ` | 🕒 ${story.publishedAt}` : '';
+        const srcMetaLabel = `${story.sourceName || srcDomain || 'Source'}${pubText}`;
+        const mismatchBadge = story.linkMismatch ? `<span style="background:#7f1d1d;color:#fecaca;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Link Mismatch</span>` : '';
+        const factBadge = story.factWarning ? `<span style="background:#78350f;color:#fde68a;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Fact Check: ${story.factWarning}</span>` : '';
+        const srcBelowHtml = /^https?:\/\//i.test(srcUrl)
+          ? `<div style="font-size:12px;color:#cbd5e1;margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:6px;border:1px solid #1e3a8a;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
+              <div>🔗 <a href="${srcUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;font-weight:700;text-decoration:underline;">Verify on ${srcDomain || 'Source'}</a> <span style="color:#94a3b8;">(${srcMetaLabel})</span>${mismatchBadge}${factBadge}</div>
+              <button type="button" onclick="navigator.clipboard?.writeText('${srcUrl.replace(/'/g, "\\'")}')" style="font-size:10px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:4px;padding:2px 7px;cursor:pointer;">📋 Copy Link</button>
+            </div>`
+          : `<div style="font-size:12px;color:#94a3b8;margin:6px 0;">📰 <strong>स्रोत:</strong> ${srcMetaLabel}${mismatchBadge}</div>`;
+        card.innerHTML = `
+          <div class="story-head">
+            <div class="story-title">${sIdx + 1}. ${story.headline}</div>
+            <div class="badges">
+              <span class="badge type">${story.story_type}</span>
+              <span class="badge">${story.category || 'खबर'}</span>
+            </div>
+          </div>
+          ${(story.script || story.sourceFacts) ? `
+            <details class="script-box" open>
+              <summary>स्क्रिप्ट और स्रोत तथ्य (Script vs Source Facts)</summary>
+              <div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;margin-top:6px;">
+                ${story.script ? `<div><strong style="color:#93c5fd;">स्क्रिप्ट:</strong><p>${story.script}</p></div>` : ''}
+                ${story.sourceFacts ? `<div><strong style="color:#86efac;">स्रोत तथ्य (${story.sourceName || 'Source'}):</strong><p>${story.sourceFacts}</p></div>` : ''}
+              </div>
+            </details>
+          ` : ''}
+          ${srcBelowHtml}
+          <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>
+          <div class="scenes-grid" id="grid-${sIdx}"></div>
+          ${renderStoryMediaStrip(story, story.story_id || String(story.id || ''), 'story')}
+          ${story.audioFile ? `
+            <div class="audio-panel">
+              <audio id="audio-${sIdx}" controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
+              <div class="speed-pills">
+                <button class="speed-btn active" onclick="setPlaybackRate(${sIdx}, 1, this)">1x</button>
+                <button class="speed-btn" onclick="setPlaybackRate(${sIdx}, 1.25, this)">1.25x</button>
+                <button class="speed-btn" onclick="setPlaybackRate(${sIdx}, 1.5, this)">1.5x</button>
+              </div>
+              <span class="dur-pill">⏱ ${Number(story.audioDuration || 0).toFixed(1)}s</span>
+            </div>
+          ` : ''}
+          <div class="story-actions-bar">
+            <button class="btn-approve ${stStatus === 'approved' ? 'active' : ''}" onclick="approveStory(${sIdx})">✓ अप्रूव (Approve)</button>
+            <button class="btn-edit-story ${story.edited ? 'active' : ''}" onclick="toggleEditPanel(${sIdx})">✎ एडिट (Edit)</button>
+            <button class="btn-flag ${story.needs_fix ? 'active' : ''}" onclick="toggleFlagPanel(${sIdx})">✕ Reject / सुधारो</button>
+            ${story.feedbackNote ? `<span style="font-size:11px;color:#fca5a5;">नोट: ${story.feedbackNote}</span>` : ''}
+          </div>
+          ${story._showEdit ? `
+            <div class="inline-panel">
+              <label>शीर्षक (Headline):</label>
+              <input type="text" id="edit-headline-${sIdx}" value="${(story.headline || '').replace(/"/g, '&quot;')}" />
+              <label>स्क्रिप्ट (Hindi Anchor Script):</label>
+              <textarea rows="3" id="edit-script-${sIdx}">${story.script || ''}</textarea>
+              <label>Image Query (English, optional):</label>
+              <input type="text" id="edit-query-${sIdx}" value="${(story.imageQuery || '').replace(/"/g, '&quot;')}" placeholder="e.g. Patna Bihar Ranchi Jharkhand school students" />
+              <label>Source URL (Verify / Fix Link):</label>
+              <input type="url" id="edit-source-url-${sIdx}" value="${srcUrl.replace(/"/g, '&quot;')}" placeholder="https://..." />
+              <div style="display:flex;gap:8px;">
+                <button class="btn-approve active" onclick="saveStoryEdit(${sIdx})">सेव करें (Save)</button>
+                <button class="btn-util" onclick="toggleEditPanel(${sIdx})">रद्द करें</button>
+              </div>
+            </div>
+          ` : ''}
+          ${story._showFlag ? `
+            <div class="inline-panel">
+              <label>क्या गलती है? (Quick Reason चुनें + कारण लिखें):</label>
+              <div style="display:flex;flex-wrap:wrap;gap:8px;margin:4px 0 8px 0;">
+                ${FEEDBACK_REASONS.map((r) => {
+                  const checked = Array.isArray(story.feedback?.reasons) && story.feedback.reasons.includes(r);
+                  return `<label style="display:inline-flex;align-items:center;gap:4px;font-size:11px;background:#1e293b;padding:3px 7px;border-radius:4px;cursor:pointer;"><input type="checkbox" name="flag-reason-${sIdx}" value="${r}" ${checked ? 'checked' : ''} />${r}</label>`;
+                }).join('')}
+              </div>
+              <textarea rows="2" id="flag-note-${sIdx}" placeholder="सटीक गलती हिंदी या अंग्रेज़ी में लिखें...">${story.feedback?.note || story.feedbackNote || ''}</textarea>
+              <div style="display:flex;gap:8px;">
+                <button class="btn-flag active" onclick="submitStoryFlag(${sIdx})">सुधार के लिए भेजें (Save Feedback)</button>
+                <button class="btn-util" onclick="toggleFlagPanel(${sIdx})">रद्द करें</button>
+              </div>
+            </div>
+          ` : ''}
+        `;
+        root.appendChild(card);
+
+        const grid = card.querySelector(`#grid-${sIdx}`);
+        (story.scenes || []).forEach((sc, scIdx) => {
+          const opts = sc.options || [];
+          const selIdx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+          const cur = opts[selIdx];
+          const box = document.createElement('div');
+          box.className = 'scene-box' + (sc.approved ? ' approved' : '');
+          box.innerHTML = `
+            <div class="scene-img-wrap">
+              ${cur ? `<img src="${cur.file}" alt="Scene ${sc.scene_index}" />` : ''}
+              <span class="slot-pill">Scene ${sc.scene_index} (${selIdx + 1}/${opts.length || 0})</span>
+              ${cur ? `<span class="score-pill">${cur.source} · ★${cur.score}</span>` : ''}
+            </div>
+            <div class="scene-body">
+              <div class="spoken">${sc.spoken_part || ''}</div>
+              <div class="actions">
+                <button class="btn-swap" onclick="swapOption(${sIdx}, ${scIdx})">${opts.length > 1 ? 'बदलो (Swap)' : 'बदलो (1 फोटो)'}</button>
+                <button class="btn-util" onclick="triggerUpload(${sIdx}, ${scIdx})">अपलोड</button>
+                <input type="file" accept="image/*" style="display:none" id="upload-${sIdx}-${scIdx}" onchange="handleFileUpload(${sIdx}, ${scIdx}, this)" />
+                <button class="btn-approve ${sc.approved ? 'active' : ''}" onclick="toggleApprove(${sIdx}, ${scIdx})">${sc.approved ? '✓ मंज़ूर' : '✓ ठीक है'}</button>
+              </div>
+              <div class="url-inline">
+                <input type="url" id="url-input-${sIdx}-${scIdx}" placeholder="Image URL पेस्ट करें..." />
+                <button class="btn-util" onclick="pasteImageUrl(${sIdx}, ${scIdx})">सेट</button>
+              </div>
+            </div>
+          `;
+          grid.appendChild(box);
+        });
+      });
+    }
+
+    function swapOption(sIdx, scIdx) {
+      const sc = reviewData.stories[sIdx].scenes[scIdx];
+      if (!sc.options || sc.options.length <= 1) {
+        pasteImageUrl(sIdx, scIdx);
+        return;
+      }
+      sc.selected_index = ((sc.selected_index || 0) + 1) % sc.options.length;
+      sc.edited = true;
+      render();
+    }
+
+    async function pasteImageUrl(sIdx, scIdx) {
+      const inputEl = document.getElementById(`url-input-${sIdx}-${scIdx}`);
+      const url = (inputEl && inputEl.value ? inputEl.value : prompt('इस सीन के लिए नया इमेज URL पेस्ट करें (या Cancel दबाकर अपलोड बटन का उपयोग करें):') || '').trim();
+      if (!url || !url.startsWith('http')) return;
+      const sc = reviewData.stories[sIdx].scenes[scIdx];
+      if (IS_LOCAL_SERVER) {
+        try {
+          const res = await fetch('/api/fetch-url', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ url, storyIndex: sIdx, sceneIndex: scIdx })
+          });
+          const data = await res.json();
+          if (data.ok && data.localPath) {
+            sc.options.push({ file: data.localPath, source: 'manual_url', query: url, score: 10, india_context: true });
+            sc.selected_index = sc.options.length - 1;
+            sc.approved = true;
+            sc.edited = true;
+            render();
+            return;
+          }
+          alert('URL डाउनलोड नहीं हो सका: ' + (data.error || 'Unknown error'));
+        } catch (err) {
+          alert('Error: ' + err.message);
+        }
+      } else {
+        sc.options.push({ file: url, source: 'manual_url', query: url, score: 10, india_context: true });
+        sc.selected_index = sc.options.length - 1;
+        sc.approved = true;
+        sc.edited = true;
+        render();
+      }
+    }
+
+    function triggerUpload(sIdx, scIdx) {
+      const el = document.getElementById(`upload-${sIdx}-${scIdx}`);
+      if (el) el.click();
+    }
+
+    function handleFileUpload(sIdx, scIdx, inputEl) {
+      const file = inputEl.files && inputEl.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = async () => {
+        const sc = reviewData.stories[sIdx].scenes[scIdx];
+        const dataUrl = reader.result;
+        if (IS_LOCAL_SERVER) {
+          try {
+            const res = await fetch('/api/upload-image', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ storyIndex: sIdx, sceneIndex: scIdx, dataUrl })
+            });
+            const data = await res.json();
+            if (data.ok && data.localPath) {
+              sc.options.push({ file: data.localPath, source: 'manual_upload', query: 'manual', score: 10, india_context: true });
+              sc.selected_index = sc.options.length - 1;
+              sc.approved = true;
+              sc.edited = true;
+              render();
+              return;
+            }
+          } catch {}
+        }
+        sc.options.push({ file: dataUrl, source: 'manual_upload', query: 'manual', score: 10, india_context: true });
+        sc.selected_index = sc.options.length - 1;
+        sc.approved = true;
+        sc.edited = true;
+        render();
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function toggleApprove(sIdx, scIdx) {
+      const sc = reviewData.stories[sIdx].scenes[scIdx];
+      sc.approved = !sc.approved;
+      render();
+    }
+
+    function approveAllSlots() {
+      (reviewData.stories || []).forEach((s) => (s.scenes || []).forEach((sc) => { sc.approved = true; }));
+      render();
+    }
+
+    function highlightPlayingScene(sIdx, audioEl) {
+      const grid = document.getElementById(`grid-${sIdx}`);
+      if (!grid) return;
+      const boxes = [...grid.querySelectorAll('.scene-box')];
+      if (!boxes.length) return;
+      const dur = (audioEl.duration && isFinite(audioEl.duration) && audioEl.duration > 0)
+        ? audioEl.duration
+        : Number(reviewData.stories[sIdx].audioDuration || 10);
+      const activeIdx = Math.min(boxes.length - 1, Math.floor((audioEl.currentTime / dur) * boxes.length));
+      boxes.forEach((b, idx) => b.classList.toggle('playing-scene', idx === activeIdx));
+    }
+
+    function clearPlayingScene(sIdx) {
+      const grid = document.getElementById(`grid-${sIdx}`);
+      if (!grid) return;
+      grid.querySelectorAll('.scene-box').forEach((b) => b.classList.remove('playing-scene'));
+    }
+
+    function defaultManualIstTime() {
+      const plus15 = new Date(Date.now() + 15 * 60 * 1000);
+      const parts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        hour: '2-digit', minute: '2-digit', hour12: false
+      }).formatToParts(plus15).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+      return `${parts.hour}:${parts.minute}`;
+    }
+
+    function onScheduleChange() {
+      const slot = document.getElementById('schedule-slot').value;
+      const timeEl = document.getElementById('manual-ist-time');
+      if (slot === 'manual') {
+        if (!timeEl.value) timeEl.value = defaultManualIstTime();
+        timeEl.style.display = 'block';
+      } else {
+        timeEl.style.display = 'none';
+      }
+      updateIstPreview();
+    }
+
+    function getScheduledIstInfo(slot) {
+      const now = new Date();
+      const istParts = new Intl.DateTimeFormat('en-CA', {
+        timeZone: 'Asia/Kolkata',
+        year: 'numeric',
+        month: '2-digit',
+        day: '2-digit',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: false
+      }).formatToParts(now).reduce((acc, p) => { acc[p.type] = p.value; return acc; }, {});
+      if (!slot || slot === 'now') {
+        const label = now.toLocaleString('en-IN', {
+          timeZone: 'Asia/Kolkata',
+          day: '2-digit', month: 'short', year: 'numeric',
+          hour: '2-digit', minute: '2-digit', hour12: true
+        }) + ' IST (तुरंत)';
+        return { slot: 'now', label, timestampMs: Date.now() };
+      }
+      const chosenHHMM = slot === 'manual'
+        ? (document.getElementById('manual-ist-time').value || defaultManualIstTime())
+        : slot;
+      const [hh, mm] = chosenHHMM.split(':').map(Number);
+      let target = new Date(`${istParts.year}-${istParts.month}-${istParts.day}T${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}:00+05:30`);
+      if (target.getTime() <= Date.now()) {
+        target = new Date(target.getTime() + 86400000);
+      }
+      const label = target.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit', month: 'short', year: 'numeric',
+        hour: '2-digit', minute: '2-digit', hour12: true
+      }) + ' IST';
+      return { slot: slot === 'manual' ? `manual:${chosenHHMM}` : slot, label, timestampMs: target.getTime() };
+    }
+
+    function updateIstPreview() {
+      const slot = document.getElementById('schedule-slot').value;
+      const info = getScheduledIstInfo(slot);
+      document.getElementById('build-status').textContent = `प्रसारण समय (IST): ${info.label}`;
+    }
+
+    function switchTab(tab) {
+      document.getElementById('tab-btn-review').classList.toggle('active', tab === 'review');
+      document.getElementById('tab-btn-uploads').classList.toggle('active', tab === 'uploads');
+      document.getElementById('stories-container').style.display = tab === 'review' ? 'block' : 'none';
+      document.getElementById('uploads-container').style.display = tab === 'uploads' ? 'block' : 'none';
+      if (tab === 'uploads') loadUploadsList();
+    }
+
+    async function loadUploadsList() {
+      const box = document.getElementById('uploads-container');
+      box.innerHTML = '<div class="meta-line">Loading *_upload.mp4 files...</div>';
+      try {
+        const res = await fetch('/api/uploads');
+        const data = await res.json();
+        const list = data.uploads || [];
+        if (!list.length) {
+          box.innerHTML = '<div class="story-card">कोई नया *_upload.mp4 अभी तैयार नहीं है।</div>';
+          return;
+        }
+        box.innerHTML = list.map((u) => `
+          <div class="upload-card">
+            <div>
+              <div style="font-weight:700;color:#fff">${u.name}</div>
+              <div class="meta-line" style="margin:4px 0 0">${u.sizeMB} MB · ${u.modifiedIst}</div>
+            </div>
+            <div style="display:flex;gap:8px">
+              <a href="${u.downloadUrl}" download="${u.name}" style="text-decoration:none;background:#16a34a;color:#fff;padding:8px 12px;border-radius:7px;font-weight:700;font-size:12px">Download MP4</a>
+              <button class="btn-del-compact" onclick="deleteUploadItem('${u.name}')">Uploaded / Delete</button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        box.innerHTML = `<div class="story-card">Error: ${err.message}</div>`;
+      }
+    }
+
+    async function deleteUploadItem(name) {
+      const res = await fetch('/api/mark-uploaded', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ uploadFile: name })
+      });
+      const data = await res.json();
+      if (data.ok) loadUploadsList();
+    }
+
+    async function markUploaded() {
+      if (!location.protocol.startsWith('http')) return;
+      const statusEl = document.getElementById('build-status');
+      try {
+        const res = await fetch('/api/mark-uploaded', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{}' });
+        const data = await res.json();
+        statusEl.textContent = data.deleted
+          ? `✅ अपलोड पूरा — ${data.deleted} को स्टोरेज से हटा दिया गया।`
+          : 'कोई नया _upload.mp4 डिलीट करने के लिए नहीं मिला।';
+      } catch (err) {
+        statusEl.textContent = 'Error: ' + err.message;
+      }
+    }
+
+    function toggleGhTokenConfig() {
+      const p = document.getElementById('gh-token-panel');
+      if (!p) return;
+      const show = p.style.display === 'none' || !p.style.display;
+      p.style.display = show ? 'flex' : 'none';
+      if (show) {
+        const inp = document.getElementById('gh-pat-input');
+        if (inp) inp.value = localStorage.getItem('ny_gh_pat') || '';
+      }
+    }
+
+    function saveGhPat() {
+      const inp = document.getElementById('gh-pat-input');
+      const val = String(inp?.value || '').trim();
+      if (!val) return alert('Please paste a valid GitHub PAT.');
+      localStorage.setItem('ny_gh_pat', val);
+      const p = document.getElementById('gh-token-panel');
+      if (p) p.style.display = 'none';
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = '🔑 GitHub Token localStorage में सेव हो गया है।';
+    }
+
+    function clearGhPat() {
+      localStorage.removeItem('ny_gh_pat');
+      const inp = document.getElementById('gh-pat-input');
+      if (inp) inp.value = '';
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = '🔑 GitHub Token हटा दिया गया है।';
+    }
+
+    async function triggerGitHubRender() {
+      const statusEl = document.getElementById('build-status');
+      const rBtn = document.getElementById('render-github-btn');
+      let pat = (localStorage.getItem('ny_gh_pat') || '').trim();
+      if (!pat) {
+        toggleGhTokenConfig();
+        if (statusEl) statusEl.textContent = '🔑 कृपया पहले ऊपर अपना GitHub Token (workflow scope) पेस्ट करके Save Token दबाएँ।';
+        return;
+      }
+      const renderBatchDate = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+      const renderSession = getActiveSession();
+      const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
+      const slotKeyInput = (!activeSlotFilter || activeSlotFilter === 'all' || activeSlotFilter === 'auto') ? 'all_approved' : activeSlotFilter;
+      const actionsUrl = 'https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml';
+
+      if (rBtn) rBtn.disabled = true;
+      if (statusEl) statusEl.textContent = `⏳ Triggering render-and-schedule.yml on GitHub (slot=${slotKeyInput})...`;
+      try {
+        const res = await fetch('https://api.github.com/repos/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml/dispatches', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${pat}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              session: renderSession,
+              slot_key: slotKeyInput,
+              batch_date: renderBatchDate,
+              batch_id: renderBatchId
+            }
+          })
+        });
+        if (res.status === 204 || res.ok) {
+          if (statusEl) statusEl.innerHTML = `✅ Triggered on GitHub! <a href="${actionsUrl}" target="_blank" style="color:#facc15;text-decoration:underline;font-weight:700;">Open Actions Tab →</a>`;
+        } else if (res.status === 401) {
+          if (statusEl) statusEl.textContent = '❌ 401 Bad Token — GitHub Token अमान्य या एक्सपायर है।';
+        } else if (res.status === 403) {
+          if (statusEl) statusEl.textContent = '❌ 403 Missing workflow scope — PAT में Actions/workflow अनुमति नहीं है।';
+        } else if (res.status === 404) {
+          if (statusEl) statusEl.textContent = '❌ 404 Wrong workflow filename — render-and-schedule.yml नहीं मिला।';
+        } else if (res.status === 422) {
+          const detail = await res.text().catch(() => '');
+          if (statusEl) statusEl.textContent = `❌ 422 Input mismatch: ${detail.slice(0, 120)}`;
+        } else {
+          if (statusEl) statusEl.textContent = `❌ GitHub Dispatch Error (HTTP ${res.status})`;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = '❌ Network Error: ' + err.message;
+      } finally {
+        if (rBtn) rBtn.disabled = false;
+      }
+    }
+
+    async function approveAndBuild() {
+      const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'auto';
+      const voiceEngine = 'online';
+      const schedInfo = getScheduledIstInfo(slot);
+      const manifest = reviewData?.slotsManifest || [];
+      const computedSlotApprovals = { ...slotApprovalsState };
+      for (const m of manifest) {
+        const slotStories = (reviewData.stories || []).filter((s) => (s.slotKey || 'slot01') === m.slotKey);
+        if (slotStories.length && !slotStories.some((s) => s.needs_fix)) {
+          computedSlotApprovals[m.slotKey] = {
+            ...(computedSlotApprovals[m.slotKey] || {}),
+            status: 'approved',
+            batch_id: String(reviewData?.batch_id || ''),
+            session: getActiveSession(),
+            slotKey: m.slotKey,
+            approved_at: new Date().toISOString(),
+            ytTitle: m.ytTitle || reviewData?.ytTitle || '',
+            ytDescription: m.ytDescription || reviewData?.ytDescription || '',
+            ytTags: m.ytTags || reviewData?.ytTags || ''
+          };
+        }
+      }
+      slotApprovalsState = computedSlotApprovals;
+      renderSlotsControlBar();
+      const finalPayload = {
+        batch_id: String(reviewData?.batch_id || ''),
+        session: getActiveSession(),
+        approved_at: new Date().toISOString(),
+        voiceEngine,
+        scheduledTime: schedInfo.slot,
+        scheduledIst: schedInfo.label,
+        scheduledTimestampMs: schedInfo.timestampMs,
+        ytTitle: reviewData?.ytTitle || '',
+        ytDescription: reviewData?.ytDescription || '',
+        ytTags: reviewData?.ytTags || '',
+        slotApprovals: computedSlotApprovals,
+        shortApprovals: shortApprovalsState,
+        stories: (reviewData.stories || []).map((s) => ({
+          id: s.id,
+          story_id: s.story_id || String(s.id || ''),
+          script_hash: s.script_hash || reviewData?.manifest?.items?.[s.story_id || s.id]?.script_hash || '',
+          slotKey: s.slotKey || 'slot01',
+          headline: s.headline,
+          story_type: s.story_type,
+          images: (s.scenes || [])
+            .map((sc) => {
+              const opts = sc.options || [];
+              const idx = Math.min(sc.selected_index || 0, Math.max(0, opts.length - 1));
+              return opts[idx] ? opts[idx].file : null;
+            })
+            .filter(Boolean)
+        }))
+      };
+
+      const statusEl = document.getElementById('build-status');
+      const btn = document.getElementById('build-btn');
+      if (IS_LOCAL_SERVER) {
+        btn.disabled = true;
+        statusEl.textContent = 'selected_final.json सेव हो रहा है और वीडियो रेंडर शुरू हो रहा है...';
+        try {
+          const res = await fetch('/api/approve', {
+            method: 'POST',
+            headers: localAuthHeaders({ 'Content-Type': 'application/json' }),
+            body: JSON.stringify(finalPayload)
+          });
+          const data = await res.json();
+          statusEl.textContent = data.message || 'वीडियो बनना शुरू हो गया!';
+        } catch (err) {
+          statusEl.textContent = 'Error: ' + err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      } else if (location.protocol.startsWith('http')) {
+        btn.disabled = true;
+        statusEl.textContent = 'मंज़ूरी सीधे Firestore में सेव हो रही है...';
+        try {
+          await patchFirestoreFields({
+            session: getActiveSession(),
+            status: 'approved',
+            selectedFinal: finalPayload,
+            slotApprovals: computedSlotApprovals,
+            shortApprovals: shortApprovalsState,
+            approvedAt: new Date().toISOString()
+          });
+          const renderBatchDate = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+          const renderSession = getActiveSession();
+          const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
+          const renderBranch = String(reviewData?.branch || new URLSearchParams(location.search).get('branch') || 'main').trim();
+          const manualHref = `https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml`;
+          if (renderBranch === 'main') {
+            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! Auto-Render Watcher कुछ ही मिनटों में Render अपने-आप शुरू कर देगा (यह ऑटो-रेंडर तभी चलता है जब <code>auto-render-watcher.yml</code> <b>main</b> पर हो)। <a href="${manualHref}" target="_blank" style="color:#facc15;text-decoration:underline;">Manual Run: branch=${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId}</a>`;
+          } else {
+            statusEl.innerHTML = `✅ मंज़ूरी Firestore में सेव हो गई! ध्यान दें: Auto-Render Watcher तभी अपने-आप चलता है जब वह <b>main</b> ब्रांच पर हो। अभी आप <code>${renderBranch}</code> पर हैं, इसलिए Render शुरू करने के लिए Manual Steps अपनाएँ: <a href="${manualHref}" target="_blank" style="color:#facc15;text-decoration:underline;">GitHub Actions → Render and Schedule → Run workflow (Branch: ${renderBranch}, session=${renderSession}, batch_date=${renderBatchDate}, batch_id=${renderBatchId})</a>`;
+          }
+        } catch (err) {
+          statusEl.textContent = 'Firestore Error: ' + err.message;
+        } finally {
+          btn.disabled = false;
+        }
+      } else {
+        const blob = new Blob([JSON.stringify(finalPayload, null, 2)], { type: 'application/json' });
+        const a = document.createElement('a');
+        a.href = URL.createObjectURL(blob);
+        a.download = 'selected_final.json';
+        a.click();
+        statusEl.textContent = 'selected_final.json डाउनलोड हो गया! इसे E:\\news live\\ में रखकर node build-video.js चलाएँ।';
+      }
+    }
+
+    let cropModalState = null;
+
+    function openMediaCropModal(sid, idx, kind = 'story') {
+      const story = getStoryBySid(sid);
+      const items = syncStoryMediaCompat(story, sid);
+      const item = items[idx];
+      if (!item) return;
+      const modal = document.getElementById('media-crop-modal');
+      if (!modal) return;
+      const existingCrop = item.crop || { x: 0, y: 0, zoom: 1, aspect: '16:9' };
+      cropModalState = {
+        sid, idx, kind, item,
+        isVideo: item.type === 'video',
+        src: item.originalSrc || item.src,
+        x: Number(existingCrop.x || 0),
+        y: Number(existingCrop.y || 0),
+        zoom: Math.max(1, Math.min(4, Number(existingCrop.zoom || 1))),
+        aspect: existingCrop.aspect || '16:9',
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        imgEl: null
+      };
+      document.getElementById('crop-zoom-slider').value = String(cropModalState.zoom);
+      document.getElementById('crop-zoom-val').textContent = `${cropModalState.zoom.toFixed(2)}x`;
+      document.getElementById('crop-aspect-select').value = cropModalState.aspect;
+      const canvas = document.getElementById('crop-preview-canvas');
+      const vidWrap = document.getElementById('crop-video-wrap');
+      const vidEl = document.getElementById('crop-preview-video');
+      modal.style.display = 'flex';
+      if (cropModalState.isVideo) {
+        canvas.style.display = 'none';
+        vidWrap.style.display = 'block';
+        vidEl.src = cropModalState.src;
+        drawCropPreview();
+      } else {
+        vidWrap.style.display = 'none';
+        vidEl.removeAttribute('src');
+        canvas.style.display = 'block';
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (!cropModalState) return;
+          cropModalState.imgEl = img;
+          drawCropPreview();
+        };
+        img.src = cropModalState.src;
+      }
+    }
+
+    function closeMediaCropModal() {
+      const modal = document.getElementById('media-crop-modal');
+      if (modal) modal.style.display = 'none';
+      const vidEl = document.getElementById('crop-preview-video');
+      if (vidEl) { vidEl.pause(); vidEl.removeAttribute('src'); vidEl.load(); }
+      const canvas = document.getElementById('crop-preview-canvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx && ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      cropModalState = null;
+    }
+
+    function setCropAspect(aspect) {
+      if (!cropModalState) return;
+      cropModalState.aspect = aspect;
+      drawCropPreview();
+    }
+
+    function setCropZoom(val) {
+      if (!cropModalState) return;
+      cropModalState.zoom = Math.max(1, Math.min(4, Number(val) || 1));
+      document.getElementById('crop-zoom-val').textContent = `${cropModalState.zoom.toFixed(2)}x`;
+      drawCropPreview();
+    }
+
+    function resetMediaCrop() {
+      if (!cropModalState) return;
+      cropModalState.x = 0;
+      cropModalState.y = 0;
+      cropModalState.zoom = 1;
+      cropModalState.aspect = '16:9';
+      document.getElementById('crop-zoom-slider').value = '1';
+      document.getElementById('crop-zoom-val').textContent = '1.00x';
+      document.getElementById('crop-aspect-select').value = '16:9';
+      drawCropPreview();
+    }
+
+    function drawCropPreview() {
+      if (!cropModalState) return;
+      const cw = cropModalState.aspect === '1:1' ? 420 : (cropModalState.aspect === 'Free' ? 480 : 640);
+      const ch = cropModalState.aspect === '1:1' ? 420 : (cropModalState.aspect === 'Free' ? 360 : 360);
+      if (cropModalState.isVideo) {
+        const wrap = document.getElementById('crop-video-wrap');
+        const vid = document.getElementById('crop-preview-video');
+        wrap.style.width = `${cw}px`;
+        wrap.style.height = `${ch}px`;
+        const tx = (-cropModalState.x * 40).toFixed(1);
+        const ty = (-cropModalState.y * 40).toFixed(1);
+        vid.style.transform = `translate(${tx}%, ${ty}%) scale(${cropModalState.zoom})`;
+        return;
+      }
+      const canvas = document.getElementById('crop-preview-canvas');
+      if (!canvas || !cropModalState.imgEl) return;
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      const img = cropModalState.imgEl;
+      const baseScale = Math.max(cw / img.width, ch / img.height);
+      const drawW = img.width * baseScale * cropModalState.zoom;
+      const drawH = img.height * baseScale * cropModalState.zoom;
+      const maxPanX = Math.max(0, (drawW - cw) / 2);
+      const maxPanY = Math.max(0, (drawH - ch) / 2);
+      const dx = (cw - drawW) / 2 - cropModalState.x * maxPanX;
+      const dy = (ch - drawH) / 2 - cropModalState.y * maxPanY;
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+    }
+
+    async function applyMediaCrop() {
+      if (!cropModalState) return;
+      const { sid, idx, kind, item, isVideo, x, y, zoom, aspect, imgEl } = cropModalState;
+      const story = getStoryBySid(sid);
+      const items = syncStoryMediaCompat(story, sid).slice();
+      const target = items[idx];
+      if (!target) return closeMediaCropModal();
+      const cropMeta = { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)), zoom: Number(zoom.toFixed(2)), aspect };
+      if (isVideo) {
+        target.originalSrc = target.originalSrc || target.src;
+        target.crop = cropMeta;
+      } else if (imgEl) {
+        const outW = aspect === '1:1' ? 1080 : 1280;
+        const outH = aspect === '1:1' ? 1080 : (aspect === 'Free' ? 960 : 720);
+        const off = document.createElement('canvas');
+        off.width = outW;
+        off.height = outH;
+        const ctx = off.getContext('2d');
+        const baseScale = Math.max(outW / imgEl.width, outH / imgEl.height);
+        const drawW = imgEl.width * baseScale * zoom;
+        const drawH = imgEl.height * baseScale * zoom;
+        const maxPanX = Math.max(0, (drawW - outW) / 2);
+        const maxPanY = Math.max(0, (drawH - outH) / 2);
+        const dx = (outW - drawW) / 2 - x * maxPanX;
+        const dy = (outH - drawH) / 2 - y * maxPanY;
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(imgEl, dx, dy, drawW, drawH);
+        const blob = await new Promise((resolve) => off.toBlob((b) => resolve(b), 'image/jpeg', 0.82));
+        const batchId = String(reviewData?.batch_id || '').trim();
+        const storageUrl = blob ? await uploadMediaBlobToFirebaseStorage(blob, batchId, sid, 'jpg', 'image/jpeg') : '';
+        const finalSrc = storageUrl || off.toDataURL('image/jpeg', 0.82);
+        target.originalSrc = target.originalSrc || target.src;
+        target.src = finalSrc;
+        target.crop = cropMeta;
+        if (idx === 0) manualPhotosState[sid] = { batch_id: batchId, story_id: sid, kind, dataUrl: finalSrc };
+      }
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, sid);
+      }
+      await persistStoryMediaToFirestore(sid, kind, items);
+      closeMediaCropModal();
+      renderShortsReview();
+      render();
+    }
+
+    ensureFirebaseAuth();
+    setTimeout(() => { try { renderFeedbackDrawer(); } catch {} }, 300);
+  </script>
+  <button id="feedback-drawer-toggle" type="button" onclick="toggleFeedbackDrawer()" style="position:fixed;right:18px;bottom:18px;z-index:9998;background:#dc2626;color:#fff;border:2px solid #facc15;border-radius:999px;padding:10px 16px;font-weight:800;font-size:13px;cursor:pointer;box-shadow:0 6px 18px rgba(0,0,0,0.45);">
+    📝 Feedback Log (<span id="feedback-count-badge">0</span>)
+  </button>
+  <div id="feedback-drawer" style="display:none;position:fixed;right:18px;bottom:68px;width:360px;max-width:92vw;max-height:70vh;z-index:9999;background:#020617;border:2px solid #facc15;border-radius:12px;flex-direction:column;box-shadow:0 12px 32px rgba(0,0,0,0.65);overflow:hidden;">
+    <div style="display:flex;justify-content:space-between;align-items:center;padding:10px 12px;background:#0b132b;border-bottom:1px solid #1e3a8a;">
+      <strong style="color:#facc15;font-size:13px;">📝 Consolidated Feedback Log</strong>
+      <div style="display:flex;gap:6px;">
+        <button type="button" onclick="copyAllFeedbackMarkdown()" style="font-size:11px;background:#0f766e;color:#fff;border:0;border-radius:5px;padding:4px 8px;cursor:pointer;">📋 Copy All Feedback</button>
+        <button type="button" onclick="toggleFeedbackDrawer(false)" style="font-size:11px;background:#334155;color:#fff;border:0;border-radius:5px;padding:4px 8px;cursor:pointer;">✕</button>
+      </div>
+    </div>
+    <div id="feedback-drawer-body" style="padding:10px;overflow-y:auto;flex:1;"></div>
+  </div>
+  <div id="media-crop-modal" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,0.88);align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#0b132b;border:2px solid #facc15;border-radius:12px;padding:14px;max-width:700px;width:100%;display:flex;flex-direction:column;gap:10px;align-items:center;">
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:#facc15;font-size:14px;">✂️ Crop, Zoom &amp; Reposition Media</strong>
+        <button type="button" onclick="closeMediaCropModal()" style="background:#334155;color:#fff;border:0;border-radius:5px;padding:4px 9px;cursor:pointer;">✕</button>
+      </div>
+      <div style="position:relative;overflow:hidden;border:2px dashed #facc15;border-radius:8px;background:#020617;cursor:grab;touch-action:none;" id="crop-stage">
+        <canvas id="crop-preview-canvas" style="display:block;max-width:100%;height:auto;"></canvas>
+        <div id="crop-video-wrap" style="display:none;overflow:hidden;position:relative;max-width:100%;">
+          <video id="crop-preview-video" controls muted loop style="width:100%;height:100%;object-fit:cover;transform-origin:center center;"></video>
+        </div>
+      </div>
+      <div style="width:100%;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-size:12px;color:#e2e8f0;">
+        <label>Aspect:
+          <select id="crop-aspect-select" onchange="setCropAspect(this.value)" style="background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:3px 6px;">
+            <option value="16:9">16:9 (Broadcast)</option>
+            <option value="1:1">1:1 (Square)</option>
+            <option value="Free">Free</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;flex:1;min-width:180px;">Zoom:
+          <input id="crop-zoom-slider" type="range" min="1" max="4" step="0.05" value="1" oninput="setCropZoom(this.value)" style="flex:1;" />
+          <span id="crop-zoom-val">1.00x</span>
+        </label>
+        <div style="display:flex;gap:8px;">
+          <button type="button" onclick="resetMediaCrop()" style="background:#334155;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;">Reset</button>
+          <button type="button" onclick="applyMediaCrop()" style="background:#16a34a;color:#fff;border:0;border-radius:6px;padding:6px 14px;font-weight:700;cursor:pointer;">Apply Crop</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function bindCropStageEvents() {
+      const stage = document.getElementById('crop-stage');
+      if (!stage) return;
+      stage.addEventListener('pointerdown', (e) => {
+        if (!cropModalState) return;
+        cropModalState.dragging = true;
+        cropModalState.dragStartX = e.clientX;
+        cropModalState.dragStartY = e.clientY;
+        stage.setPointerCapture?.(e.pointerId);
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!cropModalState || !cropModalState.dragging) return;
+        const dx = (e.clientX - cropModalState.dragStartX) / 180;
+        const dy = (e.clientY - cropModalState.dragStartY) / 180;
+        cropModalState.dragStartX = e.clientX;
+        cropModalState.dragStartY = e.clientY;
+        cropModalState.x = Math.max(-1, Math.min(1, cropModalState.x - dx));
+        cropModalState.y = Math.max(-1, Math.min(1, cropModalState.y - dy));
+        drawCropPreview();
+      });
+      const stopDrag = () => { if (cropModalState) cropModalState.dragging = false; };
+      stage.addEventListener('pointerup', stopDrag);
+      stage.addEventListener('pointercancel', stopDrag);
+      stage.addEventListener('wheel', (e) => {
+        if (!cropModalState) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        const nextZ = Math.max(1, Math.min(4, cropModalState.zoom + delta));
+        document.getElementById('crop-zoom-slider').value = String(nextZ);
+        setCropZoom(nextZ);
+      }, { passive: false });
+    })();
+  </script>
+</body>
+</html>
