@@ -1223,7 +1223,21 @@ window.__REVIEW_DATA__ = null;
           if (sRes.ok) {
             const sJson = await sRes.json();
             if (Array.isArray(sJson.shorts)) shortsListState = sJson.shorts;
-            if (!reviewData.slotsManifest && Array.isArray(sJson.slotsManifest)) reviewData.slotsManifest = sJson.slotsManifest;
+            if (!Array.isArray(reviewData?.stories) || !reviewData.stories.length) {
+              if (Array.isArray(sJson.stories) && sJson.stories.length) {
+                reviewData = {
+                  ...sJson,
+                  ...(reviewData || {}),
+                  stories: sJson.stories,
+                  shorts: sJson.shorts || [],
+                  slotsManifest: reviewData?.slotsManifest || sJson.slotsManifest || null,
+                  title: reviewData?.title || sJson.title || 'News Yatra Review',
+                  session: sJson.session || reviewData?.session || 'afternoon',
+                  status: 'ready_for_review'
+                };
+              }
+            }
+            if (!reviewData.slotsManifest && sJson.slotsManifest) reviewData.slotsManifest = sJson.slotsManifest;
           }
         } catch {}
       }
