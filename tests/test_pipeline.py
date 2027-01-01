@@ -539,6 +539,14 @@ class TestIndicF5Core(unittest.TestCase):
         assert.strictEqual(batchMerged.get('st_a').script, 'A');
         assert.strictEqual(batchMerged.get('st_b').script, 'B');
 
+        const { stripMediaOutletNames } = require('./fetch-news');
+        const cleanedA = stripMediaOutletNames('आज तक के अनुसार पटना में आज बड़ी बैठक हुई।');
+        assert.ok(!cleanedA.includes('आज तक') && cleanedA.includes('पटना में आज बड़ी बैठक हुई'));
+        const cleanedB = stripMediaOutletNames('दैनिक भास्कर की रिपोर्ट के मुताबिक रांची में बारिश का अलर्ट है।');
+        assert.ok(!cleanedB.includes('दैनिक भास्कर') && cleanedB.includes('रांची में बारिश का अलर्ट है'));
+        const halKeep = stripMediaOutletNames('हिंदुस्तान एयरोनॉटिक्स लिमिटेड ने नया समझौता किया।');
+        assert.ok(halKeep.includes('हिंदुस्तान एयरोनॉटिक्स लिमिटेड'));
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },

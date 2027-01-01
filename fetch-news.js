@@ -868,9 +868,28 @@ function stripLeadingEnglishPrefix(str = '') {
   return str.replace(/^[A-Za-z0-9\s/.,&-]+:\s*/, '').trim();
 }
 
+const MEDIA_OUTLET_PATTERN = '(?:आज\\s*तक|Aaj\\s*Tak|दैनिक\\s*भास्कर|Dainik\\s*Bhaskar|प्रभात\\s*खबर|Prabhat\\s*Khabar|लाइव\\s*हिंदुस्तान|Live\\s*Hindustan|हिंदुस्तान\\s*टाइम्स|Hindustan\\s*Times|अमर\\s*उजाला|Amar\\s*Ujala|दैनिक\\s*जागरण|Dainik\\s*Jagran|जागरण|Jagran|नवभारत\\s*टाइम्स|Navbharat\\s*Times|एबीपी\\s*न्यूज़|ABP\\s*News|ज़ी\\s*न्यूज़|Zee\\s*News|एनडीटीवी|NDTV|इंडिया\\s*टीवी|India\\s*TV|न्यूज़\\s*18|News\\s*18|रिपब्लिक(?:\\s*भारत)?|Republic(?:\\s*Bharat)?|बीबीसी|BBC|एएनआई|ANI|पीटीआई|PTI|आईएएनएस|IANS|टाइम्स\\s*ऑफ\\s*इंडिया|Times\\s*of\\s*India|फर्स्टपोस्ट|Firstpost|द\\s*हिंदू|The\\s*Hindu|इंडियन\\s*एक्सप्रेस|Indian\\s*Express|हिंदुस्तान(?!(?:\\s*(?:एयरोनॉटिक्स|कॉपर|जिंक|पेट्रोलियम|यूनिलीवर|उर्वरक|मोटर्स|Aeronautics|Copper|Zinc|Petroleum|Unilever))))';
+
+function stripMediaOutletNames(str = '') {
+  let out = String(str || '');
+  const attrClause = new RegExp(
+    `${MEDIA_OUTLET_PATTERN}(?:\\s*न्यूज़|\\s*News)?\\s*(?:की\\s*रिपोर्ट\\s*(?:के\\s*(?:मुताबिक|अनुसार))?|पर\\s*छपी\\s*रिपोर्ट\\s*(?:के\\s*(?:मुताबिक|अनुसार))?|के\\s*(?:मुताबिक|अनुसार)|ने\\s*(?:बताया|कहा|दावा\\s*किया|रिपोर्ट\\s*किया)\\s*(?:है\\s*)?(?:कि)?)`,
+    'gi'
+  );
+  out = out.replace(attrClause, 'ताज़ा जानकारी के अनुसार');
+  const standaloneRe = new RegExp(`(?:^|[\\s,।])${MEDIA_OUTLET_PATTERN}(?=$|[\\s,।])`, 'gi');
+  out = out.replace(standaloneRe, ' ');
+  return out
+    .replace(/(?:ताज़ा\s+जानकारी\s+के\s+(?:अनुसार|मुताबिक)\s*){2,}/g, 'ताज़ा जानकारी के अनुसार ')
+    .replace(/,\s*,+/g, ',')
+    .replace(/।+/g, '।')
+    .replace(/\s*([।,])\s*/g, '$1 ')
+    .replace(/^[,\s।]+/, '')
+    .replace(/\s{2,}/g, ' ')
+    .trim();
+}
+
 function stripMetaPhrases(str = '', allowBulletinClosing = false, sourceName = '') {
-  const realSource = String(sourceName || '').trim();
-  const useSource = realSource && !/^(Google News|News Yatra|RSS|Unknown)$/i.test(realSource) ? realSource : '';
   let cleaned = (str || '')
     .replace(/Comprehensive up-to-date news coverage,?\s*aggregated from sources all over the world by Google News\.?/gi, ' ')
     .replace(/aggregated from sources all over the world by Google News\.?/gi, ' ')
@@ -883,7 +902,7 @@ function stripMetaPhrases(str = '', allowBulletinClosing = false, sourceName = '
     .replace(/(?:यह\s+)?(?:तस्वीर|खबर|बात|चीज़)?\s*(?:लोगों\s+को\s+)?बहुत\s+लुभा\s+रही\s+है[।,]?/gi, ' ')
     .replace(/(?:लोग|यूज़र्स|दर्शक)\s+(?:इसे\s+)?तलाश\s+रहे\s+हैं[।,]?/gi, ' ')
     .replace(/चर्चा\s+का\s+विषय\s+बनी\s+हुई\s+है[।,]?/gi, ' ')
-    .replace(/मीडिया\s+रिपोर्ट्स?(?:\s+के\s+मुताबिक|\s+के\s+अनुसार)?/gi, useSource ? `${useSource} के मुताबिक` : 'ताज़ा जानकारी के मुताबिक')
+    .replace(/मीडिया\s+रिपोर्ट्स?(?:\s+के\s+मुताबिक|\s+के\s+अनुसार)?/gi, 'ताज़ा जानकारी के मुताबिक')
     // Strip stray English duplicate number helpers like "thirty-one यानी"
     .replace(/\b[a-z-]+(?:\s+[a-z-]+)?\s+यानी\s+/gi, '')
     // Strip time-specific spoken intros/hours so audio stays 100% time-agnostic
@@ -937,7 +956,7 @@ function stripMetaPhrases(str = '', allowBulletinClosing = false, sourceName = '
       if (buf) finalParts.push(buf.trim());
     }
   }
-  const joined = finalParts.join('। ').trim();
+  const joined = stripMediaOutletNames(finalParts.join('। ').trim());
   return joined && !/[।.!]$/.test(joined) ? `${joined}।` : joined;
 }
 
@@ -1157,7 +1176,7 @@ STYLE & STRUCTURE RULES:
 1. Length: 60 to 90 words, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. For price/rate news (gold, silver, fuel, mandi), you MUST include concrete numbers (₹ amount, change amount, city/source) from Article Facts. If the source has very few facts, write a shorter story (do NOT pad).
 2. Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 3. For crime, deaths, and accidents: stay strictly factual and add NO tips.
-4. Simple everyday Hindi: each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never say both "हड़कंप मच गया है" and "खलबली मच गई है"). Zero literal English-to-Hindi translations, no dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं", "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. Name the real source (${options.sourceName || 'स्रोत'}) instead of saying "मीडिया रिपोर्ट्स". Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
+4. Simple everyday Hindi: each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never say both "हड़कंप मच गया है" and "खलबली मच गई है"). Zero literal English-to-Hindi translations, no dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं", "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. NO MEDIA OUTLET ATTRIBUTION RULE (MANDATORY): NEVER mention any TV channel, newspaper, news agency, or website brand name (such as आज तक, दैनिक भास्कर, प्रभात खबर, हिंदुस्तान, NDTV, ABP News, Zee News, News18, Amar Ujala, Jagran, ANI, PTI, BBC, etc.) — write neutrally in News Yatra's own voice (use "ताज़ा जानकारी के अनुसार" only if needed). Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
 5. Natural link & varied opening: Start naturally (e.g., "अब जमशेदपुर चलते हैं," or "और बोकारो से ज़रूरी खबर —") and NEVER repeat any of these already-used openings: ${JSON.stringify(avoidOpenings)}.
 6. Numbers and times MUST be written in Hindi words (e.g. दस, पंद्रह, सुबह छह बजे), NOT digits. Never write raw website URLs/domains (like sbi.bank.in — say "आधिकारिक वेबसाइट"), and never write slash codes like "01/2026" or "स्लेश" (write "एक दो हज़ार छब्बीस"). End every sentence with "।".
 7. Bulletin position:
@@ -1275,7 +1294,7 @@ STYLE & ACCURACY RULES:
 - 60 to 90 words per story, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. For price/rate news (gold, silver, fuel, mandi), you MUST include concrete numbers (₹ amount, change amount, city/source) from the source facts. Never invent dates, times, durations, causes, or official statements. If source facts are few, write a shorter story (do NOT pad).
 - Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
 - For crime, deaths, and accidents: stay strictly factual and add NO tips.
-- Each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never write both "हड़कंप मच गया है" and "खलबली मच गई है"), and avoid awkward literal translations. No dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं"), no forced question. Name the real source (from sourceName) instead of saying "मीडिया रिपोर्ट्स". Never turn clickbait question headlines into questions — write calm factual statements without "?".
+- Each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never write both "हड़कंप मच गया है" and "खलबली मच गई है"), and avoid awkward literal translations. No dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं"), no forced question. NO MEDIA OUTLET ATTRIBUTION RULE (MANDATORY): NEVER mention any TV channel, newspaper, news agency, or website brand name (आज तक, दैनिक भास्कर, प्रभात खबर, हिंदुस्तान, NDTV, ABP News, Zee News, News18, Amar Ujala, Jagran, ANI, PTI, BBC, etc.) — write neutrally in News Yatra's own voice. Never turn clickbait question headlines into questions — write calm factual statements without "?".
 - Link stories naturally and vary openings (e.g., "अब जमशेदपुर चलते हैं", "और बोकारो से ज़रूरी खबर"). NEVER repeat any opening in this list or within this batch: ${JSON.stringify(avoidOpenings)}
 - Write numbers and times in Hindi words (e.g. दस, छह बजे), NOT digits. Never write raw URLs/domains (say "आधिकारिक वेबसाइट") or slash codes/"स्लेश" (say "एक दो हज़ार छब्बीस"). End every sentence with "।".
 - Bulletin rules:
@@ -2912,6 +2931,7 @@ module.exports = {
   hasEnoughArticleDetails,
   verifyLinkMatchesStory,
   mergeBatchLlmResponsesByStoryId,
+  stripMediaOutletNames,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,
