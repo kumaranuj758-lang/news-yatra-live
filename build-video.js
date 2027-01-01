@@ -60,16 +60,30 @@ async function downloadStoryImages(images, imgsDir, prefix, workDir) {
         console.warn(`[Image Check] HTTP ${res.status} downloading ${url}`);
         continue;
       }
+      const ct = String(res.headers.get('content-type') || '').toLowerCase();
+      if (ct && !ct.startsWith('image/') && !ct.includes('octet-stream')) {
+        console.warn(`[Image Check] Non-image content-type (${ct}) skipped: ${url}`);
+        continue;
+      }
       const buf = Buffer.from(await res.arrayBuffer());
       if (buf.length <= MIN_BYTES) {
         console.warn(`[Image Check] Downloaded image <=15KB (${buf.length}B) skipped: ${url}`);
         continue;
       }
-      const extMatch = url.match(/\.(jpe?g|png|webp)/i);
-      const ext = extMatch ? extMatch[1].toLowerCase() : 'jpg';
-      const outFile = path.join(imgsDir, `${prefix}-${idx}.${ext}`);
-      fs.writeFileSync(outFile, buf);
-      localUrls.push('file:///' + outFile.replace(/\\/g, '/'));
+      const rawFile = path.join(imgsDir, `${prefix}-${idx}.raw`);
+      const outFile = path.join(imgsDir, `${prefix}-${idx}.jpg`);
+      fs.writeFileSync(rawFile, buf);
+      try {
+        execFileSync('ffmpeg', ['-y', '-i', rawFile, '-frames:v', '1', '-q:v', '2', outFile], { stdio: 'ignore' });
+        try { fs.unlinkSync(rawFile); } catch {}
+        if (fs.existsSync(outFile) && fs.statSync(outFile).size > 1024) {
+          localUrls.push('file:///' + outFile.replace(/\\/g, '/'));
+        }
+      } catch {
+        try { fs.unlinkSync(rawFile); } catch {}
+        try { fs.unlinkSync(outFile); } catch {}
+        console.warn(`[Image Check] Invalid/unreadable image skipped: ${url}`);
+      }
     } catch (err) {
       console.warn(`[Image Check] Failed downloading ${url}: ${err.message}`);
     }
@@ -192,7 +206,11 @@ async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, 
       return results.filter((r) => !r.ok).map((r) => r.u);
     }, clipConfig.stories);
     if (failedUrls.length > 0) {
-      throw new Error(`Pre-render image verification failed for ${clipName}: ${failedUrls.join(', ')}`);
+      console.warn(`[Image Check] Stripping ${failedUrls.length} failed image(s) in ${clipName}: ${failedUrls.join(', ')}`);
+      const failedSet = new Set(failedUrls);
+      clipConfig.stories.forEach((st) => {
+        if (Array.isArray(st.images)) st.images = st.images.filter((u) => !failedSet.has(u));
+      });
     }
   }
 
