@@ -228,14 +228,42 @@ async function pullApproved(fb, session, explicitDate = '') {
         for (const pDoc of pSnap.docs) {
           const pd = pDoc.data() || {};
           const sid = String(pd.story_id || '').trim();
-          const dataUrl = String(pd.dataUrl || '').trim();
-          const m = dataUrl.match(/^data:image\/[a-zA-Z0-9+.-]+;base64,(.+)$/);
-          if (!sid || !m) continue;
-          const outImg = path.join(photoDir, `${sid}.jpg`);
-          fs.writeFileSync(outImg, Buffer.from(m[1], 'base64'));
-          const relImg = path.relative(WORK_DIR, outImg).replace(/\\/g, '/');
-          merged.storyPhotos[sid] = [relImg];
-          if (bySid.has(sid)) bySid.get(sid).images = [relImg];
+          if (!sid) continue;
+          const resolvedMedia = [];
+          if (Array.isArray(pd.mediaItems) && pd.mediaItems.length) {
+            for (let mi = 0; mi < pd.mediaItems.length; mi++) {
+              const item = pd.mediaItems[mi];
+              const src = String(item?.src || '').trim();
+              if (!src) continue;
+              const m = src.match(/^data:image\/([a-zA-Z0-9+.-]+);base64,(.+)$/);
+              if (m) {
+                const ext = m[1].toLowerCase() === 'webp' ? 'webp' : 'jpg';
+                const outImg = path.join(photoDir, `${sid}_${mi}.${ext}`);
+                fs.writeFileSync(outImg, Buffer.from(m[2], 'base64'));
+                const relImg = path.relative(WORK_DIR, outImg).replace(/\\/g, '/');
+                resolvedMedia.push({ type: 'image', src: relImg, source: item.source || 'upload' });
+              } else {
+                resolvedMedia.push({ type: item.type || 'image', src, source: item.source || 'url' });
+              }
+            }
+          } else {
+            const dataUrl = String(pd.dataUrl || '').trim();
+            const m = dataUrl.match(/^data:image\/[a-zA-Z0-9+.-]+;base64,(.+)$/);
+            if (m) {
+              const outImg = path.join(photoDir, `${sid}.jpg`);
+              fs.writeFileSync(outImg, Buffer.from(m[1], 'base64'));
+              const relImg = path.relative(WORK_DIR, outImg).replace(/\\/g, '/');
+              resolvedMedia.push({ type: 'image', src: relImg, source: 'upload' });
+            }
+          }
+          if (!resolvedMedia.length) continue;
+          const imgList = resolvedMedia.filter((x) => x.type === 'image').map((x) => x.src);
+          merged.storyPhotos[sid] = imgList;
+          if (bySid.has(sid)) {
+            bySid.get(sid).mediaItems = resolvedMedia;
+            bySid.get(sid).imageUrl = imgList[0] || '';
+            bySid.get(sid).images = imgList;
+          }
         }
         merged.stories = Array.from(bySid.values());
         console.log(`Pulled ${Object.keys(merged.storyPhotos).length} manual photo(s) from Firestore for batch_id=${activeBatchId}.`);

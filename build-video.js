@@ -90,6 +90,43 @@ async function downloadStoryImages(images, imgsDir, prefix, workDir) {
   return localUrls;
 }
 
+async function downloadStoryMedia(story, imgsDir, prefix, workDir) {
+  const mediaItems = Array.isArray(story?.mediaItems) && story.mediaItems.length
+    ? story.mediaItems
+    : (Array.isArray(story?.images) && story.images.length
+      ? story.images.map((u) => ({ type: /\.(mp4|webm)(\?|$)/i.test(u) ? 'video' : 'image', src: u }))
+      : (story?.imageUrl ? [{ type: 'image', src: story.imageUrl }] : []));
+
+  const imageInputs = mediaItems.filter((m) => m && m.type !== 'video' && m.src).map((m) => m.src);
+  const localImages = await downloadStoryImages(imageInputs, imgsDir, prefix, workDir);
+  const localVideos = [];
+  for (let vi = 0; vi < mediaItems.length; vi++) {
+    const m = mediaItems[vi];
+    if (!m || m.type !== 'video' || !m.src) continue;
+    const src = String(m.src).trim();
+    if (!src.startsWith('http')) {
+      const absLocal = path.resolve(workDir, src.replace(/^file:\/\/\//, ''));
+      if (fs.existsSync(absLocal) && fs.statSync(absLocal).size > 1024) {
+        localVideos.push(absLocal);
+      }
+      continue;
+    }
+    try {
+      const res = await fetch(src, { headers: { 'User-Agent': 'Mozilla/5.0' }, signal: AbortSignal.timeout(15000) });
+      if (!res.ok) continue;
+      const buf = Buffer.from(await res.arrayBuffer());
+      if (buf.length <= 1024) continue;
+      const ext = /\.webm(\?|$)/i.test(src) ? 'webm' : 'mp4';
+      const outVid = path.join(imgsDir, `${prefix}-vid-${vi}.${ext}`);
+      fs.writeFileSync(outVid, buf);
+      localVideos.push(outVid);
+    } catch (err) {
+      console.warn(`[Video Check] Failed downloading ${src}: ${err.message}`);
+    }
+  }
+  return { localImages, localVideos };
+}
+
 async function renderClip(browser, htmlPath, sessionTitle, clipConfig, tempDir, clipName) {
   const isShorts = clipConfig.templateMode === 'shorts';
   const vpWidth = isShorts ? 1080 : 1920;
@@ -706,7 +743,7 @@ async function main() {
       console.log(`Rendering Story ${i + 1}/${stories.length} (${clipSec}s) -> "${s.headline.slice(0, 40)}..."`);
 
       const imgsDir = path.join(tempDir, 'imgs');
-      const localImages = await downloadStoryImages(s.images || [], imgsDir, `s${i + 1}`, workDir);
+      const { localImages, localVideos } = await downloadStoryMedia(s, imgsDir, `s${i + 1}`, workDir);
       const storyCopy = {
         ...s,
         images: localImages,
@@ -800,7 +837,26 @@ async function main() {
         storyMp4
       );
 
-      execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
+      if (localVideos.length > 0 && templateMode !== 'shorts') {
+        const vidRawMp4 = path.join(ctx.clipsDir, `${sid || `story_${String(i + 1).padStart(2, '0')}`}_base.mp4`);
+        ffArgs[ffArgs.length - 1] = vidRawMp4;
+        execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
+        const box = templateMode === 'upload' ? { x: 48, y: 144, w: 1180, h: 560 } : { x: 642, y: 170, w: 1230, h: 676 };
+        const vidInput = localVideos[0];
+        execFileSync(
+          'ffmpeg',
+          [
+            '-y', '-i', vidRawMp4, '-stream_loop', '-1', '-t', String(clipSec), '-i', vidInput,
+            '-filter_complex', `[1:v]scale=${box.w}:${box.h}:force_original_aspect_ratio=increase,crop=${box.w}:${box.h},fps=30,format=yuv420p[svid];[0:v][svid]overlay=${box.x}:${box.y}:shortest=1[vout]`,
+            '-map', '[vout]', '-map', '0:a:0', '-t', String(clipSec),
+            '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
+            '-c:a', 'copy', storyMp4
+          ],
+          { stdio: 'inherit' }
+        );
+      } else {
+        execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
+      }
       clipMp4s.push(storyMp4);
       if (shutterClipMp4 && i < stories.length - 1) {
         clipMp4s.push(shutterClipMp4);
@@ -857,4 +913,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildInnerBumperFfmpegArgs, buildShutterTransitionFfmpegArgs, generateShutterSlamWav, verifySlotPhotosReady };
+module.exports = { buildInnerBumperFfmpegArgs, buildShutterTransitionFfmpegArgs, generateShutterSlamWav, verifySlotPhotosReady, downloadStoryMedia };

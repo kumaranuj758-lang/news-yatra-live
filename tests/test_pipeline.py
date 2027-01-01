@@ -532,6 +532,13 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("slot-yt-tags-", review_src)
         self.assertIn("handleSlotThumbnailUpload(", review_src)
         self.assertIn("customThumbnailDataUrl", review_src)
+        self.assertIn("story.mediaItems", review_src)
+        self.assertIn("loading=\"lazy\" decoding=\"async\"", review_src)
+        self.assertIn("preload=\"none\"", review_src)
+        self.assertIn("debounceSaveEdits", review_src)
+        self.assertIn("uploadStoryMediaFiles", review_src)
+        build_src = (ROOT / "build-video.js").read_text(encoding="utf-8")
+        self.assertIn("downloadStoryMedia", build_src)
 
     def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
         fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")

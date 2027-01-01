@@ -366,12 +366,53 @@ window.__REVIEW_DATA__ = null;
   <script>
     let reviewData = null;
     let activeFilter = 'all';
-    let activeSlotFilter = 'all';
+    let activeSlotFilter = '';
     let slotApprovalsState = {};
     let slotCustomThumbsState = {};
     let shortApprovalsState = {};
     let shortsListState = [];
     let manualPhotosState = {};
+    let storyMediaState = {};
+    let editDebounceTimer = null;
+
+    function debounceSaveEdits(fn, delayMs = 350) {
+      if (editDebounceTimer) clearTimeout(editDebounceTimer);
+      editDebounceTimer = setTimeout(() => { try { fn(); } catch {} }, delayMs);
+    }
+
+    function getStoryBySid(sid) {
+      const key = String(sid || '').trim();
+      return (reviewData?.stories || []).find((s) => (s.story_id || String(s.id || '')) === key)
+        || (shortsListState || []).find((sh) => (sh.story_id || String(sh.id || '')) === key)
+        || null;
+    }
+
+    function syncStoryMediaCompat(story, sid) {
+      if (!story) return [];
+      let items = Array.isArray(story.mediaItems) ? story.mediaItems.filter((m) => m && m.src) : [];
+      if (!items.length && Array.isArray(storyMediaState[sid]) && storyMediaState[sid].length) {
+        items = storyMediaState[sid];
+      }
+      if (!items.length && manualPhotosState[sid]?.dataUrl) {
+        items = [{ type: 'image', src: manualPhotosState[sid].dataUrl, source: 'upload' }];
+      }
+      if (!items.length && story.imageUrl) {
+        items = [{ type: 'image', src: story.imageUrl, source: 'url' }];
+      }
+      if (!items.length && Array.isArray(story.images) && story.images.length) {
+        items = story.images.filter(Boolean).map((u) => ({
+          type: /\.(mp4|webm)(\?|$)/i.test(u) ? 'video' : 'image',
+          src: u,
+          source: /^https?:\/\//i.test(u) ? 'url' : 'upload'
+        }));
+      }
+      story.mediaItems = items;
+      storyMediaState[sid] = items;
+      const imgs = items.filter((m) => m.type === 'image').map((m) => m.src);
+      story.imageUrl = imgs[0] || '';
+      story.images = imgs;
+      return items;
+    }
 
     function getPhotoDocId(batchId, storyId) {
       return `${String(batchId || '').trim()}__${String(storyId || '').trim()}`;
@@ -391,11 +432,25 @@ window.__REVIEW_DATA__ = null;
           canvas.height = h;
           const ctx = canvas.getContext('2d');
           ctx.drawImage(img, 0, 0, w, h);
-          let dataUrl = canvas.toDataURL('image/jpeg', 0.72);
-          if (dataUrl.length > 720000) {
-            dataUrl = canvas.toDataURL('image/jpeg', 0.55);
-          }
-          resolve({ dataUrl, width: w, height: h, sizeBytes: Math.round((dataUrl.length * 3) / 4) });
+          const finish = (blob, mime) => {
+            const reader = new FileReader();
+            reader.onloadend = () => resolve({
+              blob,
+              mimeType: mime,
+              dataUrl: String(reader.result || ''),
+              width: w,
+              height: h,
+              sizeBytes: blob ? blob.size : 0
+            });
+            reader.readAsDataURL(blob);
+          };
+          canvas.toBlob((webpBlob) => {
+            if (webpBlob && webpBlob.size > 0 && webpBlob.size <= 650000) {
+              finish(webpBlob, 'image/webp');
+            } else {
+              canvas.toBlob((jpgBlob) => finish(jpgBlob || webpBlob, 'image/jpeg'), 'image/jpeg', 0.80);
+            }
+          }, 'image/webp', 0.80);
         };
         img.onerror = () => {
           URL.revokeObjectURL(url);
@@ -403,6 +458,165 @@ window.__REVIEW_DATA__ = null;
         };
         img.src = url;
       });
+    }
+
+    async function uploadMediaBlobToFirebaseStorage(blob, batchId, storyId, ext, mimeType) {
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken || IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return '';
+      const bucket = `${projectId}.appspot.com`;
+      const objectName = `news_yatra_media/${batchId}/${storyId}/${Date.now()}_${Math.random().toString(36).slice(2, 7)}.${ext}`;
+      try {
+        const upUrl = `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o?uploadType=media&name=${encodeURIComponent(objectName)}`;
+        const res = await fetch(upUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': mimeType, Authorization: `Bearer ${idToken}` },
+          body: blob
+        });
+        if (!res.ok) return '';
+        const meta = await res.json();
+        const token = meta?.downloadTokens ? `&token=${encodeURIComponent(meta.downloadTokens)}` : '';
+        return `https://firebasestorage.googleapis.com/v0/b/${encodeURIComponent(bucket)}/o/${encodeURIComponent(objectName)}?alt=media${token}`;
+      } catch {
+        return '';
+      }
+    }
+
+    async function persistStoryMediaToFirestore(storyId, kind, items) {
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || IS_LOCAL_SERVER || !location.protocol.startsWith('http')) return;
+      const projectId = reviewData?.firebaseProjectId || 'news-yatra-live';
+      const idToken = (sessionStorage.getItem('ny_fb_id_token') || '').trim();
+      if (!idToken) return;
+      const docId = getPhotoDocId(batchId, storyId);
+      const firstImg = items.find((m) => m.type === 'image')?.src || '';
+      await fetch(`https://firestore.googleapis.com/v1/projects/${projectId}/databases/(default)/documents/news_yatra_photos/${encodeURIComponent(docId)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${idToken}` },
+        body: JSON.stringify({
+          fields: {
+            batch_id: toFirestoreValue(batchId),
+            story_id: toFirestoreValue(storyId),
+            kind: toFirestoreValue(kind),
+            dataUrl: toFirestoreValue(firstImg.startsWith('data:') ? firstImg : ''),
+            mediaItems: toFirestoreValue(items),
+            updatedAt: toFirestoreValue(new Date().toISOString())
+          }
+        })
+      }).catch(() => {});
+    }
+
+    async function uploadStoryMediaFiles(storyId, kind, inputEl) {
+      const files = Array.from(inputEl?.files || []);
+      if (!files.length) return;
+      const batchId = String(reviewData?.batch_id || '').trim();
+      if (!batchId || !storyId) return alert('Missing batch_id or story_id');
+      const statusEl = document.getElementById('build-status');
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      for (const file of files) {
+        const isVideo = /^video\/(mp4|webm)$/i.test(file.type) || /\.(mp4|webm)$/i.test(file.name);
+        if (statusEl) statusEl.textContent = `📤 ${storyId}: ${file.name} प्रोसेस हो रहा है...`;
+        if (isVideo) {
+          const ext = file.name.toLowerCase().endsWith('.webm') ? 'webm' : 'mp4';
+          const mime = ext === 'webm' ? 'video/webm' : 'video/mp4';
+          const storageUrl = await uploadMediaBlobToFirebaseStorage(file, batchId, storyId, ext, mime);
+          const previewSrc = storageUrl || URL.createObjectURL(file);
+          items.push({ type: 'video', src: previewSrc, source: 'upload', name: file.name });
+        } else {
+          const { blob, mimeType, dataUrl } = await compressImageInBrowser(file, 1280);
+          const ext = mimeType === 'image/webp' ? 'webp' : 'jpg';
+          const storageUrl = await uploadMediaBlobToFirebaseStorage(blob, batchId, storyId, ext, mimeType);
+          const finalSrc = storageUrl || dataUrl;
+          items.push({ type: 'image', src: finalSrc, source: 'upload' });
+          manualPhotosState[storyId] = { batch_id: batchId, story_id: storyId, kind, dataUrl: finalSrc };
+        }
+      }
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, storyId);
+      } else {
+        storyMediaState[storyId] = items;
+      }
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+      if (statusEl) statusEl.textContent = `✅ ${storyId} में ${files.length} मीडिया आइटम जुड़ गए (कुल ${items.length})`;
+    }
+
+    async function addStoryMediaUrl(storyId, kind = 'story') {
+      const inp = document.getElementById(`media-url-${storyId}`);
+      const rawUrl = String(inp?.value || '').trim();
+      if (!/^https?:\/\//i.test(rawUrl)) return alert('Please paste a valid http/https image or video URL.');
+      const isVideo = /\.(mp4|webm)(\?|$)/i.test(rawUrl);
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      items.push({ type: isVideo ? 'video' : 'image', src: rawUrl, source: 'url' });
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, storyId);
+      } else {
+        storyMediaState[storyId] = items;
+      }
+      if (!isVideo) manualPhotosState[storyId] = { batch_id: String(reviewData?.batch_id || ''), story_id: storyId, kind, dataUrl: rawUrl };
+      if (inp) inp.value = '';
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+    }
+
+    async function moveStoryMediaItem(storyId, idx, dir, kind = 'story') {
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      const target = idx + dir;
+      if (target < 0 || target >= items.length) return;
+      [items[idx], items[target]] = [items[target], items[idx]];
+      if (story) { story.mediaItems = items; syncStoryMediaCompat(story, storyId); }
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      render();
+    }
+
+    async function removeStoryMediaItem(storyId, idx, kind = 'story') {
+      const story = getStoryBySid(storyId);
+      const items = syncStoryMediaCompat(story, storyId).slice();
+      items.splice(idx, 1);
+      if (story) { story.mediaItems = items; syncStoryMediaCompat(story, storyId); }
+      if (!items.length) delete manualPhotosState[storyId];
+      await persistStoryMediaToFirestore(storyId, kind, items);
+      renderShortsReview();
+      render();
+    }
+
+    function renderStoryMediaStrip(story, sid, kind = 'story') {
+      const items = syncStoryMediaCompat(story, sid);
+      const stripHtml = items.length
+        ? items.map((m, idx) => `
+            <div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;background:#020617;border:1px solid #334155;border-radius:6px;padding:4px;gap:4px;">
+              ${m.type === 'video'
+                ? `<video src="${m.src}" preload="none" controls style="width:116px;height:66px;object-fit:cover;border-radius:4px;background:#0f172a;"></video>`
+                : `<img src="${m.src}" loading="lazy" decoding="async" style="width:116px;height:66px;object-fit:cover;border-radius:4px;" />`}
+              <div style="display:flex;gap:4px;align-items:center;font-size:10px;">
+                <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, -1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Left">◀</button>
+                <span style="color:#94a3b8;">${m.type === 'video' ? '🎬' : '🖼'} ${idx + 1}</span>
+                <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, 1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Right">▶</button>
+                <button type="button" onclick="removeStoryMediaItem('${sid}', ${idx}, '${kind}')" style="background:#7f1d1d;color:#fecaca;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Remove">×</button>
+              </div>
+            </div>
+          `).join('')
+        : `<span style="font-size:12px;color:#fca5a5;">⚠️ Media missing (${sid}) — Upload photo/video or paste URL</span>`;
+      return `
+        <div style="display:flex;flex-direction:column;gap:8px;margin:8px 0;padding:8px;background:#0b132b;border-radius:6px;border:1px solid #1e3a8a;">
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">${stripHtml}</div>
+          <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+            <label style="font-size:12px;background:#1d4ed8;color:#fff;padding:5px 10px;border-radius:4px;cursor:pointer;">
+              📷/🎬 Add Photos or Videos
+              <input type="file" accept="image/*,video/mp4,video/webm" multiple style="display:none;" onchange="uploadStoryMediaFiles('${sid}', '${kind}', this)" />
+            </label>
+            <input id="media-url-${sid}" type="url" placeholder="Paste image or .mp4/.webm URL..." style="flex:1;min-width:190px;background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:12px;" />
+            <button type="button" onclick="addStoryMediaUrl('${sid}', '${kind}')" style="font-size:12px;background:#0f766e;color:#fff;border:0;padding:5px 10px;border-radius:4px;cursor:pointer;">+ Add URL</button>
+          </div>
+        </div>
+      `;
     }
 
     async function uploadManualPhoto(storyId, kind, inputEl) {
@@ -991,6 +1205,9 @@ window.__REVIEW_DATA__ = null;
       if (!bar || !grid) return;
       const manifest = reviewData?.slotsManifest || [];
       if (!manifest.length) { bar.style.display = 'none'; return; }
+      if (!activeSlotFilter && manifest[0]?.slotKey) {
+        activeSlotFilter = manifest[0].slotKey;
+      }
       bar.style.display = 'block';
       grid.style.display = 'grid';
       grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(290px, 1fr))';
@@ -1027,9 +1244,9 @@ window.__REVIEW_DATA__ = null;
                 <input type="file" accept=".jpg,.jpeg,.png,.webp" style="display:none;" onchange="handleSlotThumbnailUpload('${m.slotKey}', this)" />
               </label>
             </div>
-            <input id="slot-yt-title-${m.slotKey}" type="text" value="${slotYtTitle}" placeholder="YouTube Title..." style="width:100%;box-sizing:border-box;background:#020617;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
-            <textarea id="slot-yt-desc-${m.slotKey}" rows="2" placeholder="YouTube Description..." style="width:100%;box-sizing:border-box;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;resize:vertical;">${slotYtDesc}</textarea>
-            <input id="slot-yt-tags-${m.slotKey}" type="text" value="${slotYtTags}" placeholder="YouTube Tags (comma separated)..." style="width:100%;box-sizing:border-box;background:#020617;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
+            <input id="slot-yt-title-${m.slotKey}" type="text" value="${slotYtTitle}" placeholder="YouTube Title..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytTitle: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#fff;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
+            <textarea id="slot-yt-desc-${m.slotKey}" rows="2" placeholder="YouTube Description..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytDescription: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#e2e8f0;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;resize:vertical;">${slotYtDesc}</textarea>
+            <input id="slot-yt-tags-${m.slotKey}" type="text" value="${slotYtTags}" placeholder="YouTube Tags (comma separated)..." oninput="debounceSaveEdits(() => { slotApprovalsState['${m.slotKey}'] = { ...(slotApprovalsState['${m.slotKey}']||{}), ytTags: this.value }; })" style="width:100%;box-sizing:border-box;background:#020617;color:#cbd5e1;border:1px solid #334155;border-radius:6px;padding:6px 8px;font-size:11px;" />
             <button class="btn-approve ${st === 'approved' || st === 'ready' || st === 'rendered' ? 'active' : ''}" onclick="approveSingleSlot('${m.slotKey}')">${(st === 'ready' || st === 'rendered') ? '✅ Rendered' : st === 'approved' ? '✓ Approved' : '✓ Approve Slot'}</button>
           </div>
         `;
@@ -1080,7 +1297,7 @@ window.__REVIEW_DATA__ = null;
       if (!slotStories.length) return;
       const statusEl = document.getElementById('build-status');
       const missingPhotos = slotStories
-        .filter((s) => !s.dropped && !manualPhotosState[s.story_id || String(s.id || '')]?.dataUrl && !(Array.isArray(s.images) && s.images.length))
+        .filter((s) => !s.dropped && !syncStoryMediaCompat(s, s.story_id || String(s.id || '')).length)
         .map((s) => s.story_id || String(s.id || ''));
       if (missingPhotos.length) {
         if (statusEl) statusEl.textContent = `❌ ${slotKey} में फोटो कम हैं: [${missingPhotos.join(', ')}] — पहले हर खबर की फोटो अपलोड करें।`;
@@ -1213,8 +1430,12 @@ window.__REVIEW_DATA__ = null;
       if (pendingBanner) pendingBanner.style.display = 'none';
       const root = document.getElementById('stories-container');
       root.innerHTML = '';
+      const manifestList = reviewData?.slotsManifest || [];
+      if (!activeSlotFilter && manifestList[0]?.slotKey) {
+        activeSlotFilter = manifestList[0].slotKey;
+      }
       (reviewData.stories || []).forEach((story, sIdx) => {
-        if (activeSlotFilter !== 'all' && (story.slotKey || 'slot01') !== activeSlotFilter) return;
+        if (activeSlotFilter && activeSlotFilter !== 'all' && (story.slotKey || 'slot01') !== activeSlotFilter) return;
         const stStatus = getStoryStatus(story);
         if (activeFilter !== 'all' && stStatus !== activeFilter) return;
         const card = document.createElement('div');
@@ -1245,18 +1466,7 @@ window.__REVIEW_DATA__ = null;
           ${srcBelowHtml}
           <div class="meta-line"><strong>कौन:</strong> ${story.who} &nbsp;|&nbsp; <strong>कहाँ:</strong> ${story.where} &nbsp;|&nbsp; <strong>क्या:</strong> ${story.what}</div>
           <div class="scenes-grid" id="grid-${sIdx}"></div>
-          <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:8px 0;padding:8px;background:#0b132b;border-radius:6px;border:1px solid #1e3a8a;">
-            ${manualPhotosState[story.story_id || story.id]?.dataUrl
-              ? `<img src="${manualPhotosState[story.story_id || story.id].dataUrl}" style="width:120px;height:68px;object-fit:cover;border-radius:4px;" />`
-              : `<span style="font-size:12px;color:#fca5a5;">⚠️ Photo missing (${story.story_id || story.id})</span>`}
-            <label style="font-size:12px;background:#1d4ed8;color:#fff;padding:6px 10px;border-radius:4px;cursor:pointer;">
-              ${manualPhotosState[story.story_id || story.id]?.dataUrl ? '🔄 Replace Photo' : '📷 Upload Photo'}
-              <input type="file" accept="image/*" style="display:none;" onchange="uploadManualPhoto('${story.story_id || story.id}', 'story', this)" />
-            </label>
-            ${manualPhotosState[story.story_id || story.id]?.dataUrl
-              ? `<button class="btn-flag" onclick="deleteManualPhoto('${story.story_id || story.id}')">🗑 Delete</button>`
-              : ''}
-          </div>
+          ${renderStoryMediaStrip(story, story.story_id || String(story.id || ''), 'story')}
           ${story.audioFile ? `
             <div class="audio-panel">
               <audio id="audio-${sIdx}" controls preload="metadata" src="${story.audioFile}" ontimeupdate="highlightPlayingScene(${sIdx}, this)" onended="clearPlayingScene(${sIdx})"></audio>
