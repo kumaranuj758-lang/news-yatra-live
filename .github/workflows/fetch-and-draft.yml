@@ -6,12 +6,6 @@ permissions:
   contents: write
 
 on:
-  schedule:
-    - cron: "30 15 * * *"  # 21:00 IST -> slot01 (next day)
-    - cron: "30 21 * * *"  # 03:00 IST -> slot02 (same day)
-    - cron: "0 1 * * *"    # 06:30 IST -> slot03 & slot04 (same day)
-    - cron: "30 6 * * *"   # 12:00 IST -> slot05 (same day)
-    - cron: "30 9 * * *"   # 15:00 IST -> slot06 & slot07 (same day)
   workflow_dispatch:
     inputs:
       slot:

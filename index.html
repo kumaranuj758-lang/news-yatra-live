@@ -104,16 +104,6 @@
       letter-spacing: 2px;
     }
 
-    /* Double-Shutter Stinger Canvas (900ms) */
-    #stinger-canvas {
-      position: absolute;
-      inset: 0;
-      width: 1920px;
-      height: 1080px;
-      z-index: 150;
-      pointer-events: none;
-    }
-
     /* Top Left: News Yatra Animated Brand Badge */
     .brand-box {
       position: absolute;
@@ -590,9 +580,6 @@
       <div class="intro-tag">LIVE बुलेटिन • बिहार-झारखंड</div>
     </div>
 
-    <!-- 900ms Double-Shutter Canvas Stinger -->
-    <canvas id="stinger-canvas" width="1920" height="1080"></canvas>
-
     <!-- Top Left: News Yatra Brand -->
     <div class="brand-box">
       <div class="logo-card">
@@ -738,98 +725,6 @@
       "दुमका और देवघर के लिए नई सड़क परियोजना की घोषणा",
       "बोकारो में ट्रैफिक व्यवस्था सुधारने को नए सिग्नल"
     ];
-
-    const stingerCanvas = document.getElementById('stinger-canvas');
-    const sctx = stingerCanvas.getContext('2d');
-    let stingerRaf = null;
-
-    function playDoubleShutter(label = "बड़ी खबर") {
-      if (stingerRaf) cancelAnimationFrame(stingerRaf);
-      const DUR = 900;
-      const start = performance.now();
-      const W = 1920, H = 1080;
-
-      const sparks = Array.from({ length: 34 }, () => ({
-        x: W / 2,
-        y: Math.random() * H,
-        vx: (Math.random() - 0.5) * 26,
-        vy: (Math.random() - 0.5) * 14,
-        r: 2 + Math.random() * 5
-      }));
-
-      function easeOutCubic(x) { return 1 - Math.pow(1 - x, 3); }
-      function easeInCubic(x) { return x * x * x; }
-
-      function frame(now) {
-        const p = Math.min((now - start) / DUR, 1);
-        sctx.clearRect(0, 0, W, H);
-
-        let shutterProgress = 0;
-        if (p < 0.30) shutterProgress = easeOutCubic(p / 0.30);
-        else if (p <= 0.70) shutterProgress = 1;
-        else shutterProgress = 1 - easeInCubic((p - 0.70) / 0.30);
-
-        if (p >= 0.28 && p <= 0.72) {
-          sctx.fillStyle = '#0b1633';
-          sctx.fillRect(0, 0, W, H);
-        }
-
-        const panelW = Math.ceil(984 * shutterProgress);
-
-        const lg = sctx.createLinearGradient(0, 0, panelW, 0);
-        lg.addColorStop(0, '#061838');
-        lg.addColorStop(0.88, '#0b2e6e');
-        lg.addColorStop(1, '#dc2626');
-        sctx.fillStyle = lg;
-        sctx.fillRect(0, 0, panelW, H);
-
-        const rg = sctx.createLinearGradient(W, 0, W - panelW, 0);
-        rg.addColorStop(0, '#061838');
-        rg.addColorStop(0.88, '#0b2e6e');
-        rg.addColorStop(1, '#dc2626');
-        sctx.fillStyle = rg;
-        sctx.fillRect(W - panelW, 0, panelW, H);
-
-        if (shutterProgress > 0.85) {
-          sparks.forEach(sp => {
-            sp.x += sp.vx;
-            sp.y += sp.vy;
-            sctx.fillStyle = '#fde047';
-            sctx.beginPath();
-            sctx.arc(sp.x, sp.y, sp.r, 0, Math.PI * 2);
-            sctx.fill();
-          });
-        }
-
-        if (p >= 0.22 && p <= 0.78) {
-          sctx.save();
-          sctx.translate(W / 2, H / 2);
-          sctx.fillStyle = '#b91c1c';
-          sctx.strokeStyle = '#facc15';
-          sctx.lineWidth = 6;
-          sctx.fillRect(-310, -88, 620, 176);
-          sctx.strokeRect(-310, -88, 620, 176);
-
-          sctx.fillStyle = '#fde047';
-          sctx.font = '900 72px "Noto Sans Devanagari", sans-serif';
-          sctx.textAlign = 'center';
-          sctx.textBaseline = 'middle';
-          sctx.fillText('NEWS YATRA', 0, -14);
-
-          sctx.fillStyle = '#ffffff';
-          sctx.font = '800 32px "Noto Sans Devanagari", sans-serif';
-          sctx.fillText(label, 0, 50);
-          sctx.restore();
-        }
-
-        if (p < 1) {
-          stingerRaf = requestAnimationFrame(frame);
-        } else {
-          sctx.clearRect(0, 0, W, H);
-        }
-      }
-      stingerRaf = requestAnimationFrame(frame);
-    }
 
     let stories = [];
     let scheduledTimers = [];
@@ -981,8 +876,6 @@
         scheduledTimers.push(setTimeout(() => {
           introEl.classList.add('hidden');
         }, Math.max(0, introMs - (performance.now() - t0))));
-      } else if (stories[0]) {
-        requestAnimationFrame(() => playDoubleShutter(stories[0].category || 'बड़ी खबर'));
       }
 
       stories.forEach((s, i) => {
@@ -992,10 +885,6 @@
         const stingerAt = Number(prev.stingerAtMs || (prev.startMs + (prev.audioMs || DEFAULT_STORY_DURATION) + 350));
         const swapAt = stingerAt + 420;
         const slotDur = s.audioMs ? Number(s.audioMs) + 350 : DEFAULT_STORY_DURATION;
-
-        scheduledTimers.push(setTimeout(() => {
-          playDoubleShutter(s.category || 'बड़ी खबर');
-        }, Math.max(0, stingerAt - (performance.now() - t0))));
 
         scheduledTimers.push(setTimeout(() => {
           renderStoryContent(s, i, slotDur);
