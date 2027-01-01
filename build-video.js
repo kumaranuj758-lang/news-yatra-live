@@ -664,6 +664,7 @@ async function main() {
   let shutterClipMp4 = '';
 
   try {
+    try {
     if (templateMode !== 'shorts' && stories.length > 1) {
       shutterClipMp4 = path.join(tempDir, 'clip-shutter.mp4');
       const bumperSlotLabel = stories[0]?.slotLabel || resolvedSlotLabel;
@@ -924,8 +925,13 @@ async function main() {
     { stdio: 'inherit' }
   );
 
-  fs.rmSync(tempDir, { recursive: true, force: true });
   console.log(`[${formatIST()}] Successfully merged final video:`, outputMp4);
+  } finally {
+    if (fs.existsSync(tempDir)) {
+      fs.rmSync(tempDir, { recursive: true, force: true });
+      console.log(`[Cleanup] Removed ${tempDir} (post-render temp files)`);
+    }
+  }
 }
 
 function verifySlotPhotosReady(stories = [], workDir = __dirname) {

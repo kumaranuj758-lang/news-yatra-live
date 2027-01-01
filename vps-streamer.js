@@ -299,18 +299,25 @@ function cleanupStrayParts(cacheDir = CACHE_DIR) {
   }
 }
 
-function cleanupOldCacheFiles(keepNames = [], cacheDir = CACHE_DIR) {
+function cleanupOldCacheFiles(keepNames = [], cacheDir = CACHE_DIR, maxAgeMs = 72 * 60 * 60 * 1000) {
   if (!fs.existsSync(cacheDir)) return;
-  const keepSet = new Set(keepNames);
+  const keepSet = new Set(['overnight_alert.mp4', ...keepNames]);
+  const nowMs = Date.now();
   for (const name of fs.readdirSync(cacheDir)) {
+    const fullPath = path.join(cacheDir, name);
     if (name.endsWith('.part')) {
-      try { fs.unlinkSync(path.join(cacheDir, name)); } catch {}
+      try {
+        fs.unlinkSync(fullPath);
+        console.log(`[Cleanup] Removed ${fullPath} (stray .part file)`);
+      } catch {}
       continue;
     }
     if (!name.endsWith('.mp4') || keepSet.has(name)) continue;
     try {
-      fs.unlinkSync(path.join(cacheDir, name));
-      console.log(`[Cache Cleanup] Deleted old video: ${name}`);
+      const stat = fs.statSync(fullPath);
+      if ((nowMs - stat.mtimeMs) < maxAgeMs) continue;
+      fs.unlinkSync(fullPath);
+      console.log(`[Cleanup] Removed ${fullPath} (>72h expired)`);
     } catch {}
   }
 }

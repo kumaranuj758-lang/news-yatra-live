@@ -312,6 +312,44 @@ def build_overnight_replay_plan(clips, ist_date, ist_hour):
     }
 
 
+def cleanup_expired_queue_files(queue_dir, queue_items, current_slot_path=None, max_age_hours=72, now_ms=None):
+    """Safely remove expired (>72h) queue MP4/temp files without touching active, queued, or overnight_alert.mp4."""
+    if not queue_dir or not os.path.isdir(queue_dir):
+        return []
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    cutoff_sec = (now_ms / 1000.0) - (max_age_hours * 3600)
+    protected = {"overnight_alert.mp4"}
+    for it in (queue_items or []):
+        if isinstance(it, dict):
+            asset = str(it.get("liveAssetName") or it.get("assetName") or "").strip()
+            if asset:
+                protected.add(os.path.basename(asset))
+    if current_slot_path and os.path.isfile(current_slot_path):
+        cur = load_json(current_slot_path, {})
+        if isinstance(cur, dict) and cur.get("videoPath"):
+            protected.add(os.path.basename(str(cur["videoPath"])))
+    removed = []
+    for fname in sorted(os.listdir(queue_dir)):
+        if fname in protected:
+            continue
+        if not (fname.endswith(".mp4") or fname.endswith(".part") or fname.endswith(".tmp")):
+            continue
+        fpath = os.path.join(queue_dir, fname)
+        if not os.path.isfile(fpath):
+            continue
+        try:
+            mtime = os.path.getmtime(fpath)
+            if fname.endswith((".part", ".tmp")) or mtime < cutoff_sec:
+                os.remove(fpath)
+                reason = "stray temp file" if fname.endswith((".part", ".tmp")) else f">{max_age_hours}h expired"
+                print(f"[Cleanup] Removed {fpath} ({reason})", flush=True)
+                removed.append(fpath)
+        except Exception:
+            pass
+    return removed
+
+
 def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
     if now_ms is None:
         now_ms = int(time.time() * 1000)
@@ -380,6 +418,8 @@ def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
                 }
                 save_json_atomic(state_path, played_state)
                 triggered.append(chosen["dedupKey"])
+    if triggered:
+        cleanup_expired_queue_files(queue_dir, queue_items, current_slot_path=current_slot_path, now_ms=now_ms)
     return triggered
 
 

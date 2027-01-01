@@ -1627,10 +1627,16 @@ function loadRecentStories(filePath = RECENT_STORIES_PATH, nowMs = Date.now()) {
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
     const list = Array.isArray(raw) ? raw : (Array.isArray(raw.entries) ? raw.entries : []);
-    return list.filter((e) => {
+    const kept = [];
+    for (const e of list) {
       const ts = Date.parse(e?.fetched_at || '');
-      return !Number.isFinite(ts) || (nowMs - ts) <= RECENT_WINDOW_MS;
-    });
+      if (Number.isFinite(ts) && (nowMs - ts) > RECENT_WINDOW_MS) {
+        console.log(`[Cleanup] Removed recent_stories entry ${e?.story_id || e?.canonical_url || 'unknown'} (>72h expired)`);
+        continue;
+      }
+      kept.push(e);
+    }
+    return kept;
   } catch {
     return [];
   }
@@ -1782,24 +1788,42 @@ const OVERNIGHT_WINDOW = {
 
 const CLIP_POOL_PATH = path.join(__dirname, 'data', 'clip_pool.json');
 
-function loadClipPool(filePath = CLIP_POOL_PATH) {
+function pruneExpiredClipPool(clips = [], nowMs = Date.now(), maxAgeMs = RECENT_WINDOW_MS) {
+  const kept = [];
+  for (const c of clips || []) {
+    if (!c) continue;
+    const rawTs = c.updatedAt || c.createdAt || (c.istDate ? `${c.istDate}T23:59:59+05:30` : '') || c.publishedAt || '';
+    const ts = Date.parse(rawTs);
+    if (Number.isFinite(ts) && (nowMs - ts) > maxAgeMs) {
+      console.log(`[Cleanup] Removed clip_pool entry ${c.story_id || 'unknown'} (>72h expired)`);
+      continue;
+    }
+    kept.push(c);
+  }
+  return kept;
+}
+
+function loadClipPool(filePath = CLIP_POOL_PATH, nowMs = Date.now()) {
   if (!fs.existsSync(filePath)) return [];
   try {
     const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
-    return Array.isArray(raw) ? raw : (Array.isArray(raw.clips) ? raw.clips : []);
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw.clips) ? raw.clips : []);
+    return pruneExpiredClipPool(list, nowMs);
   } catch {
     return [];
   }
 }
 
-function saveClipPool(clips = [], filePath = CLIP_POOL_PATH) {
+function saveClipPool(clips = [], filePath = CLIP_POOL_PATH, nowMs = Date.now()) {
   fs.mkdirSync(path.dirname(filePath), { recursive: true });
-  fs.writeFileSync(filePath, JSON.stringify({ updatedAt: new Date().toISOString(), clips }, null, 2) + '\n', 'utf8');
+  const pruned = pruneExpiredClipPool(clips, nowMs);
+  fs.writeFileSync(filePath, JSON.stringify({ updatedAt: new Date(nowMs).toISOString(), clips: pruned }, null, 2) + '\n', 'utf8');
 }
 
-function upsertClipPoolFromStories(stories = [], filePath = CLIP_POOL_PATH, istDate = '') {
-  const pool = loadClipPool(filePath);
+function upsertClipPoolFromStories(stories = [], filePath = CLIP_POOL_PATH, istDate = '', nowMs = Date.now()) {
+  const pool = loadClipPool(filePath, nowMs);
   const byId = new Map(pool.map((c) => [c.story_id, c]));
+  const nowIso = new Date(nowMs).toISOString();
   for (const st of stories || []) {
     const sid = String(st.story_id || st.base_story_id || '').trim();
     if (!sid) continue;
@@ -1819,11 +1843,13 @@ function upsertClipPoolFromStories(stories = [], filePath = CLIP_POOL_PATH, istD
       clipPath: st.clipPath || prev.clipPath || '',
       headline: st.headline || prev.headline || '',
       anchorScript: st.anchorScript || prev.anchorScript || '',
-      istDate: istDate || prev.istDate || ''
+      istDate: istDate || prev.istDate || '',
+      createdAt: prev.createdAt || nowIso,
+      updatedAt: nowIso
     });
   }
-  const merged = Array.from(byId.values()).slice(-500);
-  saveClipPool(merged, filePath);
+  const merged = pruneExpiredClipPool(Array.from(byId.values()), nowMs).slice(-500);
+  saveClipPool(merged, filePath, nowMs);
   return merged;
 }
 
@@ -3230,6 +3256,7 @@ module.exports = {
   loadRecentStories,
   recordRecentStories,
   loadClipPool,
+  pruneExpiredClipPool,
   pickOldClipsFromPool,
   classifyQuotaBucket,
   buildAudienceSegments,
