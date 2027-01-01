@@ -1792,11 +1792,10 @@ async function main() {
   }
   console.log(`[Feed Summary] total=${feedResults.length}, succeeded=${succeededFeeds}, failed=${failedFeeds}, raw_total=${results.length}`);
   const runLimits = resolveRunLimits();
-  const roundArg = process.argv.find((a) => a.startsWith('--round='));
-  const roundNum = roundArg ? Number(roundArg.split('=')[1]) || 0 : 0;
+  const freshRoundNum = resolveRoundNum();
   const freshReport = filterArticlesByFreshness(results, {
     runMode: runLimits.runMode || 'today_news',
-    round: roundNum
+    round: freshRoundNum
   });
   console.log(
     `[Freshness Filter] fetched=${results.length}, kept=${freshReport.kept.length}, ` +
