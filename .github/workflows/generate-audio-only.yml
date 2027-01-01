@@ -390,11 +390,14 @@ jobs:
           cp review.html "public-review/batches/${BATCH_DATE}/index.html"
           cp stories.json public-review/stories.json
           cp stories.json "public-review/batches/${BATCH_DATE}/stories.json"
-          if [ -f review_data.json ]; then
+          if [ -f review_data.json ] || [ -f stories.json ]; then
             node -e "
               const fs = require('fs');
-              const d = JSON.parse(fs.readFileSync('review_data.json', 'utf8'));
               const s = fs.existsSync('stories.json') ? JSON.parse(fs.readFileSync('stories.json', 'utf8')) : {};
+              const d = fs.existsSync('review_data.json') ? JSON.parse(fs.readFileSync('review_data.json', 'utf8')) : { ...s };
+              if ((!Array.isArray(d.stories) || !d.stories.length) && Array.isArray(s.stories)) d.stories = s.stories;
+              if ((!Array.isArray(d.shorts) || !d.shorts.length) && Array.isArray(s.shorts)) d.shorts = s.shorts;
+              if (!d.slotsManifest && s.slotsManifest) d.slotsManifest = s.slotsManifest;
               d.status = 'ready_for_review';
               d.session = '${{ steps.gate.outputs.session }}';
               d.istDate = '${BATCH_DATE}';
