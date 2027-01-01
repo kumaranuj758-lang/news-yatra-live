@@ -520,9 +520,54 @@ const DISTRICT_KEY_TO_HINDI = {
   pakur: 'पाकुड़'
 };
 
+function hasExactTerm(text = '', term = '') {
+  const t = String(text || '');
+  const k = String(term || '').trim();
+  if (!t || !k) return false;
+  const escaped = k.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+  const isAscii = /^[\x00-\x7F]+$/.test(k);
+  if (isAscii) {
+    return new RegExp(`\\b${escaped}\\b`, 'i').test(t);
+  }
+  // Hindi/Devanagari word-boundary guard (avoid matching substrings like 'आरा' in 'द्वारा' or 'हमारा')
+  const boundL = '(?:^|[\\s,।|!?;:()\\[\\]"\'«»\\-–—/])';
+  const boundR = '(?=$|[\\s,।|!?;:()\\[\\]"\'«»\\-–—/])';
+  if (k === 'गया') {
+    // Only match 'गया' as a place name, NEVER the Hindi verb 'किया गया' / 'हो गया' / 'चला गया'
+    return new RegExp(`${boundL}गया\\s*(?:जिले|जिला|शहर|में|से|को|के|की|थाना|रेलवे|एयरपोर्ट|निवासी|पुलिस|डीएम|ब्लॉक)`, 'i').test(t);
+  }
+  return new RegExp(`${boundL}${escaped}${boundR}`, 'i').test(t);
+}
+
+function validateEntityAndLocationGrounding(script = '', source = {}) {
+  const srcText = [source.headline, source.title, source.description, source.cleanDesc, source.bodyText, source.location].filter(Boolean).join(' ');
+  const outText = String(script || '');
+  const warnings = [];
+  const MAJOR_DISTRICTS = [
+    'पटना', 'रांची', 'धनबाद', 'जमशेदपुर', 'बोकारो', 'गिरिडीह', 'हज़ारीबाग', 'हजारीबाग',
+    'देवघर', 'दुमका', 'मुजफ्फरपुर', 'दरभंगा', 'भागलपुर', 'पूर्णिया', 'बेगूसराय', 'नालंदा'
+  ];
+  for (const dist of MAJOR_DISTRICTS) {
+    if (hasExactTerm(outText, dist) && !hasExactTerm(srcText, dist)) {
+      warnings.push(`ungrounded_location:${dist}`);
+    }
+  }
+  let cleaned = outText;
+  if (warnings.length) {
+    console.warn(`[Entity Guard] Flagged ${warnings.join(', ')} in script for "${String(source.headline || '').slice(0, 50)}"`);
+  }
+  return { ok: warnings.length === 0, warnings, script: cleaned };
+}
+
 function detectLocation(text = '', categoryKey = '', districtKey = '') {
   const srcText = String(text || '');
-  const lowerText = srcText.toLowerCase();
+  if (districtKey && DISTRICT_KEY_TO_HINDI[districtKey]) {
+    // If the feed itself is a dedicated district feed and its text mentions that district (or doesn't name another), trust districtKey
+    const mapped = DISTRICT_KEY_TO_HINDI[districtKey];
+    if (hasExactTerm(srcText, mapped) || hasExactTerm(srcText, districtKey.replace(/_/g, ' '))) {
+      return mapped;
+    }
+  }
   const localAreas = [
     ['हीरापुर', 'हीरापुर, धनबाद'],
     ['भूली', 'भूली, धनबाद'],
@@ -547,7 +592,7 @@ function detectLocation(text = '', categoryKey = '', districtKey = '') {
     ['नामकुम', 'नामकुम, रांची']
   ];
   for (const [k, v] of localAreas) {
-    if (srcText.includes(k)) return v;
+    if (hasExactTerm(srcText, k)) return v;
   }
   const districts = [
     ['धनबाद', 'धनबाद'], ['dhanbad', 'धनबाद'],
@@ -616,7 +661,7 @@ function detectLocation(text = '', categoryKey = '', districtKey = '') {
     ['बांका', 'बांका'], ['banka', 'बांका']
   ];
   for (const [k, v] of districts) {
-    if (lowerText.includes(k)) return v;
+    if (hasExactTerm(srcText, k)) return v;
   }
   if (districtKey && DISTRICT_KEY_TO_HINDI[districtKey]) {
     return DISTRICT_KEY_TO_HINDI[districtKey];
@@ -1015,6 +1060,8 @@ async function buildAnchorNarration(headline, description, articleBody, bullets,
     const prompt = `You are a calm neighbour explaining today's news in simple spoken Hindi for "News Yatra".
 Write ONLY from the provided source article facts. Never invent dates, times, durations, causes, or official statements.
 DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${showDateIst}" and this article's publish date (IST) is "${articleDateIst}". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if the article date matches Show Date ("${showDateIst}"); otherwise refer accurately to "${articleDateIst}" or "कल".
+LOCATION ACCURACY RULE (MANDATORY): Use ONLY the exact city/district/state explicitly written in the article (Detected Location: "${loc}"). NEVER guess, substitute, or default to another district (like Patna/Ranchi/Dhanbad) unless the article actually names it.
+NAME ACCURACY RULE (MANDATORY): Use the FULL, EXACT name of every person, leader, or character exactly as spelled in the article. NEVER shorten to half-names, invent titles, or alter spellings. If a name or location is unclear, omit it instead of guessing.
 
 Return ONLY valid JSON with these exact keys:
 {"emotion": "normal|aggressive|emotional", "script": "..."}
@@ -1115,6 +1162,8 @@ async function buildAnchorNarrationBatch(batchItems, usedOpenings = [], totalSto
   const prompt = `You are a calm neighbour explaining today's news in simple spoken Hindi for "News Yatra".
 Rewrite EACH of the ${compactInput.length} news stories below using ONLY facts from the source article. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. Never invent dates, times, durations, causes, or official statements.
 DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${resolvedShowDate}". Each story includes its exact "articleDateIST". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if "articleDateIST" matches "${resolvedShowDate}" (otherwise state "articleDateIST" or "कल" accurately).
+LOCATION ACCURACY RULE (MANDATORY): Use ONLY the exact city/district/state explicitly written in each story's headline/facts. NEVER guess, substitute, or default to another district (like Patna/Ranchi/Dhanbad) unless the article actually names it.
+NAME ACCURACY RULE (MANDATORY): Use the FULL, EXACT name of every person, leader, or character exactly as spelled in each story's headline/facts. NEVER shorten to half-names, invent titles, or alter spellings. If unclear, omit instead of guessing.
 
 Return ONLY valid JSON:
 {"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
@@ -1548,19 +1597,19 @@ const ALL_62_DISTRICTS = [
 ];
 
 function detectFocusDistrict(text = '') {
-  const t = String(text || '').toLowerCase();
-  // Bihar 38 districts
-  if (/patna|पटना/.test(t)) return 'patna';
-  if (/\bgaya\b|गया/.test(t)) return 'gaya';
-  if (/bhagalpur|भागलपुर/.test(t)) return 'bhagalpur';
-  if (/muzaffarpur|मुजफ्फरपुर/.test(t)) return 'muzaffarpur';
-  if (/darbhanga|दरभंगा/.test(t)) return 'darbhanga';
-  if (/purnia|पूर्णिया/.test(t)) return 'purnia';
-  if (/begusarai|बेगूसराय/.test(t)) return 'begusarai';
-  if (/nalanda|biharsharif|नालंदा|बिहारशरीफ/.test(t)) return 'nalanda';
-  if (/east[\s_]*champaran|motihari|पूर्वी चंपारण|मोतिहारी/.test(t)) return 'east_champaran';
-  if (/west[\s_]*champaran|bettiah|पश्चिमी चंपारण|बेतिया/.test(t)) return 'west_champaran';
-  if (/bhojpur|arrah|भोजपुर|आरा/.test(t)) return 'bhojpur';
+  const t = String(text || '');
+  // Bihar 38 districts (word-boundary / exact-term matched)
+  if (hasExactTerm(t, 'patna') || hasExactTerm(t, 'पटना')) return 'patna';
+  if (hasExactTerm(t, 'gaya') || hasExactTerm(t, 'गया')) return 'gaya';
+  if (hasExactTerm(t, 'bhagalpur') || hasExactTerm(t, 'भागलपुर')) return 'bhagalpur';
+  if (hasExactTerm(t, 'muzaffarpur') || hasExactTerm(t, 'मुजफ्फरपुर')) return 'muzaffarpur';
+  if (hasExactTerm(t, 'darbhanga') || hasExactTerm(t, 'दरभंगा')) return 'darbhanga';
+  if (hasExactTerm(t, 'purnia') || hasExactTerm(t, 'पूर्णिया')) return 'purnia';
+  if (hasExactTerm(t, 'begusarai') || hasExactTerm(t, 'बेगूसराय')) return 'begusarai';
+  if (hasExactTerm(t, 'nalanda') || hasExactTerm(t, 'biharsharif') || hasExactTerm(t, 'नालंदा') || hasExactTerm(t, 'बिहारशरीफ')) return 'nalanda';
+  if (hasExactTerm(t, 'east champaran') || hasExactTerm(t, 'motihari') || hasExactTerm(t, 'पूर्वी चंपारण') || hasExactTerm(t, 'मोतिहारी')) return 'east_champaran';
+  if (hasExactTerm(t, 'west champaran') || hasExactTerm(t, 'bettiah') || hasExactTerm(t, 'पश्चिमी चंपारण') || hasExactTerm(t, 'बेतिया')) return 'west_champaran';
+  if (hasExactTerm(t, 'bhojpur') || hasExactTerm(t, 'arrah') || hasExactTerm(t, 'भोजपुर') || hasExactTerm(t, 'आरा')) return 'bhojpur';
   if (/buxar|बक्सर/.test(t)) return 'buxar';
   if (/nawada|नवादा/.test(t)) return 'nawada';
   if (/jehanabad|जहानाबाद/.test(t)) return 'jehanabad';
@@ -1901,6 +1950,14 @@ async function main() {
     if (!isAllowedRegionalNews(fullPreview, item.categoryKey)) continue;
     if (item.categoryKey === 'national_central' && !isImportantCentralNews(fullPreview)) continue;
     if (item.categoryKey === 'entertainment_trends' && !isIndiaRelevantEntertainment(fullPreview)) continue;
+    if (item.districtKey && DISTRICT_KEY_TO_HINDI[item.districtKey]) {
+      const detectedInText = detectLocation(fullPreview, item.categoryKey, '');
+      const expectedLoc = DISTRICT_KEY_TO_HINDI[item.districtKey];
+      if (detectedInText && !['बिहार', 'झारखंड', 'बिहार-झारखंड', 'भारत', expectedLoc].includes(detectedInText) && !hasExactTerm(fullPreview, expectedLoc)) {
+        console.log(`[District Guard] Dropped mismatched story for ${item.districtKey} (detected=${detectedInText}): ${item.headline.slice(0, 60)}`);
+        continue;
+      }
+    }
 
     item.canonical_url = urlKey;
     item.story_id = computeStoryId(urlKey, item.headline, earlyCtx.istDate);
@@ -2718,6 +2775,9 @@ module.exports = {
   filterArticlesByFreshness,
   formatHindiDateIST,
   sanitizeScriptDates,
+  hasExactTerm,
+  detectLocation,
+  validateEntityAndLocationGrounding,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,

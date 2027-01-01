@@ -506,6 +506,20 @@ class TestIndicF5Core(unittest.TestCase):
         const cleanedDate = sanitizeScriptDates('आज 2027-01-01T03:30:00Z UTC को बड़ी घोषणा हुई।', { showDateIst: '1 जनवरी 2027' });
         assert.ok(cleanedDate.includes('1 जनवरी 2027') && !cleanedDate.includes('UTC'));
 
+        const { detectLocation, detectFocusDistrict, validateEntityAndLocationGrounding } = require('./fetch-news');
+        // Partial word 'गया' (verb 'किया गया') and 'आरा' (inside 'द्वारा') must NOT trigger Gaya or Bhojpur
+        assert.strictEqual(detectLocation('सरकार द्वारा नया आदेश जारी किया गया है।', 'bihar', ''), 'बिहार');
+        assert.notStrictEqual(detectFocusDistrict('सरकार द्वारा नया आदेश जारी किया गया है।'), 'gaya');
+        assert.notStrictEqual(detectFocusDistrict('सरकार द्वारा नया आदेश जारी किया गया है।'), 'bhojpur');
+        // Exact district name 'गया जिले में' DOES match Gaya
+        assert.strictEqual(detectLocation('गया जिले में आज सुबह से कोहरा छाया रहा।', 'bihar', ''), 'गया');
+        // Post-generation entity guard catches ungrounded location hallucination
+        const badGuard = validateEntityAndLocationGrounding('रांची में आज बड़ा फैसला हुआ।', { headline: 'धनबाद में कोयला खदान की जांच शुरू', location: 'धनबाद' });
+        assert.strictEqual(badGuard.ok, false);
+        assert.ok(badGuard.warnings.includes('ungrounded_location:रांची'));
+        const goodGuard = validateEntityAndLocationGrounding('जस्टिस विभु बाखरू ने धनबाद मामले में आदेश दिया।', { headline: 'जस्टिस विभु बाखरू ने धनबाद में दिया आदेश', location: 'धनबाद' });
+        assert.strictEqual(goodGuard.ok, true);
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },
