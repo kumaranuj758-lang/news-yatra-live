@@ -562,6 +562,19 @@ class TestIndicF5Core(unittest.TestCase):
         const diffEvent = isDuplicateStory({ sourceUrl: 'https://prabhatkhabar.com/patna-weather-789', headline: 'पटना में घने कोहरे के कारण स्कूल बंद करने का आदेश जारी' }, existing);
         assert.strictEqual(diffEvent.duplicate, false);
 
+        const { validateScriptGroundedInSource } = require('./fetch-news');
+        const groundedOk = validateScriptGroundedInSource(
+          'पटना में आज 15 करोड़ रुपये की सड़क योजना को मंजूरी मिली।',
+          { headline: 'पटना सड़क योजना को मंजूरी', bodyText: 'बिहार सरकार ने पटना में 15 करोड़ रुपये की नई सड़क योजना को मंजूरी दी।' }
+        );
+        assert.strictEqual(groundedOk.ok, true);
+        const groundedBad = validateScriptGroundedInSource(
+          'पटना में आज 50 करोड़ रुपये की सड़क योजना को मंजूरी मिली।',
+          { headline: 'पटना सड़क योजना को मंजूरी', bodyText: 'बिहार सरकार ने पटना में नई सड़क योजना को मंजूरी दी।' }
+        );
+        assert.strictEqual(groundedBad.ok, false);
+        assert.ok(groundedBad.ungroundedNumbers.some((x) => x.includes('50')));
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },

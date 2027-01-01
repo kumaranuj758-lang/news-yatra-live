@@ -133,7 +133,7 @@ async function callGroqSingle(groqKey, modelId, prompt, wantsJson, timeoutMs) {
   const payload = {
     model: modelId,
     messages: [{ role: 'user', content: prompt }],
-    temperature: 0.4
+    temperature: 0.1
   };
   if (wantsJson) payload.response_format = { type: 'json_object' };
   lastGroqCallAt = Date.now();
@@ -539,6 +539,48 @@ function hasExactTerm(text = '', term = '') {
   return new RegExp(`${boundL}${escaped}${boundR}`, 'i').test(t);
 }
 
+const HINDI_WORD_TO_DIGIT = {
+  'शून्य': '0', 'एक': '1', 'दो': '2', 'तीन': '3', 'चार': '4', 'पांच': '5', 'पाँच': '5', 'छह': '6', 'सात': '7', 'आठ': '8', 'नौ': '9', 'दस': '10',
+  'ग्यारह': '11', 'बारह': '12', 'तेरह': '13', 'चौदह': '14', 'पंद्रह': '15', 'सोलह': '16', 'सत्रह': '17', 'अठारह': '18', 'उन्नीस': '19', 'बीस': '20',
+  'पच्चीस': '25', 'तीस': '30', 'चालीस': '40', 'पचास': '50', 'साठ': '60', 'सत्तर': '70', 'अस्सी': '80', 'नब्बे': '90', 'सौ': '100'
+};
+
+function extractGroundingNumbers(text = '') {
+  let norm = String(text || '').replace(/,/g, '');
+  for (const [w, d] of Object.entries(HINDI_WORD_TO_DIGIT)) {
+    norm = norm.replace(new RegExp(`(?:^|[\\s।,])${w}(?=$|[\\s।,])`, 'g'), ` ${d} `);
+  }
+  const nums = new Set();
+  for (const m of norm.matchAll(/\b\d+(?:\.\d+)?\b/g)) {
+    if (Number(m[0]) >= 2) nums.add(m[0]);
+  }
+  const unitHits = [];
+  for (const m of norm.matchAll(/\b(\d+(?:\.\d+)?)\s*(करोड़|लाख|हज़ार|हजार|%|फीसदी|प्रतिशत|रुपये|बजे)\b/gi)) {
+    unitHits.push(`${m[1]} ${m[2].toLowerCase()}`);
+  }
+  return { nums, unitHits };
+}
+
+function validateScriptGroundedInSource(script = '', source = {}) {
+  const srcText = [source.headline, source.title, source.description, source.cleanDesc, source.bodyText].filter(Boolean).join(' ');
+  const srcInfo = extractGroundingNumbers(srcText);
+  const outInfo = extractGroundingNumbers(script);
+  const ungrounded = [];
+  for (const u of outInfo.unitHits) {
+    const numPart = u.split(' ')[0];
+    if (!srcInfo.nums.has(numPart)) ungrounded.push(u);
+  }
+  for (const n of outInfo.nums) {
+    if (Number(n) >= 10 && !/^202[6-9]$/.test(n) && !srcInfo.nums.has(n)) {
+      if (!ungrounded.some((u) => u.startsWith(n + ' '))) ungrounded.push(n);
+    }
+  }
+  if (ungrounded.length) {
+    console.warn(`[Fact Guard] Ungrounded number/claim [${ungrounded.join(', ')}] in script for "${String(source.headline || '').slice(0, 50)}"`);
+  }
+  return { ok: ungrounded.length === 0, ungroundedNumbers: ungrounded };
+}
+
 function validateEntityAndLocationGrounding(script = '', source = {}) {
   const srcText = [source.headline, source.title, source.description, source.cleanDesc, source.bodyText, source.location].filter(Boolean).join(' ');
   const outText = String(script || '');
@@ -814,7 +856,7 @@ Return ONLY a JSON array of numbers, e.g. [0, 2, 4, 5]`;
     const res = await callGemini(
       {
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' }
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, topP: 0.8 }
       },
       8000
     );
@@ -1159,6 +1201,7 @@ async function buildAnchorNarration(headline, description, articleBody, bullets,
   try {
     const prompt = `You are a calm neighbour explaining today's news in simple spoken Hindi for "News Yatra".
 Write ONLY from the provided source article facts. Never invent dates, times, durations, causes, or official statements.
+STRICT SOURCE-ONLY RULE (NO HALLUCINATION): Use ONLY facts, numbers, quotes, causes, and outcomes explicitly written in the provided article headline and body. NEVER invent, extrapolate, assume, or add background claims, future predictions, fake quotes, extra names, or extra numbers absent from the source text. If the source article is brief, write a shorter accurate script instead of padding.
 DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${showDateIst}" and this article's publish date (IST) is "${articleDateIst}". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if the article date matches Show Date ("${showDateIst}"); otherwise refer accurately to "${articleDateIst}" or "कल".
 LOCATION ACCURACY RULE (MANDATORY): Use ONLY the exact city/district/state explicitly written in the article (Detected Location: "${loc}"). NEVER guess, substitute, or default to another district (like Patna/Ranchi/Dhanbad) unless the article actually names it.
 NAME ACCURACY RULE (MANDATORY): Use the FULL, EXACT name of every person, leader, or character exactly as spelled in the article. NEVER shorten to half-names, invent titles, or alter spellings. If a name or location is unclear, omit it instead of guessing.
@@ -1196,7 +1239,7 @@ Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
     const res = await callGemini(
       {
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' }
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, topP: 0.8 }
       },
       15000
     );
@@ -1282,6 +1325,7 @@ async function buildAnchorNarrationBatch(batchItems, usedOpenings = [], totalSto
 
   const prompt = `You are a calm neighbour explaining today's news in simple spoken Hindi for "News Yatra".
 Rewrite EACH of the ${compactInput.length} news stories below using ONLY facts from the source article. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. Never invent dates, times, durations, causes, or official statements.
+STRICT SOURCE-ONLY RULE (NO HALLUCINATION): Use ONLY facts, numbers, quotes, causes, and outcomes explicitly written in each story's headline and facts. NEVER invent, extrapolate, assume, or add background claims, future predictions, fake quotes, extra names, or extra numbers absent from the source text. If a story's facts are brief, write a shorter accurate script instead of padding.
 DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${resolvedShowDate}". Each story includes its exact "articleDateIST". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if "articleDateIST" matches "${resolvedShowDate}" (otherwise state "articleDateIST" or "कल" accurately).
 LOCATION ACCURACY RULE (MANDATORY): Use ONLY the exact city/district/state explicitly written in each story's headline/facts. NEVER guess, substitute, or default to another district (like Patna/Ranchi/Dhanbad) unless the article actually names it.
 NAME ACCURACY RULE (MANDATORY): Use the FULL, EXACT name of every person, leader, or character exactly as spelled in each story's headline/facts. NEVER shorten to half-names, invent titles, or alter spellings. If unclear, omit instead of guessing.
@@ -1316,7 +1360,7 @@ ${JSON.stringify(compactInput)}`;
     const res = await callGemini(
       {
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' }
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, topP: 0.8 }
       },
       25000
     );
@@ -2366,6 +2410,10 @@ async function main() {
       canonicalUrl: item.canonicalUrl || item.canonical_url || item.sourceUrl,
       linkMismatch: Boolean(item.linkMismatch),
       sourceFacts: (details.bodyText || cleanDesc || '').slice(0, 1200),
+      factWarning: (() => {
+        const fc = validateScriptGroundedInSource(anchorScript, { headline: cleanHeadline, cleanDesc, bodyText: details.bodyText });
+        return fc.ok ? '' : fc.ungroundedNumbers.join(', ');
+      })(),
       publishedAt: item.publishedAt,
       ogImage: '',
       imageMode: 'manual',
@@ -2454,7 +2502,7 @@ ${JSON.stringify(digest)}`;
     const res = await callGemini(
       {
         contents: [{ parts: [{ text: prompt }] }],
-        generationConfig: { responseMimeType: 'application/json' }
+        generationConfig: { responseMimeType: 'application/json', temperature: 0.1, topP: 0.8 }
       },
       20000
     );
@@ -2528,7 +2576,7 @@ async function buildMorningSpecialStories(istDate, rssContextText) {
   let items = fallback;
   if (GEMINI_KEYS.length && !geminiExhausted) {
     try {
-      const prompt = `You are a Hindi morning-show anchor for "News Yatra". For ${showDateHindi} (${istDate}, ${dayName}, Asia/Kolkata IST), create 5 concise, authentic Hindi spoken segments (60-90 words each, NO greetings/channel promos, NO politics, NO crime, NO weather) as JSON array [{"topic":"rashifal|panchang|vaar_vishesh|festivals|shubh_names","headline":"...","script":"..."}]:
+      const prompt = `You are a Hindi morning-show anchor for "News Yatra". For ${showDateHindi} (${istDate}, ${dayName}, Asia/Kolkata IST), create 5 concise, authentic Hindi spoken segments (60-90 words each, NO greetings/channel promos, NO politics, NO crime, NO weather) as JSON array [{"topic":"rashifal|panchang|vaar_vishesh|festivals|shubh_names","headline":"...","script":"..."}]. STRICT SOURCE-ONLY RULE: Do not invent fake astrological claims or events not in context:
 1. rashifal: Today's Rashifal covering all 12 zodiac signs briefly.
 2. panchang: Today's Panchang, Tithi, Nakshatra, Shubh Muhurat & Rahukaal guidance.
 3. vaar_vishesh: ${dayName} Vaar Vishesh — what to do & strictly what to avoid today.
@@ -3016,6 +3064,7 @@ module.exports = {
   hasExactTerm,
   detectLocation,
   validateEntityAndLocationGrounding,
+  validateScriptGroundedInSource,
   isErrorOrEmptyPage,
   hasEnoughArticleDetails,
   verifyLinkMatchesStory,

@@ -1578,9 +1578,10 @@ window.__REVIEW_DATA__ = null;
         const pubText = story.publishedAt ? ` | 🕒 ${story.publishedAt}` : '';
         const srcMetaLabel = `${story.sourceName || srcDomain || 'Source'}${pubText}`;
         const mismatchBadge = story.linkMismatch ? `<span style="background:#7f1d1d;color:#fecaca;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Link Mismatch</span>` : '';
+        const factBadge = story.factWarning ? `<span style="background:#78350f;color:#fde68a;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Fact Check: ${story.factWarning}</span>` : '';
         const srcBelowHtml = /^https?:\/\//i.test(srcUrl)
           ? `<div style="font-size:12px;color:#cbd5e1;margin:6px 0;padding:6px 8px;background:#0f172a;border-radius:6px;border:1px solid #1e3a8a;display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;">
-              <div>🔗 <a href="${srcUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;font-weight:700;text-decoration:underline;">Verify on ${srcDomain || 'Source'}</a> <span style="color:#94a3b8;">(${srcMetaLabel})</span>${mismatchBadge}</div>
+              <div>🔗 <a href="${srcUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;font-weight:700;text-decoration:underline;">Verify on ${srcDomain || 'Source'}</a> <span style="color:#94a3b8;">(${srcMetaLabel})</span>${mismatchBadge}${factBadge}</div>
               <button type="button" onclick="navigator.clipboard?.writeText('${srcUrl.replace(/'/g, "\\'")}')" style="font-size:10px;background:#1e293b;color:#cbd5e1;border:1px solid #334155;border-radius:4px;padding:2px 7px;cursor:pointer;">📋 Copy Link</button>
             </div>`
           : `<div style="font-size:12px;color:#94a3b8;margin:6px 0;">📰 <strong>स्रोत:</strong> ${srcMetaLabel}${mismatchBadge}</div>`;
