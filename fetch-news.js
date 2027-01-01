@@ -2,7 +2,56 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { execFileSync } = require('child_process');
-const { resolveRunContext } = require('./ist-helper');
+const { resolveRunContext, getTargetShowDateIST } = require('./ist-helper');
+
+const HINDI_MONTHS = [
+  'जनवरी', 'फ़रवरी', 'मार्च', 'अप्रैल', 'मई', 'जून',
+  'जुलाई', 'अगस्त', 'सितंबर', 'अक्टूबर', 'नवंबर', 'दिसंबर'
+];
+
+function formatHindiDateIST(input) {
+  if (!input) return '';
+  let d;
+  if (input instanceof Date) {
+    d = input;
+  } else if (typeof input === 'number') {
+    d = new Date(input);
+  } else {
+    const raw = String(input).trim();
+    if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) {
+      d = new Date(`${raw}T06:00:00+05:30`);
+    } else {
+      d = new Date(raw);
+    }
+  }
+  if (!d || Number.isNaN(d.getTime())) return '';
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Kolkata',
+    year: 'numeric',
+    month: '2-digit',
+    day: '2-digit'
+  }).formatToParts(d);
+  const year = parts.find((p) => p.type === 'year')?.value || '';
+  const monthIdx = Number(parts.find((p) => p.type === 'month')?.value || '1') - 1;
+  const day = Number(parts.find((p) => p.type === 'day')?.value || '1');
+  const monthName = HINDI_MONTHS[monthIdx] || '';
+  return day && monthName && year ? `${day} ${monthName} ${year}` : '';
+}
+
+function sanitizeScriptDates(script = '', options = {}) {
+  let out = String(script || '');
+  const showDateIst = String(options.showDateIst || '').trim();
+  const targetYear = Number(options.targetYear || 0) || Number((showDateIst.match(/\b(20\d{2})\b/) || [])[1] || 0);
+  out = out.replace(/\b(20\d{2}-\d{2}-\d{2})T\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?Z?\b/gi, (_, isoDate) => {
+    return formatHindiDateIST(isoDate) || showDateIst || isoDate;
+  });
+  out = out.replace(/\b(20\d{2}-\d{2}-\d{2})\b/g, (isoDate) => formatHindiDateIST(isoDate) || isoDate);
+  out = out.replace(/\b(?:UTC|GMT)\b/gi, ' ').replace(/\s{2,}/g, ' ').trim();
+  if (targetYear >= 2026) {
+    out = out.replace(/\b(202[0-4])\b/g, String(targetYear));
+  }
+  return out;
+}
 const { makeStoryId, buildManifest, getItemStoryId } = require('./batch-manifest');
 const { notifyTelegram } = require('./telegram-helper');
 
@@ -953,6 +1002,8 @@ async function buildAnchorNarration(headline, description, articleBody, bullets,
     return { script: rssFallback, emotion: 'normal', aiStatus: errMsg };
   }
 
+  const showDateIst = String(options.showDateIst || formatHindiDateIST(getTargetShowDateIST(0)) || '').trim();
+  const articleDateIst = String(options.articleDateIst || formatHindiDateIST(options.publishedAt || '') || showDateIst).trim();
   const isFirst = Boolean(options.isFirst);
   const isLast = Boolean(options.isLast);
   const avoidOpenings = Array.isArray(options.usedOpenings) ? options.usedOpenings.slice(-12) : [];
@@ -963,6 +1014,7 @@ async function buildAnchorNarration(headline, description, articleBody, bullets,
   try {
     const prompt = `You are a calm neighbour explaining today's news in simple spoken Hindi for "News Yatra".
 Write ONLY from the provided source article facts. Never invent dates, times, durations, causes, or official statements.
+DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${showDateIst}" and this article's publish date (IST) is "${articleDateIst}". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if the article date matches Show Date ("${showDateIst}"); otherwise refer accurately to "${articleDateIst}" or "कल".
 
 Return ONLY valid JSON with these exact keys:
 {"emotion": "normal|aggressive|emotional", "script": "..."}
@@ -988,6 +1040,8 @@ STYLE EXAMPLE (fictional — copy the calm tone, never the facts):
 "धनबाद में आज सुबह घना कोहरा देखने को मिला। कई सड़कों पर कुछ ही दूरी तक दिखाई दे रहा था, जिससे गाड़ियाँ धीमी रफ़्तार से चलती रहीं। गाड़ी चलाते समय लाइट जलाकर रखें, और आगे वाली गाड़ी से दूरी बनाए रखें।"
 
 Location: ${loc}
+Show Date (IST): ${showDateIst}
+Article Publish Date (IST): ${articleDateIst}
 Headline: ${headline}
 Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
 
@@ -1013,12 +1067,15 @@ Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
       if (['normal', 'aggressive', 'emotional'].includes(em)) parsedEmotion = em;
       if (parsed.script) rawScript = String(parsed.script);
     } catch {}
-    const aiText = stripMetaPhrases(
-      rawScript
-        .replace(/[*_`#"]/g, '')
-        .replace(/\s+/g, ' ')
-        .trim(),
-      isLast
+    const aiText = sanitizeScriptDates(
+      stripMetaPhrases(
+        rawScript
+          .replace(/[*_`#"]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim(),
+        isLast
+      ),
+      { showDateIst, articleDateIst }
     );
     if (aiText.length > 25) {
       return { script: aiText, emotion: parsedEmotion, aiStatus: 'Gemini OK' };
@@ -1033,15 +1090,18 @@ Article Facts: ${(cleanDesc || bullets.join('। ')).slice(0, 1200)}`;
   }
 }
 
-async function buildAnchorNarrationBatch(batchItems, usedOpenings = [], totalStoriesCount = batchItems.length) {
+async function buildAnchorNarrationBatch(batchItems, usedOpenings = [], totalStoriesCount = batchItems.length, showDateIst = '') {
   const results = new Map();
   if (!Array.isArray(batchItems) || !batchItems.length) return results;
+  const resolvedShowDate = showDateIst || formatHindiDateIST(getTargetShowDateIST(0));
 
   const compactInput = batchItems.map((it) => ({
     idx: it.idx,
     position: it.idx === 0 ? 'first_in_bulletin' : (it.idx === totalStoriesCount - 1 ? 'last_in_bulletin' : 'middle'),
     slotKey: it.slotKey || '',
     slotLabel: it.slotLabel || '',
+    showDateIST: resolvedShowDate,
+    articleDateIST: it.articleDateIst || formatHindiDateIST(it.publishedAt || '') || resolvedShowDate,
     timeOfDayFraming: getTimeOfDayFraming(it.slotKey || ''),
     isCrossSlotRepeat: Boolean(it.isCrossSlotRepeat),
     avoidPreviousScript: it.isCrossSlotRepeat ? String(it.previousScript || '').slice(0, 260) : '',
@@ -1054,6 +1114,7 @@ async function buildAnchorNarrationBatch(batchItems, usedOpenings = [], totalSto
 
   const prompt = `You are a calm neighbour explaining today's news in simple spoken Hindi for "News Yatra".
 Rewrite EACH of the ${compactInput.length} news stories below using ONLY facts from the source article. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. Never invent dates, times, durations, causes, or official statements.
+DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${resolvedShowDate}". Each story includes its exact "articleDateIST". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if "articleDateIST" matches "${resolvedShowDate}" (otherwise state "articleDateIST" or "कल" accurately).
 
 Return ONLY valid JSON:
 {"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
@@ -1114,6 +1175,10 @@ ${JSON.stringify(compactInput)}`;
     const rawScript = row?.script ? String(row.script) : '';
     const aiText = stripMetaPhrases(rawScript.replace(/[*_`#"]/g, '').replace(/\s+/g, ' ').trim(), isLast);
     if (aiText.length > 25) {
+      const aiText = sanitizeScriptDates(
+        stripMetaPhrases(String(row?.script || '').trim()),
+        { showDateIst: resolvedShowDate }
+      );
       const em = String(row?.emotion || '').toLowerCase().trim();
       const emotion = ['normal', 'aggressive', 'emotional'].includes(em) ? em : 'normal';
       results.set(it.idx, { script: aiText, emotion, aiStatus: 'Gemini OK' });
@@ -1123,6 +1188,9 @@ ${JSON.stringify(compactInput)}`;
         isFirst,
         isLast,
         usedOpenings,
+        showDateIst: resolvedShowDate,
+        publishedAt: it.publishedAt,
+        articleDateIst: it.articleDateIst,
         slotKey: it.slotKey,
         slotLabel: it.slotLabel,
         isCrossSlotRepeat: it.isCrossSlotRepeat,
@@ -1927,7 +1995,7 @@ async function main() {
     for (let b = 0; b < pendingAi.length; b += 5) {
       const chunk = pendingAi.slice(b, b + 5);
       console.log(`[Batch AI Rewrite] Processing stories ${b + 1}-${b + chunk.length} of ${pendingAi.length}...`);
-      const batchRes = await buildAnchorNarrationBatch(chunk, usedOpenings, pendingAi.length);
+      const batchRes = await buildAnchorNarrationBatch(chunk, usedOpenings, pendingAi.length, formatHindiDateIST(earlyCtx.istDate));
       for (const [k, v] of batchRes.entries()) narrationByIdx.set(k, v);
     }
     if (narrationByIdx.size > 0) {
@@ -2154,6 +2222,7 @@ function isIndiaRelevantEntertainment(text = '') {
 
 async function buildMorningSpecialStories(istDate, rssContextText) {
   const dayName = new Date(`${istDate}T06:00:00+05:30`).toLocaleDateString('hi-IN', { weekday: 'long' });
+  const showDateHindi = formatHindiDateIST(istDate) || istDate;
   const fallback = [
     { topic: 'rashifal', headline: 'आज का राशिफल: मेष से मीन तक सभी 12 राशियों का हाल', script: 'आज के राशिफल में सभी बारह राशियों के लिए कार्यक्षेत्र, परिवार और स्वास्थ्य से जुड़े महत्वपूर्ण संकेत हैं। मेष, वृषभ और सिंह राशि वालों को आर्थिक मामलों में सतर्कता बरतनी होगी, जबकि कर्क, तुला और धनु राशि के लिए दिन सकारात्मक रहेगा।' },
     { topic: 'panchang', headline: `आज का पंचांग व तिथि (${dayName})`, script: `आज ${dayName} का पंचांग, शुभ मुहूर्त और राहुकाल का समय विशेष महत्व रखता है। किसी भी नए कार्य की शुरुआत अभिजीत मुहूर्त में करना शुभ माना गया है और राहुकाल के दौरान बड़े लेन-देन से बचना चाहिए।` },
@@ -2165,7 +2234,7 @@ async function buildMorningSpecialStories(istDate, rssContextText) {
   let items = fallback;
   if (GEMINI_KEYS.length && !geminiExhausted) {
     try {
-      const prompt = `You are a Hindi morning-show anchor for "News Yatra". For ${istDate} (${dayName}), create 5 concise, authentic Hindi spoken segments (60-90 words each, NO greetings/channel promos, NO politics, NO crime, NO weather) as JSON array [{"topic":"rashifal|panchang|vaar_vishesh|festivals|shubh_names","headline":"...","script":"..."}]:
+      const prompt = `You are a Hindi morning-show anchor for "News Yatra". For ${showDateHindi} (${istDate}, ${dayName}, Asia/Kolkata IST), create 5 concise, authentic Hindi spoken segments (60-90 words each, NO greetings/channel promos, NO politics, NO crime, NO weather) as JSON array [{"topic":"rashifal|panchang|vaar_vishesh|festivals|shubh_names","headline":"...","script":"..."}]:
 1. rashifal: Today's Rashifal covering all 12 zodiac signs briefly.
 2. panchang: Today's Panchang, Tithi, Nakshatra, Shubh Muhurat & Rahukaal guidance.
 3. vaar_vishesh: ${dayName} Vaar Vishesh — what to do & strictly what to avoid today.
@@ -2647,6 +2716,8 @@ module.exports = {
   loadSeenNews,
   parsePublishTimestampMs,
   filterArticlesByFreshness,
+  formatHindiDateIST,
+  sanitizeScriptDates,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,

@@ -498,6 +498,14 @@ class TestIndicF5Core(unittest.TestCase):
         assert.strictEqual(freshCheck.droppedStale.length, 2);
         assert.strictEqual(freshCheck.droppedMissingTs.length, 1);
 
+        const { getTargetShowDateIST } = require('./ist-helper');
+        const { formatHindiDateIST, sanitizeScriptDates } = require('./fetch-news');
+        assert.strictEqual(getTargetShowDateIST(1, new Date('2026-12-31T15:30:00Z')), '2027-01-01');
+        assert.strictEqual(getTargetShowDateIST(2, new Date('2026-12-31T18:45:00Z')), '2027-01-01');
+        assert.strictEqual(formatHindiDateIST('2026-12-31T20:00:00Z'), '1 जनवरी 2027');
+        const cleanedDate = sanitizeScriptDates('आज 2027-01-01T03:30:00Z UTC को बड़ी घोषणा हुई।', { showDateIst: '1 जनवरी 2027' });
+        assert.ok(cleanedDate.includes('1 जनवरी 2027') && !cleanedDate.includes('UTC'));
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },

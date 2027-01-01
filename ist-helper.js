@@ -19,6 +19,18 @@ function getISTDateStr(date = new Date()) {
   }).format(date);
 }
 
+function getTargetShowDateIST(roundNum = 0, date = new Date()) {
+  const istHour = Number(
+    date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })
+  );
+  const baseIst = getISTDateStr(date);
+  if (Number(roundNum) === 1 && istHour >= 16) {
+    const nextDay = new Date(Date.parse(`${baseIst}T12:00:00+05:30`) + 24 * 3600 * 1000);
+    return getISTDateStr(nextDay);
+  }
+  return baseIst;
+}
+
 function getSessionFromIST(mode = 'render', date = new Date()) {
   const istHour = Number(
     date.toLocaleString('en-US', { timeZone: 'Asia/Kolkata', hour: 'numeric', hour12: false })
@@ -54,7 +66,9 @@ function resolveRunContext(workDir, argv = process.argv, mode = 'render') {
   const session = SESSIONS[reqSession] ? reqSession : getSessionFromIST(mode);
 
   const dateArg = argv.find((a) => a.startsWith('--date='));
-  const istDate = dateArg ? dateArg.split('=')[1].trim() : getISTDateStr();
+  const roundArg = argv.find((a) => a.startsWith('--round='));
+  const roundNum = roundArg ? Number(roundArg.split('=')[1]) || 0 : (session === 'round1' ? 1 : 0);
+  const istDate = dateArg ? dateArg.split('=')[1].trim() : (mode === 'fetch' ? getTargetShowDateIST(roundNum) : getISTDateStr());
 
   const batchArg = argv.find((a) => a.startsWith('--batch-id='));
   const batchId = batchArg ? batchArg.split('=')[1].trim() : String(process.env.BATCH_ID || '').trim();
@@ -83,6 +97,7 @@ function resolveRunContext(workDir, argv = process.argv, mode = 'render') {
 module.exports = {
   SESSIONS,
   getISTDateStr,
+  getTargetShowDateIST,
   getSessionFromIST,
   formatIST,
   resolveRunContext
