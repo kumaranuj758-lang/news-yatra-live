@@ -21,6 +21,10 @@
     {
       "name": "Google News - Bihar Jharkhand Petrol Diesel Mandi",
       "url": "https://news.google.com/rss/search?q=Bihar+Jharkhand+Patna+Ranchi+Petrol+Diesel+Price+OR+Mandi+Bhav+Kisan+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Gold Silver LPG Petrol Rate Hindi",
+      "url": "https://news.google.com/rss/search?q=Sona+Chandi+Bhav+OR+LPG+Cylinder+Price+OR+Petrol+Diesel+Rate+Today+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi"
     }
   ],
   "bihar": [
@@ -116,11 +120,33 @@
     { "name": "PIB India", "url": "https://news.google.com/rss/search?q=site:pib.gov.in+OR+PIB+India+Cabinet+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Dainik Jagran National", "url": "https://news.google.com/rss/search?q=site:jagran.com+India+National+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Live Hindustan National", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+National+India+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
-    { "name": "Google News - Central Cabinet Parliament SC", "url": "https://news.google.com/rss/search?q=Modi+Cabinet+OR+Supreme+Court+OR+Parliament+OR+Railways+Budget+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+    { "name": "Google News - Central Cabinet Parliament SC", "url": "https://news.google.com/rss/search?q=Modi+Cabinet+OR+Supreme+Court+OR+Parliament+OR+Railways+Budget+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - India National Big News Hindi", "url": "https://news.google.com/rss/search?q=India+National+News+New+Rules+Govt+Decision+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - RBI Bank Tax EPFO New Rules", "url": "https://news.google.com/rss/search?q=RBI+OR+EPFO+OR+GST+OR+Income+Tax+OR+New+Rules+India+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "entertainment_trends": [
-    { "name": "Google News - Bollywood Trends", "url": "https://news.google.com/rss/search?q=Bollywood+News+OR+Hindi+Social+Media+Influencer+Viral+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
-    { "name": "Google News - Hollywood India Release", "url": "https://news.google.com/rss/search?q=Hollywood+Movie+India+Release+Box+Office+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
+    { "name": "Google News - Bollywood Trends", "url": "https://news.google.com/rss/search?q=Bollywood+News+OR+Hindi+Cinema+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+  ],
+  "bollywood": [
+    { "name": "Live Hindustan Bollywood", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+entertainment+bollywood+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Dainik Jagran Bollywood", "url": "https://news.google.com/rss/search?q=site:jagran.com+entertainment+bollywood+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - Bollywood Hindi", "url": "https://news.google.com/rss/search?q=Bollywood+Actor+Actress+Film+Release+Box+Office+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+  ],
+  "social_media": [
+    { "name": "Google News - Viral Social Media Hindi", "url": "https://news.google.com/rss/search?q=Viral+Video+Social+Media+Instagram+YouTube+X+Trend+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Live Hindustan Viral", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+viral+social+media+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+  ],
+  "tech_bank_upi": [
+    { "name": "Google News - Tech Bank UPI Hindi", "url": "https://news.google.com/rss/search?q=UPI+RBI+Bank+Rule+Smartphone+Cyber+Fraud+Alert+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
+  ],
+  "sports": [
+    { "name": "Google News - Cricket Sports Hindi", "url": "https://news.google.com/rss/search?q=Team+India+Cricket+IPL+Match+Sports+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+  ],
+  "education_train": [
+    { "name": "Google News - Railway Train Education", "url": "https://news.google.com/rss/search?q=Indian+Railways+Train+Cancel+Divert+OR+School+College+Exam+Bihar+Jharkhand+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
+  ],
+  "crime": [
+    { "name": "Google News - Bihar Jharkhand Crime", "url": "https://news.google.com/rss/search?q=Bihar+Jharkhand+Police+Arrest+Investigation+Crime+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "sensitiveKeywords": [
     "दुर्घटना",

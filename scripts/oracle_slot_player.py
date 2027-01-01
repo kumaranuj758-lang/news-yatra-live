@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import random
 import shlex
 import subprocess
 import sys
@@ -250,6 +251,105 @@ def find_overnight_replay_candidates(queue_items, queue_dir):
     return candidates
 
 
+OVERNIGHT_ACCENT_COLORS = ["#1E3A8A", "#7C2D12", "#064E3B", "#581C87", "#831843"]
+
+
+def _classify_overnight_bucket(clip):
+    cat = str(clip.get("category") or clip.get("bucket") or "").strip().lower()
+    state = str(clip.get("state") or "").strip().lower()
+    loc = str(clip.get("location") or "").strip().lower()
+    if any(k in cat for k in ("bollywood", "social", "entertainment", "बॉलीवुड", "सोशल")):
+        return "bollywoodSocial"
+    if "jharkhand" in state or "jharkhand" in cat or "झारखंड" in loc or "झारखंड" in cat:
+        return "jharkhand"
+    if "bihar" in state or "bihar" in cat or "बिहार" in loc or "बिहार" in cat:
+        return "bihar"
+    return "topDay"
+
+
+def build_overnight_replay_plan(clips, ist_date, ist_hour):
+    """Build deterministic hourly overnight replay plan (max 50 clips: 20 top, 15 Bihar, 10 Jharkhand, 5 Bollywood/Social)."""
+    valid_clips = [c for c in (clips or []) if isinstance(c, dict)]
+    rng = random.Random(f"{ist_date}:{int(ist_hour)}")
+    buckets = {"topDay": [], "bihar": [], "jharkhand": [], "bollywoodSocial": []}
+    for clip in valid_clips:
+        buckets[_classify_overnight_bucket(clip)].append(clip)
+    for key in buckets:
+        rng.shuffle(buckets[key])
+
+    quotas = [("topDay", 20), ("bihar", 15), ("jharkhand", 10), ("bollywoodSocial", 5)]
+    selected = []
+    used_ids = set()
+    counts = {"topDay": 0, "bihar": 0, "jharkhand": 0, "bollywoodSocial": 0}
+    for key, limit in quotas:
+        taken = buckets[key][:limit]
+        for item in taken:
+            ident = id(item)
+            if ident not in used_ids:
+                used_ids.add(ident)
+                selected.append(item)
+                counts[key] += 1
+
+    if len(selected) < 50:
+        leftover = [c for c in valid_clips if id(c) not in used_ids]
+        rng.shuffle(leftover)
+        for item in leftover:
+            if len(selected) >= 50:
+                break
+            used_ids.add(id(item))
+            selected.append(item)
+
+    display_hour = 12 if int(ist_hour) % 24 == 0 else int(ist_hour) % 24
+    hourly_banner = f"रात के {display_hour} बजे की बड़ी ख़बरें"
+    accent = OVERNIGHT_ACCENT_COLORS[int(ist_hour) % len(OVERNIGHT_ACCENT_COLORS)]
+    return {
+        "istDate": str(ist_date),
+        "istHour": int(ist_hour),
+        "hourlyBannerText": hourly_banner,
+        "frameAccentColor": accent,
+        "clips": selected,
+        "counts": counts,
+    }
+
+
+def cleanup_expired_queue_files(queue_dir, queue_items, current_slot_path=None, max_age_hours=72, now_ms=None):
+    """Safely remove expired (>72h) queue MP4/temp files without touching active, queued, or overnight_alert.mp4."""
+    if not queue_dir or not os.path.isdir(queue_dir):
+        return []
+    if now_ms is None:
+        now_ms = int(time.time() * 1000)
+    cutoff_sec = (now_ms / 1000.0) - (max_age_hours * 3600)
+    protected = {"overnight_alert.mp4"}
+    for it in (queue_items or []):
+        if isinstance(it, dict):
+            asset = str(it.get("liveAssetName") or it.get("assetName") or "").strip()
+            if asset:
+                protected.add(os.path.basename(asset))
+    if current_slot_path and os.path.isfile(current_slot_path):
+        cur = load_json(current_slot_path, {})
+        if isinstance(cur, dict) and cur.get("videoPath"):
+            protected.add(os.path.basename(str(cur["videoPath"])))
+    removed = []
+    for fname in sorted(os.listdir(queue_dir)):
+        if fname in protected:
+            continue
+        if not (fname.endswith(".mp4") or fname.endswith(".part") or fname.endswith(".tmp")):
+            continue
+        fpath = os.path.join(queue_dir, fname)
+        if not os.path.isfile(fpath):
+            continue
+        try:
+            mtime = os.path.getmtime(fpath)
+            if fname.endswith((".part", ".tmp")) or mtime < cutoff_sec:
+                os.remove(fpath)
+                reason = "stray temp file" if fname.endswith((".part", ".tmp")) else f">{max_age_hours}h expired"
+                print(f"[Cleanup] Removed {fpath} ({reason})", flush=True)
+                removed.append(fpath)
+        except Exception:
+            pass
+    return removed
+
+
 def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
     if now_ms is None:
         now_ms = int(time.time() * 1000)
@@ -279,22 +379,47 @@ def run_tick(queue_path, state_path, now_ms=None, play_cmd_template=""):
     if not triggered:
         ist_now = datetime.fromtimestamp(now_ms / 1000.0, tz=IST)
         if 0 <= ist_now.hour < 5:
+            overnight_alert = os.path.join(queue_dir, "overnight_alert.mp4")
             candidates = find_overnight_replay_candidates(queue_items, queue_dir)
+            if os.path.isfile(overnight_alert) and os.path.getsize(overnight_alert) > 0:
+                candidates.insert(0, {
+                    "dedupKey": "overnight_alert::overnight_alert.mp4",
+                    "slotKey": "overnight_alert",
+                    "batchId": "overnight_alert",
+                    "videoPath": overnight_alert,
+                    "slotStartMs": None,
+                    "slotEndMs": None,
+                    "item": {},
+                    "isOvernightReplay": True,
+                })
             if candidates:
+                plan = build_overnight_replay_plan(
+                    candidates,
+                    ist_now.strftime("%Y-%m-%d"),
+                    ist_now.hour,
+                )
+                ordered_candidates = plan["clips"] or candidates
                 replay_meta = played_state.get("__overnight_replay__") or {}
                 last_idx = int(replay_meta.get("lastIndex", -1))
-                next_idx = (last_idx + 1) % len(candidates)
-                chosen = candidates[next_idx]
+                next_idx = (last_idx + 1) % len(ordered_candidates)
+                chosen = ordered_candidates[next_idx]
+                chosen["hourlyBannerText"] = plan["hourlyBannerText"]
+                chosen["frameAccentColor"] = plan["frameAccentColor"]
                 trigger_slot(chosen, play_cmd_template=play_cmd_template, current_slot_path=current_slot_path)
                 played_state["__overnight_replay__"] = {
                     "lastIndex": next_idx,
                     "lastVideo": chosen["videoPath"],
                     "istDate": ist_now.strftime("%Y-%m-%d"),
+                    "istHour": ist_now.hour,
+                    "hourlyBannerText": plan["hourlyBannerText"],
+                    "frameAccentColor": plan["frameAccentColor"],
                     "playedAtIst": ist_now.isoformat(),
                     "playedAtMs": now_ms,
                 }
                 save_json_atomic(state_path, played_state)
                 triggered.append(chosen["dedupKey"])
+    if triggered:
+        cleanup_expired_queue_files(queue_dir, queue_items, current_slot_path=current_slot_path, now_ms=now_ms)
     return triggered
 
 

@@ -423,11 +423,79 @@ def prepare_ref_clip(src_wav: Path, emotion: str, cache_dir: Path) -> Path:
     return out_ref
 
 
+BULLETIN_PAIR_ORDER = ("slot01+slot02", "slot03+slot04", "slot05+slot06", "slot07")
+
+
+def get_bulletin_pair(slot_key: str) -> str:
+    sk = str(slot_key or "").strip().lower()
+    if sk in ("slot01", "slot02"):
+        return "slot01+slot02"
+    if sk in ("slot03", "slot04"):
+        return "slot03+slot04"
+    if sk in ("slot05", "slot06"):
+        return "slot05+slot06"
+    if sk == "slot07":
+        return "slot07"
+    return "slot07"
+
+
+def group_queue_by_bulletin_pair(queue: list[tuple[str, dict]]) -> list[tuple[str, list[tuple[str, dict]]]]:
+    buckets: dict[str, list[tuple[str, dict]]] = {p: [] for p in BULLETIN_PAIR_ORDER}
+    other: list[tuple[str, dict]] = []
+    for mp3_name, item in queue:
+        sk = str(item.get("slotKey") or "").strip().lower()
+        if sk in ("slot01", "slot02", "slot03", "slot04", "slot05", "slot06", "slot07"):
+            buckets[get_bulletin_pair(sk)].append((mp3_name, item))
+        else:
+            other.append((mp3_name, item))
+    grouped = [(p, buckets[p]) for p in BULLETIN_PAIR_ORDER if buckets[p]]
+    if other:
+        grouped.append(("extras", other))
+    return grouped
+
+
+def save_pair_progress(
+    out_dir: Path,
+    batch_id: str,
+    completed_pairs: list[str],
+    active_pair: str,
+    completed_files: list[str],
+    total_files: int,
+    hf_api=None,
+    hf_repo_id: str = "",
+    hf_prefix: str = "",
+) -> Path:
+    progress_path = out_dir / "_batch_pair_progress.json"
+    payload = {
+        "batch_id": batch_id,
+        "completedPairs": completed_pairs,
+        "activePair": active_pair,
+        "completedFilesCount": len(completed_files),
+        "totalFilesCount": int(total_files),
+        "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+    }
+    progress_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False), encoding="utf-8")
+    if hf_api and hf_repo_id and batch_id:
+        try:
+            hf_api.upload_file(
+                path_or_fileobj=str(progress_path),
+                path_in_repo=f"{hf_prefix}completed/{batch_id}/_batch_pair_progress.json",
+                repo_id=hf_repo_id,
+                repo_type="dataset",
+            )
+        except Exception as exc:
+            print(f"[Pair Checkpoint] HF upload skipped: {exc}")
+    return progress_path
+
+
 def build_synth_queue(data: dict) -> list[tuple[str, dict]]:
     stories = data.get("stories") or []
     shorts = data.get("shorts") or []
     queue: list[tuple[str, dict]] = []
     for idx, st in enumerate(stories, 1):
+        if st.get("reuseExistingClip") or st.get("isOldClip"):
+            # Do not re-synthesize audio for already-pooled old clips
+            continue
         sid = str(st.get("story_id") or "").strip()
         if sid and not sid.isdigit():
             queue.append((f"{sid}.mp3", st))
@@ -533,6 +601,8 @@ def run_batch_synthesis(
     synth_queue = build_synth_queue(stories_data)
     if not synth_queue:
         raise RuntimeError("Synthesis queue is empty (0 stories and 0 shorts).")
+    grouped_pairs = group_queue_by_bulletin_pair(synth_queue)
+    completed_pairs: list[str] = []
 
     # Always clear reference cache on every run
     shutil.rmtree(ref_cache_dir, ignore_errors=True)
@@ -729,6 +799,14 @@ def run_batch_synthesis(
         (out_dir / "manifest.json").write_text(json.dumps(manifest_obj, indent=2, ensure_ascii=False), encoding="utf-8")
 
     if should_publish_completed_latest(len(synth_queue), failed_items) and hf_api and hf_repo_id:
+        for pair_name, _pair_items in grouped_pairs:
+            if pair_name not in completed_pairs:
+                completed_pairs.append(pair_name)
+        save_pair_progress(
+            out_dir, batch_id, completed_pairs, "",
+            list(succeeded) + list(skipped_existing), len(synth_queue),
+            hf_api=hf_api, hf_repo_id=hf_repo_id, hf_prefix=hf_prefix,
+        )
         hf_api.upload_folder(
             folder_path=str(out_dir),
             path_in_repo=f"{hf_prefix}completed/{batch_id}",
