@@ -134,7 +134,8 @@
   ],
   "social_media": [
     { "name": "Google News - Viral Social Media Hindi", "url": "https://news.google.com/rss/search?q=Viral+Video+Social+Media+Instagram+YouTube+X+Trend+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
-    { "name": "Live Hindustan Viral", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+viral+social+media+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+    { "name": "Live Hindustan Viral", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+viral+social+media+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Dainik Jagran Viral Social Media", "url": "https://news.google.com/rss/search?q=site:jagran.com+viral+social+media+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "tech_bank_upi": [
     { "name": "Google News - Tech Bank UPI Hindi", "url": "https://news.google.com/rss/search?q=UPI+RBI+Bank+Rule+Smartphone+Cyber+Fraud+Alert+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
@@ -143,7 +144,9 @@
     { "name": "Google News - Cricket Sports Hindi", "url": "https://news.google.com/rss/search?q=Team+India+Cricket+IPL+Match+Sports+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "education_train": [
-    { "name": "Google News - Railway Train Education", "url": "https://news.google.com/rss/search?q=Indian+Railways+Train+Cancel+Divert+OR+School+College+Exam+Bihar+Jharkhand+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
+    { "name": "Google News - Railway Train Education", "url": "https://news.google.com/rss/search?q=Indian+Railways+Train+Cancel+Divert+OR+School+College+Exam+Bihar+Jharkhand+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - Indian Railways Train Update Hindi", "url": "https://news.google.com/rss/search?q=Indian+Railways+Train+New+Time+Table+OR+Special+Train+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - Board Exam Result Education Hindi", "url": "https://news.google.com/rss/search?q=Board+Exam+Date+OR+CBSE+OR+BSEB+OR+JAC+School+College+Hindi+when:2d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "crime": [
     { "name": "Google News - Bihar Jharkhand Crime", "url": "https://news.google.com/rss/search?q=Bihar+Jharkhand+Police+Arrest+Investigation+Crime+when:1d&hl=hi&gl=IN&ceid=IN:hi" }

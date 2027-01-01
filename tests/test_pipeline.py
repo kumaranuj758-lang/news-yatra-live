@@ -1843,6 +1843,21 @@ class ClipPoolAnd24x7RestructureTests(unittest.TestCase):
         assert.ok(seg.aajKaSawal && typeof seg.aajKaSawal.question === 'string');
         assert.ok(typeof seg.nextShowPreview === 'string' && seg.nextShowPreview.length > 0);
         assert.strictEqual(seg.subscribeReminderCount, 1);
+        // 6) Strict 50-story minimum rule for slot02..slot07 even with empty clip_pool
+        const sixtyStories = Array.from({ length: 60 }, (_, idx) => ({
+          id: `st_${idx}`,
+          story_id: `st_${idx}`,
+          headline: `बिहार झारखंड बड़ी खबर संख्या ${idx} अपडेट 2027`,
+          categoryKey: idx % 2 === 0 ? 'bihar' : 'national_central',
+          state: idx % 2 === 0 ? 'bihar' : 'national',
+          location: idx % 2 === 0 ? 'पटना' : 'नई दिल्ली',
+          anchorScript: `यह खबर नंबर ${idx} का पूरा विवरण है।`
+        }));
+        for (const sk of ['slot02', 'slot03', 'slot04', 'slot05', 'slot06', 'slot07']) {
+          const { slotMap: sm } = assignStoriesToSlots([], sixtyStories, { slotKey: sk, clipPool: [], istDate: '2027-01-01' });
+          assert.strictEqual(sm[sk].length, 50, `${sk} must always return 50 stories`);
+        }
+
         console.log('CLIP_POOL_24X7_JS_OK');
         """
         res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)

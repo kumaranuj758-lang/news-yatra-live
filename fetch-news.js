@@ -2178,9 +2178,83 @@ function assignStoriesToSlots(specialStories, generalStories, options = {}) {
         excludeIds: freshSelected.map((s) => s.story_id || s.base_story_id)
       });
       const combined = [...freshSelected, ...oldClips];
+      const primaryCount = combined.length;
+      const STRICT_SLOT_TARGET = 50;
+      const inThisSlot = new Set(combined.map((s) => getStoryIdentityKey(s)).filter(Boolean));
+      const sameSlotCats = new Set(Object.keys(quotas));
+
+      // Tier 2: Same-category fresh backfill (no repeat inside same slot)
+      if (combined.length < STRICT_SLOT_TARGET) {
+        const sameCatCands = (generalStories || []).filter((st) => {
+          const b = st.quotaBucket || classifyQuotaBucket(st);
+          const k = getStoryIdentityKey(st);
+          return k && !inThisSlot.has(k) && sameSlotCats.has(b);
+        });
+        sameCatCands.sort((a, b) => Number(usedGlobally.has(getStoryIdentityKey(a))) - Number(usedGlobally.has(getStoryIdentityKey(b))));
+        for (const cand of sameCatCands) {
+          if (combined.length >= STRICT_SLOT_TARGET) break;
+          const k = getStoryIdentityKey(cand);
+          if (!k || inThisSlot.has(k)) continue;
+          inThisSlot.add(k);
+          usedGlobally.add(k);
+          combined.push({ ...cand, isOldClip: false, isBackfill: true, sectionLabel: 'ताज़ा ख़बरें' });
+        }
+      }
+
+      // Tier 3: Cross-category fresh (Bihar/Jharkhand/National/others) + clip_pool backfill up to 50
+      if (combined.length < STRICT_SLOT_TARGET) {
+        const crossCatCands = (generalStories || []).filter((st) => {
+          const k = getStoryIdentityKey(st);
+          return k && !inThisSlot.has(k);
+        });
+        crossCatCands.sort((a, b) => Number(usedGlobally.has(getStoryIdentityKey(a))) - Number(usedGlobally.has(getStoryIdentityKey(b))));
+        for (const cand of crossCatCands) {
+          if (combined.length >= STRICT_SLOT_TARGET) break;
+          const k = getStoryIdentityKey(cand);
+          if (!k || inThisSlot.has(k)) continue;
+          inThisSlot.add(k);
+          usedGlobally.add(k);
+          combined.push({ ...cand, isOldClip: false, isBackfill: true, sectionLabel: 'ताज़ा ख़बरें' });
+        }
+      }
+
+      if (combined.length < STRICT_SLOT_TARGET && Array.isArray(clipPool) && clipPool.length) {
+        const staleCats = new Set(['weather', 'rates', 'markets_weather', 'tomorrow_weather']);
+        const poolCands = clipPool.filter((c) => {
+          if (!c || staleCats.has(String(c.category || ''))) return false;
+          const k = getStoryIdentityKey(c);
+          return k && !inThisSlot.has(k);
+        });
+        poolCands.sort((a, b) => {
+          const pa = istDate ? Number((a.playDates && a.playDates[istDate]) || 0) : 0;
+          const pb = istDate ? Number((b.playDates && b.playDates[istDate]) || 0) : 0;
+          return pa - pb;
+        });
+        for (const c of poolCands) {
+          if (combined.length >= STRICT_SLOT_TARGET) break;
+          const k = getStoryIdentityKey(c);
+          if (!k || inThisSlot.has(k)) continue;
+          inThisSlot.add(k);
+          combined.push({
+            ...c,
+            isOldClip: true,
+            isBackfill: true,
+            reuseExistingClip: Boolean(c.audioPath && c.clipPath),
+            sectionLabel: meta.slotKey === 'slot02' ? 'बीती रात' : 'अब तक की बड़ी ख़बरें',
+            slotKey: meta.slotKey
+          });
+        }
+      }
+
+      const backfillCount = combined.length - primaryCount;
+      console.log(`[Strict 50 Rule] Slot ${meta.slotKey}: primary=${primaryCount}, backfill=${backfillCount}, final=${combined.length}`);
+      if (combined.length < STRICT_SLOT_TARGET) {
+        console.warn(`[Strict 50 Rule WARNING] Slot ${meta.slotKey} has ${combined.length}/${STRICT_SLOT_TARGET} stories (total available RSS + clip_pool < 50).`);
+      }
+
       prevSlotIds = combined.map((s) => s.story_id || s.base_story_id).filter(Boolean);
       slotMap[meta.slotKey] = combined;
-      console.log(`[Slot Summary] ${meta.slotKey}: new=${freshSelected.length}, old=${oldClips.length}, total=${combined.length}`);
+      console.log(`[Slot Summary] ${meta.slotKey}: new=${combined.filter((x) => !x.isOldClip).length}, old=${combined.filter((x) => x.isOldClip).length}, total=${combined.length}`);
     }
   }
 
@@ -2235,10 +2309,20 @@ async function main() {
   const slotOnlyMetas = slotOnlyList.length ? SLOTS_META.filter((m) => slotOnlyList.includes(m.slotKey)) : [];
   const activeTaskMetas = slotOnlyMetas.length ? slotOnlyMetas : (roundNum ? SLOTS_META.filter((m) => m.round === roundNum) : SLOTS_META);
   const allowedFeedCats = new Set(activeTaskMetas.flatMap((m) => m.categories || []));
+  if (activeTaskMetas.some((m) => !m.specialOnly)) {
+    allowedFeedCats.add('national_central');
+    allowedFeedCats.add('bihar');
+    allowedFeedCats.add('jharkhand');
+  }
   const bufferLimitByBucket = {};
   for (const m of activeTaskMetas) {
     for (const [bKey, q] of Object.entries(m.quotas || {})) {
-      bufferLimitByBucket[bKey] = (bufferLimitByBucket[bKey] || 0) + Math.ceil(q * 1.3);
+      bufferLimitByBucket[bKey] = Math.max(50, (bufferLimitByBucket[bKey] || 0) + Math.ceil(q * 2));
+    }
+  }
+  if (activeTaskMetas.some((m) => !m.specialOnly)) {
+    for (const fb of ['national', 'bihar', 'jharkhand']) {
+      bufferLimitByBucket[fb] = Math.max(bufferLimitByBucket[fb] || 0, 50);
     }
   }
 
