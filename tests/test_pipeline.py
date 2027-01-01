@@ -579,6 +579,10 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("saveFeedbackAsPromptRule", review_src)
         fb_src = (ROOT / "firebase-sync.js").read_text(encoding="utf-8")
         self.assertIn("data.reviewFeedback", fb_src)
+        self.assertIn("openMediaCropModal", review_src)
+        self.assertIn("applyMediaCrop", review_src)
+        self.assertIn("originalSrc", review_src)
+        self.assertIn("buildVideoCropScaleFilter", build_src)
 
     def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
         fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")

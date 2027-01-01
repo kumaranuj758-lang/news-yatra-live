@@ -599,6 +599,7 @@ window.__REVIEW_DATA__ = null;
                 <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, -1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Left">◀</button>
                 <span style="color:#94a3b8;">${m.type === 'video' ? '🎬' : '🖼'} ${idx + 1}</span>
                 <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, 1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Right">▶</button>
+                <button type="button" onclick="openMediaCropModal('${sid}', ${idx}, '${kind}')" style="background:#1d4ed8;color:#fff;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Crop / Reposition">✂️</button>
                 <button type="button" onclick="removeStoryMediaItem('${sid}', ${idx}, '${kind}')" style="background:#7f1d1d;color:#fecaca;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Remove">×</button>
               </div>
             </div>
@@ -2032,6 +2033,173 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    let cropModalState = null;
+
+    function openMediaCropModal(sid, idx, kind = 'story') {
+      const story = getStoryBySid(sid);
+      const items = syncStoryMediaCompat(story, sid);
+      const item = items[idx];
+      if (!item) return;
+      const modal = document.getElementById('media-crop-modal');
+      if (!modal) return;
+      const existingCrop = item.crop || { x: 0, y: 0, zoom: 1, aspect: '16:9' };
+      cropModalState = {
+        sid, idx, kind, item,
+        isVideo: item.type === 'video',
+        src: item.originalSrc || item.src,
+        x: Number(existingCrop.x || 0),
+        y: Number(existingCrop.y || 0),
+        zoom: Math.max(1, Math.min(4, Number(existingCrop.zoom || 1))),
+        aspect: existingCrop.aspect || '16:9',
+        dragging: false,
+        dragStartX: 0,
+        dragStartY: 0,
+        imgEl: null
+      };
+      document.getElementById('crop-zoom-slider').value = String(cropModalState.zoom);
+      document.getElementById('crop-zoom-val').textContent = `${cropModalState.zoom.toFixed(2)}x`;
+      document.getElementById('crop-aspect-select').value = cropModalState.aspect;
+      const canvas = document.getElementById('crop-preview-canvas');
+      const vidWrap = document.getElementById('crop-video-wrap');
+      const vidEl = document.getElementById('crop-preview-video');
+      modal.style.display = 'flex';
+      if (cropModalState.isVideo) {
+        canvas.style.display = 'none';
+        vidWrap.style.display = 'block';
+        vidEl.src = cropModalState.src;
+        drawCropPreview();
+      } else {
+        vidWrap.style.display = 'none';
+        vidEl.removeAttribute('src');
+        canvas.style.display = 'block';
+        const img = new Image();
+        img.crossOrigin = 'anonymous';
+        img.onload = () => {
+          if (!cropModalState) return;
+          cropModalState.imgEl = img;
+          drawCropPreview();
+        };
+        img.src = cropModalState.src;
+      }
+    }
+
+    function closeMediaCropModal() {
+      const modal = document.getElementById('media-crop-modal');
+      if (modal) modal.style.display = 'none';
+      const vidEl = document.getElementById('crop-preview-video');
+      if (vidEl) { vidEl.pause(); vidEl.removeAttribute('src'); vidEl.load(); }
+      const canvas = document.getElementById('crop-preview-canvas');
+      if (canvas) {
+        const ctx = canvas.getContext('2d');
+        ctx && ctx.clearRect(0, 0, canvas.width, canvas.height);
+      }
+      cropModalState = null;
+    }
+
+    function setCropAspect(aspect) {
+      if (!cropModalState) return;
+      cropModalState.aspect = aspect;
+      drawCropPreview();
+    }
+
+    function setCropZoom(val) {
+      if (!cropModalState) return;
+      cropModalState.zoom = Math.max(1, Math.min(4, Number(val) || 1));
+      document.getElementById('crop-zoom-val').textContent = `${cropModalState.zoom.toFixed(2)}x`;
+      drawCropPreview();
+    }
+
+    function resetMediaCrop() {
+      if (!cropModalState) return;
+      cropModalState.x = 0;
+      cropModalState.y = 0;
+      cropModalState.zoom = 1;
+      cropModalState.aspect = '16:9';
+      document.getElementById('crop-zoom-slider').value = '1';
+      document.getElementById('crop-zoom-val').textContent = '1.00x';
+      document.getElementById('crop-aspect-select').value = '16:9';
+      drawCropPreview();
+    }
+
+    function drawCropPreview() {
+      if (!cropModalState) return;
+      const cw = cropModalState.aspect === '1:1' ? 420 : (cropModalState.aspect === 'Free' ? 480 : 640);
+      const ch = cropModalState.aspect === '1:1' ? 420 : (cropModalState.aspect === 'Free' ? 360 : 360);
+      if (cropModalState.isVideo) {
+        const wrap = document.getElementById('crop-video-wrap');
+        const vid = document.getElementById('crop-preview-video');
+        wrap.style.width = `${cw}px`;
+        wrap.style.height = `${ch}px`;
+        const tx = (-cropModalState.x * 40).toFixed(1);
+        const ty = (-cropModalState.y * 40).toFixed(1);
+        vid.style.transform = `translate(${tx}%, ${ty}%) scale(${cropModalState.zoom})`;
+        return;
+      }
+      const canvas = document.getElementById('crop-preview-canvas');
+      if (!canvas || !cropModalState.imgEl) return;
+      canvas.width = cw;
+      canvas.height = ch;
+      const ctx = canvas.getContext('2d');
+      const img = cropModalState.imgEl;
+      const baseScale = Math.max(cw / img.width, ch / img.height);
+      const drawW = img.width * baseScale * cropModalState.zoom;
+      const drawH = img.height * baseScale * cropModalState.zoom;
+      const maxPanX = Math.max(0, (drawW - cw) / 2);
+      const maxPanY = Math.max(0, (drawH - ch) / 2);
+      const dx = (cw - drawW) / 2 - cropModalState.x * maxPanX;
+      const dy = (ch - drawH) / 2 - cropModalState.y * maxPanY;
+      ctx.fillStyle = '#020617';
+      ctx.fillRect(0, 0, cw, ch);
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+    }
+
+    async function applyMediaCrop() {
+      if (!cropModalState) return;
+      const { sid, idx, kind, item, isVideo, x, y, zoom, aspect, imgEl } = cropModalState;
+      const story = getStoryBySid(sid);
+      const items = syncStoryMediaCompat(story, sid).slice();
+      const target = items[idx];
+      if (!target) return closeMediaCropModal();
+      const cropMeta = { x: Number(x.toFixed(3)), y: Number(y.toFixed(3)), zoom: Number(zoom.toFixed(2)), aspect };
+      if (isVideo) {
+        target.originalSrc = target.originalSrc || target.src;
+        target.crop = cropMeta;
+      } else if (imgEl) {
+        const outW = aspect === '1:1' ? 1080 : 1280;
+        const outH = aspect === '1:1' ? 1080 : (aspect === 'Free' ? 960 : 720);
+        const off = document.createElement('canvas');
+        off.width = outW;
+        off.height = outH;
+        const ctx = off.getContext('2d');
+        const baseScale = Math.max(outW / imgEl.width, outH / imgEl.height);
+        const drawW = imgEl.width * baseScale * zoom;
+        const drawH = imgEl.height * baseScale * zoom;
+        const maxPanX = Math.max(0, (drawW - outW) / 2);
+        const maxPanY = Math.max(0, (drawH - outH) / 2);
+        const dx = (outW - drawW) / 2 - x * maxPanX;
+        const dy = (outH - drawH) / 2 - y * maxPanY;
+        ctx.fillStyle = '#020617';
+        ctx.fillRect(0, 0, outW, outH);
+        ctx.drawImage(imgEl, dx, dy, drawW, drawH);
+        const blob = await new Promise((resolve) => off.toBlob((b) => resolve(b), 'image/jpeg', 0.82));
+        const batchId = String(reviewData?.batch_id || '').trim();
+        const storageUrl = blob ? await uploadMediaBlobToFirebaseStorage(blob, batchId, sid, 'jpg', 'image/jpeg') : '';
+        const finalSrc = storageUrl || off.toDataURL('image/jpeg', 0.82);
+        target.originalSrc = target.originalSrc || target.src;
+        target.src = finalSrc;
+        target.crop = cropMeta;
+        if (idx === 0) manualPhotosState[sid] = { batch_id: batchId, story_id: sid, kind, dataUrl: finalSrc };
+      }
+      if (story) {
+        story.mediaItems = items;
+        syncStoryMediaCompat(story, sid);
+      }
+      await persistStoryMediaToFirestore(sid, kind, items);
+      closeMediaCropModal();
+      renderShortsReview();
+      render();
+    }
+
     ensureFirebaseAuth();
     setTimeout(() => { try { renderFeedbackDrawer(); } catch {} }, 300);
   </script>
@@ -2048,5 +2216,70 @@ window.__REVIEW_DATA__ = null;
     </div>
     <div id="feedback-drawer-body" style="padding:10px;overflow-y:auto;flex:1;"></div>
   </div>
+  <div id="media-crop-modal" style="display:none;position:fixed;inset:0;z-index:10000;background:rgba(2,6,23,0.88);align-items:center;justify-content:center;padding:16px;">
+    <div style="background:#0b132b;border:2px solid #facc15;border-radius:12px;padding:14px;max-width:700px;width:100%;display:flex;flex-direction:column;gap:10px;align-items:center;">
+      <div style="width:100%;display:flex;justify-content:space-between;align-items:center;">
+        <strong style="color:#facc15;font-size:14px;">✂️ Crop, Zoom &amp; Reposition Media</strong>
+        <button type="button" onclick="closeMediaCropModal()" style="background:#334155;color:#fff;border:0;border-radius:5px;padding:4px 9px;cursor:pointer;">✕</button>
+      </div>
+      <div style="position:relative;overflow:hidden;border:2px dashed #facc15;border-radius:8px;background:#020617;cursor:grab;touch-action:none;" id="crop-stage">
+        <canvas id="crop-preview-canvas" style="display:block;max-width:100%;height:auto;"></canvas>
+        <div id="crop-video-wrap" style="display:none;overflow:hidden;position:relative;max-width:100%;">
+          <video id="crop-preview-video" controls muted loop style="width:100%;height:100%;object-fit:cover;transform-origin:center center;"></video>
+        </div>
+      </div>
+      <div style="width:100%;display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:space-between;font-size:12px;color:#e2e8f0;">
+        <label>Aspect:
+          <select id="crop-aspect-select" onchange="setCropAspect(this.value)" style="background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:3px 6px;">
+            <option value="16:9">16:9 (Broadcast)</option>
+            <option value="1:1">1:1 (Square)</option>
+            <option value="Free">Free</option>
+          </select>
+        </label>
+        <label style="display:flex;align-items:center;gap:6px;flex:1;min-width:180px;">Zoom:
+          <input id="crop-zoom-slider" type="range" min="1" max="4" step="0.05" value="1" oninput="setCropZoom(this.value)" style="flex:1;" />
+          <span id="crop-zoom-val">1.00x</span>
+        </label>
+        <div style="display:flex;gap:8px;">
+          <button type="button" onclick="resetMediaCrop()" style="background:#334155;color:#fff;border:0;border-radius:6px;padding:6px 12px;cursor:pointer;">Reset</button>
+          <button type="button" onclick="applyMediaCrop()" style="background:#16a34a;color:#fff;border:0;border-radius:6px;padding:6px 14px;font-weight:700;cursor:pointer;">Apply Crop</button>
+        </div>
+      </div>
+    </div>
+  </div>
+  <script>
+    (function bindCropStageEvents() {
+      const stage = document.getElementById('crop-stage');
+      if (!stage) return;
+      stage.addEventListener('pointerdown', (e) => {
+        if (!cropModalState) return;
+        cropModalState.dragging = true;
+        cropModalState.dragStartX = e.clientX;
+        cropModalState.dragStartY = e.clientY;
+        stage.setPointerCapture?.(e.pointerId);
+      });
+      stage.addEventListener('pointermove', (e) => {
+        if (!cropModalState || !cropModalState.dragging) return;
+        const dx = (e.clientX - cropModalState.dragStartX) / 180;
+        const dy = (e.clientY - cropModalState.dragStartY) / 180;
+        cropModalState.dragStartX = e.clientX;
+        cropModalState.dragStartY = e.clientY;
+        cropModalState.x = Math.max(-1, Math.min(1, cropModalState.x - dx));
+        cropModalState.y = Math.max(-1, Math.min(1, cropModalState.y - dy));
+        drawCropPreview();
+      });
+      const stopDrag = () => { if (cropModalState) cropModalState.dragging = false; };
+      stage.addEventListener('pointerup', stopDrag);
+      stage.addEventListener('pointercancel', stopDrag);
+      stage.addEventListener('wheel', (e) => {
+        if (!cropModalState) return;
+        e.preventDefault();
+        const delta = e.deltaY < 0 ? 0.1 : -0.1;
+        const nextZ = Math.max(1, Math.min(4, cropModalState.zoom + delta));
+        document.getElementById('crop-zoom-slider').value = String(nextZ);
+        setCropZoom(nextZ);
+      }, { passive: false });
+    })();
+  </script>
 </body>
 </html>

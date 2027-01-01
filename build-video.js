@@ -90,6 +90,22 @@ async function downloadStoryImages(images, imgsDir, prefix, workDir) {
   return localUrls;
 }
 
+function buildVideoCropScaleFilter(box, crop = null) {
+  const bw = Math.max(2, Number(box.w || 1230) & ~1);
+  const bh = Math.max(2, Number(box.h || 676) & ~1);
+  const zoom = Math.max(1, Math.min(4, Number(crop?.zoom || 1)));
+  const panX = Math.max(-1, Math.min(1, Number(crop?.x || 0)));
+  const panY = Math.max(-1, Math.min(1, Number(crop?.y || 0)));
+  if (zoom <= 1.01 && Math.abs(panX) < 0.01 && Math.abs(panY) < 0.01) {
+    return `scale=${bw}:${bh}:force_original_aspect_ratio=increase,crop=${bw}:${bh}`;
+  }
+  const sw = Math.max(bw, Math.round(bw * zoom) & ~1);
+  const sh = Math.max(bh, Math.round(bh * zoom) & ~1);
+  const normX = ((panX + 1) / 2).toFixed(3);
+  const normY = ((panY + 1) / 2).toFixed(3);
+  return `scale=${sw}:${sh}:force_original_aspect_ratio=increase,crop=${bw}:${bh}:(iw-${bw})*${normX}:(ih-${bh})*${normY}`;
+}
+
 async function downloadStoryMedia(story, imgsDir, prefix, workDir) {
   const mediaItems = Array.isArray(story?.mediaItems) && story.mediaItems.length
     ? story.mediaItems
@@ -107,7 +123,7 @@ async function downloadStoryMedia(story, imgsDir, prefix, workDir) {
     if (!src.startsWith('http')) {
       const absLocal = path.resolve(workDir, src.replace(/^file:\/\/\//, ''));
       if (fs.existsSync(absLocal) && fs.statSync(absLocal).size > 1024) {
-        localVideos.push(absLocal);
+        localVideos.push({ path: absLocal, crop: m.crop || null });
       }
       continue;
     }
@@ -119,7 +135,7 @@ async function downloadStoryMedia(story, imgsDir, prefix, workDir) {
       const ext = /\.webm(\?|$)/i.test(src) ? 'webm' : 'mp4';
       const outVid = path.join(imgsDir, `${prefix}-vid-${vi}.${ext}`);
       fs.writeFileSync(outVid, buf);
-      localVideos.push(outVid);
+      localVideos.push({ path: outVid, crop: m.crop || null });
     } catch (err) {
       console.warn(`[Video Check] Failed downloading ${src}: ${err.message}`);
     }
@@ -842,12 +858,14 @@ async function main() {
         ffArgs[ffArgs.length - 1] = vidRawMp4;
         execFileSync('ffmpeg', ffArgs, { stdio: 'inherit' });
         const box = templateMode === 'upload' ? { x: 48, y: 144, w: 1180, h: 560 } : { x: 642, y: 170, w: 1230, h: 676 };
-        const vidInput = localVideos[0];
+        const vidItem = localVideos[0];
+        const vidInput = typeof vidItem === 'string' ? vidItem : vidItem.path;
+        const vidCropFilter = buildVideoCropScaleFilter(box, typeof vidItem === 'object' ? vidItem.crop : null);
         execFileSync(
           'ffmpeg',
           [
             '-y', '-i', vidRawMp4, '-stream_loop', '-1', '-t', String(clipSec), '-i', vidInput,
-            '-filter_complex', `[1:v]scale=${box.w}:${box.h}:force_original_aspect_ratio=increase,crop=${box.w}:${box.h},fps=30,format=yuv420p[svid];[0:v][svid]overlay=${box.x}:${box.y}:shortest=1[vout]`,
+            '-filter_complex', `[1:v]${vidCropFilter},fps=30,format=yuv420p[svid];[0:v][svid]overlay=${box.x}:${box.y}:shortest=1[vout]`,
             '-map', '[vout]', '-map', '0:a:0', '-t', String(clipSec),
             '-c:v', 'libx264', '-profile:v', 'high', '-level', '4.1', '-pix_fmt', 'yuv420p', '-r', '30',
             '-c:a', 'copy', storyMp4
@@ -913,4 +931,4 @@ if (require.main === module) {
   });
 }
 
-module.exports = { buildInnerBumperFfmpegArgs, buildShutterTransitionFfmpegArgs, generateShutterSlamWav, verifySlotPhotosReady, downloadStoryMedia };
+module.exports = { buildInnerBumperFfmpegArgs, buildShutterTransitionFfmpegArgs, generateShutterSlamWav, verifySlotPhotosReady, downloadStoryMedia, buildVideoCropScaleFilter };
