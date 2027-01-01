@@ -374,7 +374,7 @@ window.__REVIEW_DATA__ = null;
   <script>
     let reviewData = null;
     let activeFilter = 'all';
-    let activeSlotFilter = '';
+    let activeSlotFilter = 'all';
     let slotApprovalsState = {};
     let slotCustomThumbsState = {};
     let shortApprovalsState = {};
@@ -1356,11 +1356,9 @@ window.__REVIEW_DATA__ = null;
       const bar = document.getElementById('slots-control-bar');
       const grid = document.getElementById('slots-buttons-grid');
       if (!bar || !grid) return;
-      const manifest = reviewData?.slotsManifest || [];
+      const manifest = Array.isArray(reviewData?.slotsManifest) ? reviewData.slotsManifest : [];
       if (!manifest.length) { bar.style.display = 'none'; return; }
-      if (!activeSlotFilter && manifest[0]?.slotKey) {
-        activeSlotFilter = manifest[0].slotKey;
-      }
+      if (!activeSlotFilter) activeSlotFilter = 'all';
       bar.style.display = 'block';
       grid.style.display = 'grid';
       grid.style.gridTemplateColumns = 'repeat(auto-fit, minmax(290px, 1fr))';
@@ -1583,10 +1581,8 @@ window.__REVIEW_DATA__ = null;
       if (pendingBanner) pendingBanner.style.display = 'none';
       const root = document.getElementById('stories-container');
       root.innerHTML = '';
-      const manifestList = reviewData?.slotsManifest || [];
-      if (!activeSlotFilter && manifestList[0]?.slotKey) {
-        activeSlotFilter = manifestList[0].slotKey;
-      }
+      const manifestList = Array.isArray(reviewData?.slotsManifest) ? reviewData.slotsManifest : [];
+      if (!activeSlotFilter) activeSlotFilter = 'all';
       (reviewData.stories || []).forEach((story, sIdx) => {
         if (activeSlotFilter && activeSlotFilter !== 'all' && (story.slotKey || 'slot01') !== activeSlotFilter) return;
         const stStatus = getStoryStatus(story);
