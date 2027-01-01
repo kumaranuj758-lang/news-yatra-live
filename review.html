@@ -1260,9 +1260,9 @@ window.__REVIEW_DATA__ = null;
           ${shortsListState.map((sh, i) => {
             const st = shortApprovalsState[sh.id]?.status || (sh.approved ? 'approved' : 'pending');
             const audioSrc = sh.audioFile || '';
-            const shUrl = String(sh.sourceUrl || sh.canonical_url || sh.url || sh.source_url || '').trim();
+            const shUrl = String(sh.canonicalUrl || sh.sourceUrl || sh.canonical_url || sh.url || sh.source_url || sh.link || '').trim();
             const shPub = sh.publishedAt ? ` | 🕒 ${sh.publishedAt}` : '';
-            const shSrcMeta = `${sh.sourceName || 'Source'}${shPub}`;
+            const shSrcMeta = `${sh.sourceName || sh.source || 'Source'}${shPub}`;
             const shSrcHtml = /^https?:\/\//i.test(shUrl)
               ? `<div style="font-size:12px;color:#94a3b8;">🔗 <a href="${shUrl}" target="_blank" rel="noopener noreferrer" style="color:#5eead4;text-decoration:underline;">${shUrl}</a> (${shSrcMeta})</div>`
               : (sh.sourceName || sh.publishedAt ? `<div style="font-size:12px;color:#94a3b8;">📰 ${shSrcMeta}</div>` : '');
@@ -1594,11 +1594,11 @@ window.__REVIEW_DATA__ = null;
         const card = document.createElement('div');
         card.className = 'story-card';
         card.id = `story-card-${sIdx}`;
-        const srcUrl = String(story.canonicalUrl || story.sourceUrl || story.canonical_url || story.url || story.source_url || '').trim();
+        const srcUrl = String(story.canonicalUrl || story.sourceUrl || story.canonical_url || story.url || story.source_url || story.link || '').trim();
         let srcDomain = '';
         try { srcDomain = /^https?:\/\//i.test(srcUrl) ? new URL(srcUrl).hostname.replace(/^www\./, '') : ''; } catch {}
         const pubText = story.publishedAt ? ` | 🕒 ${story.publishedAt}` : '';
-        const srcMetaLabel = `${story.sourceName || srcDomain || 'Source'}${pubText}`;
+        const srcMetaLabel = `${story.sourceName || story.source || srcDomain || 'Source'}${pubText}`;
         const mismatchBadge = story.linkMismatch ? `<span style="background:#7f1d1d;color:#fecaca;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Link Mismatch</span>` : '';
         const factBadge = story.factWarning ? `<span style="background:#78350f;color:#fde68a;font-size:10px;padding:2px 6px;border-radius:4px;margin-left:6px;">⚠️ Fact Check: ${story.factWarning}</span>` : '';
         const srcBelowHtml = /^https?:\/\//i.test(srcUrl)
