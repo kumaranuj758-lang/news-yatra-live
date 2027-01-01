@@ -619,6 +619,11 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("applyMediaCrop", review_src)
         self.assertIn("originalSrc", review_src)
         self.assertIn("buildVideoCropScaleFilter", build_src)
+        self.assertNotIn("Local AI Voice", review_src)
+        self.assertNotIn("id=\"voice-engine\"", review_src)
+        self.assertIn("Auto (ऑटोमैटिक)", review_src)
+        self.assertIn("triggerGitHubRender", review_src)
+        self.assertIn("actions/workflows/render-and-schedule.yml/dispatches", review_src)
 
     def test_numeric_comma_bullet_split_and_audio_tail_pad(self):
         fetch_src = (ROOT / "fetch-news.js").read_text(encoding="utf-8")

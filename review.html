@@ -314,8 +314,10 @@
 
   <div id="slots-control-bar" class="story-card" style="display:none;border-color:#38bdf8;">
     <div class="story-head" style="margin-bottom:8px;">
-      <div class="story-title" style="color:#38bdf8;">📺 Daily Slots — Independent Verify &amp; Approve (7 Slots)</div>
-      <button class="filter-btn active" onclick="selectSlotFilter('all')">All Slots</button>
+      <div class="story-title" style="color:#38bdf8;">📺 Daily Slots — स्लॉट चुनें और मंज़ूर करें (Slot Selection)</div>
+      <div style="display:flex;gap:6px;flex-wrap:wrap;">
+        <button class="filter-btn" onclick="selectSlotFilter('all')">Auto (ऑटोमैटिक)</button>
+      </div>
     </div>
     <div id="slots-buttons-grid" style="display:flex;flex-wrap:wrap;gap:8px;"></div>
   </div>
@@ -343,6 +345,7 @@
     <div class="status-strip" id="build-status">प्रसारण समय (IST): अभी (तुरंत)</div>
     <div class="footer-row-1">
       <select class="schedule-select" id="schedule-slot" onchange="onScheduleChange()">
+        <option value="auto">Auto (ऑटोमैटिक स्लॉट)</option>
         <option value="now">अभी चलाएँ (Now)</option>
         <option value="08:00">08:00 AM IST</option>
         <option value="12:00">12:00 PM IST</option>
@@ -350,14 +353,19 @@
         <option value="21:00">09:00 PM IST</option>
         <option value="manual">Manual Time (IST)</option>
       </select>
-      <select class="schedule-select" id="voice-engine" title="Voice Engine">
-        <option value="default">Default TTS</option>
-        <option value="local">Local AI Voice</option>
-      </select>
       <input type="time" class="manual-time-input" id="manual-ist-time" style="display:none" onchange="updateIstPreview()" />
+      <button class="btn-util" type="button" onclick="toggleGhTokenConfig()" title="GitHub Token Settings">🔑 GitHub Token</button>
       <button class="btn-del-compact" onclick="markUploaded()">Uploaded / डिलीट</button>
     </div>
-    <button class="btn-build" id="build-btn" onclick="approveAndBuild()">मंज़ूरी दें / वीडियो बनाएं</button>
+    <div id="gh-token-panel" style="display:none;gap:6px;align-items:center;flex-wrap:wrap;margin:6px 0;">
+      <input id="gh-pat-input" type="password" placeholder="Paste GitHub PAT (workflow scope)..." style="background:#020617;color:#fff;border:1px solid #334155;border-radius:4px;padding:5px 8px;font-size:11px;min-width:220px;" />
+      <button type="button" class="btn-util" onclick="saveGhPat()">Save Token</button>
+      <button type="button" class="btn-util" onclick="clearGhPat()">Clear</button>
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn-build" id="build-btn" onclick="approveAndBuild()">मंज़ूरी दें / सेव करें</button>
+      <button class="btn-build" id="render-github-btn" style="background:linear-gradient(135deg,#0f766e,#0d9488);" onclick="triggerGitHubRender()">🚀 Render on GitHub</button>
+    </div>
   </div>
 
   <script id="inline-review-data">
@@ -1925,9 +1933,95 @@ window.__REVIEW_DATA__ = null;
       }
     }
 
+    function toggleGhTokenConfig() {
+      const p = document.getElementById('gh-token-panel');
+      if (!p) return;
+      const show = p.style.display === 'none' || !p.style.display;
+      p.style.display = show ? 'flex' : 'none';
+      if (show) {
+        const inp = document.getElementById('gh-pat-input');
+        if (inp) inp.value = localStorage.getItem('ny_gh_pat') || '';
+      }
+    }
+
+    function saveGhPat() {
+      const inp = document.getElementById('gh-pat-input');
+      const val = String(inp?.value || '').trim();
+      if (!val) return alert('Please paste a valid GitHub PAT.');
+      localStorage.setItem('ny_gh_pat', val);
+      const p = document.getElementById('gh-token-panel');
+      if (p) p.style.display = 'none';
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = '🔑 GitHub Token localStorage में सेव हो गया है।';
+    }
+
+    function clearGhPat() {
+      localStorage.removeItem('ny_gh_pat');
+      const inp = document.getElementById('gh-pat-input');
+      if (inp) inp.value = '';
+      const statusEl = document.getElementById('build-status');
+      if (statusEl) statusEl.textContent = '🔑 GitHub Token हटा दिया गया है।';
+    }
+
+    async function triggerGitHubRender() {
+      const statusEl = document.getElementById('build-status');
+      const rBtn = document.getElementById('render-github-btn');
+      let pat = (localStorage.getItem('ny_gh_pat') || '').trim();
+      if (!pat) {
+        toggleGhTokenConfig();
+        if (statusEl) statusEl.textContent = '🔑 कृपया पहले ऊपर अपना GitHub Token (workflow scope) पेस्ट करके Save Token दबाएँ।';
+        return;
+      }
+      const renderBatchDate = String(reviewData?.istDate || new URLSearchParams(location.search).get('date') || '').trim();
+      const renderSession = getActiveSession();
+      const renderBatchId = String(reviewData?.batch_id || new URLSearchParams(location.search).get('batch_id') || '').trim();
+      const slotKeyInput = (!activeSlotFilter || activeSlotFilter === 'all' || activeSlotFilter === 'auto') ? 'all_approved' : activeSlotFilter;
+      const actionsUrl = 'https://github.com/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml';
+
+      if (rBtn) rBtn.disabled = true;
+      if (statusEl) statusEl.textContent = `⏳ Triggering render-and-schedule.yml on GitHub (slot=${slotKeyInput})...`;
+      try {
+        const res = await fetch('https://api.github.com/repos/kumaranuj758-lang/news-yatra-live/actions/workflows/render-and-schedule.yml/dispatches', {
+          method: 'POST',
+          headers: {
+            Authorization: `Bearer ${pat}`,
+            Accept: 'application/vnd.github+json',
+            'Content-Type': 'application/json'
+          },
+          body: JSON.stringify({
+            ref: 'main',
+            inputs: {
+              session: renderSession,
+              slot_key: slotKeyInput,
+              batch_date: renderBatchDate,
+              batch_id: renderBatchId
+            }
+          })
+        });
+        if (res.status === 204 || res.ok) {
+          if (statusEl) statusEl.innerHTML = `✅ Triggered on GitHub! <a href="${actionsUrl}" target="_blank" style="color:#facc15;text-decoration:underline;font-weight:700;">Open Actions Tab →</a>`;
+        } else if (res.status === 401) {
+          if (statusEl) statusEl.textContent = '❌ 401 Bad Token — GitHub Token अमान्य या एक्सपायर है।';
+        } else if (res.status === 403) {
+          if (statusEl) statusEl.textContent = '❌ 403 Missing workflow scope — PAT में Actions/workflow अनुमति नहीं है।';
+        } else if (res.status === 404) {
+          if (statusEl) statusEl.textContent = '❌ 404 Wrong workflow filename — render-and-schedule.yml नहीं मिला।';
+        } else if (res.status === 422) {
+          const detail = await res.text().catch(() => '');
+          if (statusEl) statusEl.textContent = `❌ 422 Input mismatch: ${detail.slice(0, 120)}`;
+        } else {
+          if (statusEl) statusEl.textContent = `❌ GitHub Dispatch Error (HTTP ${res.status})`;
+        }
+      } catch (err) {
+        if (statusEl) statusEl.textContent = '❌ Network Error: ' + err.message;
+      } finally {
+        if (rBtn) rBtn.disabled = false;
+      }
+    }
+
     async function approveAndBuild() {
-      const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'now';
-      const voiceEngine = document.getElementById('voice-engine') ? document.getElementById('voice-engine').value : 'default';
+      const slot = document.getElementById('schedule-slot') ? document.getElementById('schedule-slot').value : 'auto';
+      const voiceEngine = 'online';
       const schedInfo = getScheduledIstInfo(slot);
       const manifest = reviewData?.slotsManifest || [];
       const computedSlotApprovals = { ...slotApprovalsState };
