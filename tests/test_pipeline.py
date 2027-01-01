@@ -1790,5 +1790,93 @@ class TestIndicF5Core(unittest.TestCase):
         self.assertIn("THUMB_AND_YT_UPLOAD_OK", res.stdout)
 
 
+class ClipPoolAnd24x7RestructureTests(unittest.TestCase):
+    def test_slot02_quotas_empty_pool_max3_plays_and_audience_segments(self):
+        js = r"""
+        const assert = require('assert');
+        const {
+          SLOTS_META,
+          assignStoriesToSlots,
+          pickOldClipsFromPool,
+          buildAudienceSegments
+        } = require('./fetch-news.js');
+
+        // 1) slot02 quotas & batchPair
+        const slot02Meta = SLOTS_META.find((s) => s.slotKey === 'slot02');
+        assert.ok(slot02Meta, 'slot02 metadata missing');
+        assert.strictEqual(slot02Meta.newTarget, 40);
+        assert.strictEqual(slot02Meta.oldTarget, 10);
+        assert.strictEqual(slot02Meta.batchPair, 'slot01+slot02');
+        assert.strictEqual(slot02Meta.quotas.bihar, 15);
+        assert.strictEqual(slot02Meta.quotas.jharkhand, 9);
+
+        // 2) Empty clip_pool -> 0 old clips, no cross-category padding
+        const oldEmpty = pickOldClipsFromPool(slot02Meta, [], { istDate: '2027-01-01' });
+        assert.strictEqual(oldEmpty.length, 0);
+
+        // 3) Max 3 plays/day and no stale weather/rates
+        const pool = [
+          { story_id: 'c_weather', category: 'weather', playDates: { '2027-01-01': 0 }, audioPath: 'a.mp3', clipPath: 'a.mp4' },
+          { story_id: 'c_maxed', category: 'bihar', playDates: { '2027-01-01': 3 }, audioPath: 'b.mp3', clipPath: 'b.mp4' },
+          { story_id: 'c_ok', category: 'bihar', playDates: { '2027-01-01': 2 }, audioPath: 'c.mp3', clipPath: 'c.mp4', headline: 'पटना खबर' }
+        ];
+        const oldPicked = pickOldClipsFromPool(slot02Meta, pool, { istDate: '2027-01-01' });
+        assert.strictEqual(oldPicked.length, 1);
+        assert.strictEqual(oldPicked[0].story_id, 'c_ok');
+        assert.strictEqual(oldPicked[0].isOldClip, true);
+        assert.strictEqual(oldPicked[0].reuseExistingClip, true);
+
+        // 4) assignStoriesToSlots strict quota isolation (no padding from other categories)
+        const sample = [
+          { id: 'b1', headline: 'पटना सड़क निर्माण अपडेट 2027', category: 'bihar', state: 'bihar', location: 'पटना', anchorScript: 'पटना में सड़क निर्माण।' },
+          { id: 'b2', headline: 'गया स्कूल अपडेट 2027', category: 'bihar', state: 'bihar', location: 'गया', anchorScript: 'गया में स्कूल अपडेट।' }
+        ];
+        const { slotMap } = assignStoriesToSlots([], sample, { slotKey: 'slot02', clipPool: [], istDate: '2027-01-01' });
+        assert.strictEqual(slotMap.slot02.filter(x => !x.isOldClip).length, 2);
+        assert.strictEqual(slotMap.slot02.filter(x => x.isOldClip).length, 0);
+
+        // 5) buildAudienceSegments
+        const seg = buildAudienceSegments(slot02Meta, slotMap.slot02, SLOTS_META.find((s) => s.slotKey === 'slot03'));
+        assert.ok(Array.isArray(seg.headlineStrip));
+        assert.ok(seg.aapkaZila && typeof seg.aapkaZila.headline === 'string');
+        assert.ok(seg.kaamKiJankari && typeof seg.kaamKiJankari.text === 'string');
+        assert.ok(seg.aajKaSawal && typeof seg.aajKaSawal.question === 'string');
+        assert.ok(typeof seg.nextShowPreview === 'string' && seg.nextShowPreview.length > 0);
+        assert.strictEqual(seg.subscribeReminderCount, 1);
+        console.log('CLIP_POOL_24X7_JS_OK');
+        """
+        res = subprocess.run(["node", "-e", js], cwd=str(ROOT), capture_output=True, text=True, check=True)
+        self.assertIn("CLIP_POOL_24X7_JS_OK", res.stdout)
+
+    def test_overnight_replay_plan_and_indicf5_batch_pairs(self):
+        sys.path.insert(0, str(ROOT / "scripts"))
+        import oracle_slot_player
+        clips = (
+            [{"id": f"t{i}", "category": "national"} for i in range(25)]
+            + [{"id": f"b{i}", "category": "bihar", "state": "bihar"} for i in range(20)]
+            + [{"id": f"j{i}", "category": "jharkhand", "state": "jharkhand"} for i in range(15)]
+            + [{"id": f"e{i}", "category": "bollywood"} for i in range(8)]
+        )
+        p0 = oracle_slot_player.build_overnight_replay_plan(clips, "2027-01-01", 0)
+        p1 = oracle_slot_player.build_overnight_replay_plan(clips, "2027-01-01", 1)
+        self.assertEqual(len(p0["clips"]), 50)
+        self.assertEqual(p0["counts"], {"topDay": 20, "bihar": 15, "jharkhand": 10, "bollywoodSocial": 5})
+        self.assertEqual(p0["hourlyBannerText"], "रात के 12 बजे की बड़ी ख़बरें")
+        self.assertEqual(p1["hourlyBannerText"], "रात के 1 बजे की बड़ी ख़बरें")
+        self.assertNotEqual(p0["frameAccentColor"], p1["frameAccentColor"])
+
+        sys.path.insert(0, str(ROOT))
+        import indicf5_core
+        self.assertEqual(indicf5_core.get_bulletin_pair("slot01"), "slot01+slot02")
+        self.assertEqual(indicf5_core.get_bulletin_pair("slot04"), "slot03+slot04")
+        self.assertEqual(indicf5_core.get_bulletin_pair("slot07"), "slot07")
+        grouped = indicf5_core.group_queue_by_bulletin_pair([
+            {"id": "1", "slotKey": "slot02"},
+            {"id": "2", "slotKey": "slot03"},
+            {"id": "3", "slotKey": "slot07"},
+        ])
+        self.assertEqual(list(grouped.keys()), ["slot01+slot02", "slot03+slot04", "slot07"])
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

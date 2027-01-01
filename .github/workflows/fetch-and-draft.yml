@@ -7,11 +7,18 @@ permissions:
 
 on:
   schedule:
-    - cron: "30 15 * * *"  # 09:00 PM IST -> Round 1 (next day: slot01-slot03)
-    - cron: "30 1 * * *"   # 07:00 AM IST -> Round 2 (same day: slot04-slot05)
-    - cron: "30 7 * * *"   # 01:00 PM IST -> Round 3 (same day: slot06-slot07)
+    - cron: "30 15 * * *"  # 21:00 IST -> slot01 (next day)
+    - cron: "30 21 * * *"  # 03:00 IST -> slot02 (same day)
+    - cron: "0 1 * * *"    # 06:30 IST -> slot03 & slot04 (same day)
+    - cron: "30 6 * * *"   # 12:00 IST -> slot05 (same day)
+    - cron: "30 9 * * *"   # 15:00 IST -> slot06 & slot07 (same day)
   workflow_dispatch:
     inputs:
+      slot:
+        description: "Optional single slotKey (e.g. slot02) or blank for schedule/round"
+        required: false
+        default: ""
+        type: string
       round:
         description: "News Round (1=05-12, 2=12-18, 3=18-24, all=full day)"
         required: false
@@ -103,17 +110,22 @@ jobs:
           FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
         run: |
           ROUND_NUM=""
+          SLOT_ARG="${{ inputs.slot || '' }}"
           if [ "${{ github.event_name }}" = "schedule" ]; then
             case "${{ github.event.schedule }}" in
-              "30 15 * * *") ROUND_NUM="1" ;;
-              "30 1 * * *")  ROUND_NUM="2" ;;
-              "30 7 * * *")  ROUND_NUM="3" ;;
+              "30 15 * * *") SLOT_ARG="slot01" ;;
+              "30 21 * * *") SLOT_ARG="slot02" ;;
+              "0 1 * * *")   SLOT_ARG="slot03,slot04" ;;
+              "30 6 * * *")  SLOT_ARG="slot05" ;;
+              "30 9 * * *")  SLOT_ARG="slot06,slot07" ;;
             esac
           elif [ "${{ inputs.round }}" = "1" ] || [ "${{ inputs.round }}" = "2" ] || [ "${{ inputs.round }}" = "3" ]; then
             ROUND_NUM="${{ inputs.round }}"
           fi
           SESSION="${{ inputs.session || 'daily' }}"
-          if [ -n "$ROUND_NUM" ]; then
+          if [ -n "$SLOT_ARG" ]; then
+            SESSION="${SLOT_ARG%%,*}"
+          elif [ -n "$ROUND_NUM" ]; then
             SESSION="round${ROUND_NUM}"
           fi
           TARGET_DATE=$(node -e "
@@ -122,10 +134,12 @@ jobs:
             const now = new Date();
             const istHour = Number(new Intl.DateTimeFormat('en-IN', { timeZone: 'Asia/Kolkata', hour: '2-digit', hour12: false }).format(now)) % 24;
             const roundNum = '${ROUND_NUM}';
-            const target = (roundNum === '1' || (!roundNum && istHour >= 16)) ? new Date(now.getTime() + 86400000) : now;
+            const slotArg = '${SLOT_ARG}';
+            const target = (slotArg === 'slot01' || roundNum === '1' || (!roundNum && !slotArg && istHour >= 16)) ? new Date(now.getTime() + 86400000) : now;
             console.log(new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(target));
           ")
           echo "round_num=$ROUND_NUM" >> "$GITHUB_OUTPUT"
+          echo "slot_arg=$SLOT_ARG" >> "$GITHUB_OUTPUT"
           echo "session=$SESSION" >> "$GITHUB_OUTPUT"
           echo "target_date=$TARGET_DATE" >> "$GITHUB_OUTPUT"
           echo "tts_mode=${{ inputs.tts_mode || 'fish_audio' }}" >> "$GITHUB_OUTPUT"
@@ -155,12 +169,17 @@ jobs:
         run: |
           if [ -n "$HF_TOKEN" ]; then
             python3 hf_audio_sync.py pull-state --local-path data/seen_news.json --remote-path state/seen_news.json || true
+            python3 hf_audio_sync.py pull-state --local-path data/clip_pool.json --remote-path state/clip_pool.json || true
           fi
           ROUND_FLAG=""
           if [ -n "${{ steps.cycle.outputs.round_num }}" ]; then
             ROUND_FLAG="--round=${{ steps.cycle.outputs.round_num }}"
           fi
-          node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} $ROUND_FLAG --skip-images
+          SLOT_FLAG=""
+          if [ -n "${{ steps.cycle.outputs.slot_arg }}" ]; then
+            SLOT_FLAG="--slot=${{ steps.cycle.outputs.slot_arg }}"
+          fi
+          node fetch-news.js --session=${{ steps.cycle.outputs.session }} --date=${{ steps.cycle.outputs.target_date }} $ROUND_FLAG $SLOT_FLAG --skip-images
           npx playwright install chromium || true
           node generate-thumbnail.js --stories=stories.json --out-dir=thumbnails || true
 

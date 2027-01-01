@@ -1217,7 +1217,7 @@ Emotion rules:
 
 STYLE & STRUCTURE RULES:
 1. Length: 60 to 90 words, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. For price/rate news (gold, silver, fuel, mandi), you MUST include concrete numbers (₹ amount, change amount, city/source) from Article Facts. If the source has very few facts, write a shorter story (do NOT pad).
-2. Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
+2. Exact 7-part order (~30s): (1) Headline with place/district name first, (2) What happened in simple Hindi, (3) Where (district/block/area), (4) When (date & time), (5) Why & How — if cause is unknown, say "कारण की जाँच चल रही है" (NEVER guess), (6) Impact on common people (who benefits/loses & what to do), (7) What's next (deadline, next hearing, next step). Put urgent info first (e.g. deadline/apply steps for jobs, alert/precaution for weather).
 3. For crime, deaths, and accidents: stay strictly factual and add NO tips.
 4. Simple everyday Hindi: each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never say both "हड़कंप मच गया है" and "खलबली मच गई है"). Zero literal English-to-Hindi translations, no dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं", "नमस्कार दोस्तों", "आज हम बात करेंगे", "आइए जानते हैं", "खास रिपोर्ट"), no forced question. NO MEDIA OUTLET ATTRIBUTION RULE (MANDATORY): NEVER mention any TV channel, newspaper, news agency, or website brand name (such as आज तक, दैनिक भास्कर, प्रभात खबर, हिंदुस्तान, NDTV, ABP News, Zee News, News18, Amar Ujala, Jagran, ANI, PTI, BBC, etc.) — write neutrally in News Yatra's own voice (use "ताज़ा जानकारी के अनुसार" only if needed). Never copy clickbait question headlines as questions — rewrite them as calm factual statements without "?".
 5. Natural link & varied opening: Start naturally (e.g., "अब जमशेदपुर चलते हैं," or "और बोकारो से ज़रूरी खबर —") and NEVER repeat any of these already-used openings: ${JSON.stringify(avoidOpenings)}.
@@ -1336,7 +1336,7 @@ Return ONLY valid JSON:
 
 STYLE & ACCURACY RULES:
 - 60 to 90 words per story, 4 to 6 short sentences. Include who, what, where, when, names, numbers, and impact ONLY when present in the source article. For price/rate news (gold, silver, fuel, mandi), you MUST include concrete numbers (₹ amount, change amount, city/source) from the source facts. Never invent dates, times, durations, causes, or official statements. If source facts are few, write a shorter story (do NOT pad).
-- Exact order: (1) what happened and where, (2) key details from the source, (3) how it affects people, (4) one practical tip ONLY when useful and supported by the facts.
+- Exact 7-part order (~30s): (1) Headline with place/district name first, (2) What happened in simple Hindi, (3) Where (district/block/area), (4) When (date & time), (5) Why & How — if cause is unknown, say "कारण की जाँच चल रही है" (NEVER guess), (6) Impact on common people (who benefits/loses & what to do), (7) What's next (deadline, next hearing, next step). Put urgent info first (deadline/apply steps for jobs, alert/precaution for weather).
 - For crime, deaths, and accidents: stay strictly factual and add NO tips.
 - Each fact stated ONLY ONCE. Never repeat synonym phrases (e.g. never write both "हड़कंप मच गया है" and "खलबली मच गई है"), and avoid awkward literal translations. No dramatic words, no filler ("बहुत लुभा रही है", "तलाश रहे हैं"), no forced question. NO MEDIA OUTLET ATTRIBUTION RULE (MANDATORY): NEVER mention any TV channel, newspaper, news agency, or website brand name (आज तक, दैनिक भास्कर, प्रभात खबर, हिंदुस्तान, NDTV, ABP News, Zee News, News18, Amar Ujala, Jagran, ANI, PTI, BBC, etc.) — write neutrally in News Yatra's own voice. Never turn clickbait question headlines into questions — write calm factual statements without "?".
 - Link stories naturally and vary openings (e.g., "अब जमशेदपुर चलते हैं", "और बोकारो से ज़रूरी खबर"). NEVER repeat any opening in this list or within this batch: ${JSON.stringify(avoidOpenings)}
@@ -1780,14 +1780,137 @@ const OVERNIGHT_WINDOW = {
   features: ['recap', 'live_ist_clock', 'jharkhand_breaking_ticker']
 };
 
+const CLIP_POOL_PATH = path.join(__dirname, 'data', 'clip_pool.json');
+
+function loadClipPool(filePath = CLIP_POOL_PATH) {
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    return Array.isArray(raw) ? raw : (Array.isArray(raw.clips) ? raw.clips : []);
+  } catch {
+    return [];
+  }
+}
+
+function saveClipPool(clips = [], filePath = CLIP_POOL_PATH) {
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify({ updatedAt: new Date().toISOString(), clips }, null, 2) + '\n', 'utf8');
+}
+
+function upsertClipPoolFromStories(stories = [], filePath = CLIP_POOL_PATH, istDate = '') {
+  const pool = loadClipPool(filePath);
+  const byId = new Map(pool.map((c) => [c.story_id, c]));
+  for (const st of stories || []) {
+    const sid = String(st.story_id || st.base_story_id || '').trim();
+    if (!sid) continue;
+    const prev = byId.get(sid) || {};
+    const playDates = { ...(prev.playDates || {}) };
+    if (istDate) playDates[istDate] = Number(playDates[istDate] || 0) + 1;
+    byId.set(sid, {
+      story_id: sid,
+      category: st.quotaBucket || st.categoryKey || prev.category || 'bihar',
+      district: st.districtKey || st.location || prev.district || '',
+      source: st.sourceName || prev.source || '',
+      link: st.canonicalUrl || st.sourceUrl || prev.link || '',
+      publishedAt: st.publishedAt || prev.publishedAt || '',
+      playCount: Number(prev.playCount || 0) + 1,
+      playDates,
+      audioPath: st.audioFile || prev.audioPath || '',
+      clipPath: st.clipPath || prev.clipPath || '',
+      headline: st.headline || prev.headline || '',
+      anchorScript: st.anchorScript || prev.anchorScript || '',
+      istDate: istDate || prev.istDate || ''
+    });
+  }
+  const merged = Array.from(byId.values()).slice(-500);
+  saveClipPool(merged, filePath);
+  return merged;
+}
+
+function isAlertPriorityStory(st = {}) {
+  const t = `${st.headline || ''} ${st.description || ''} ${st.anchorScript || ''}`;
+  return /(बाढ़|आंधी|तूफान|ठंड|कोहरा|शीतलहर|बारिश|वज्रपात|अलर्ट|imd|red alert|orange alert)/i.test(t);
+}
+
+function isRumorOrGossip(text = '') {
+  return /(अफ़वाह|अफवाह|सूत्रों का दावा|गॉसिप|कथित अफेयर|निजी जीवन|तलाक की अटकलें|rumour|rumor|gossip)/i.test(String(text || ''));
+}
+
+function classifyQuotaBucket(item = {}) {
+  const cat = String(item.categoryKey || '').trim();
+  const text = `${item.headline || ''} ${item.description || ''}`;
+  if (cat === 'morning_special') return 'morning_special';
+  if (cat === 'crime') return 'crime';
+  if (cat === 'bollywood') return 'bollywood';
+  if (cat === 'social_media') return 'social_media';
+  if (cat === 'tech_bank_upi') return 'tech_bank_upi';
+  if (cat === 'sports') return 'sports';
+  if (cat === 'education_train') return 'education_train';
+  if (cat === 'markets_weather') {
+    if (/(मौसम|कोहरा|बारिश|ठंड|शीतलहर|तापमान|आंधी|imd|weather|अलर्ट)/i.test(text)) return 'weather';
+    return 'rates';
+  }
+  if (cat === 'jobs_schemes') {
+    if (/(एडमिट कार्ड|admit card|रिज़ल्ट|रिजल्ट|result|merit list)/i.test(text)) return 'jobs_result_admit';
+    if (/(योजना|yojana|सब्सिडी|आवास|सम्मान|pension|राशन|आयुष्मान|pm kisan)/i.test(text)) return 'schemes';
+    return 'jobs_bharti';
+  }
+  if (cat === 'bihar' || cat === 'bihar_districts') return 'bihar';
+  if (cat === 'jharkhand' || cat === 'jharkhand_districts' || cat === 'dhanbad_local') return 'jharkhand';
+  if (cat === 'national_central') return 'national';
+  if (cat === 'entertainment_trends') return 'bollywood';
+  return 'bihar';
+}
+
+function pickOldClipsFromPool(slotMeta, pool = [], options = {}) {
+  const targetOld = Math.max(0, Number(slotMeta?.oldTarget || 0));
+  if (!targetOld || !Array.isArray(pool) || !pool.length) return [];
+  const istDate = String(options.istDate || '').trim();
+  const prevIds = new Set(options.prevSlotOrderIds || []);
+  const excludeIds = new Set(options.excludeIds || []);
+  const staleCategories = new Set(['weather', 'rates', 'markets_weather', 'tomorrow_weather']);
+  const eligible = pool.filter((c) => {
+    if (!c || !c.story_id || excludeIds.has(c.story_id)) return false;
+    if (staleCategories.has(String(c.category || ''))) return false;
+    const playsToday = istDate ? Number((c.playDates && c.playDates[istDate]) || 0) : 0;
+    return playsToday < 3;
+  });
+  const nonPrevFirst = eligible.filter((c) => !prevIds.has(c.story_id));
+  const rest = eligible.filter((c) => prevIds.has(c.story_id));
+  const ordered = [...nonPrevFirst, ...rest].slice(0, targetOld);
+  const label = slotMeta.slotKey === 'slot02' ? 'बीती रात' : 'अब तक की बड़ी ख़बरें';
+  return ordered.map((c) => ({
+    ...c,
+    isOldClip: true,
+    reuseExistingClip: Boolean(c.audioPath && c.clipPath),
+    sectionLabel: label,
+    slotKey: slotMeta.slotKey
+  }));
+}
+
+function buildAudienceSegments(slotMeta, slotStories = [], nextSlotMeta = null) {
+  const top5 = slotStories.slice(0, 5).map((s) => s.headline).filter(Boolean);
+  const distStory = slotStories.find((s) => s.districtKey || (s.location && !/भारत|नई दिल्ली|बिहार-झारखंड/.test(s.location)));
+  const infoStory = slotStories.find((s) => /(आवेदन|अंतिम तिथि|आखिरी तारीख|हेल्पलाइन|वेबसाइट|टोल फ्री|\d{4,})/i.test(`${s.headline} ${s.anchorScript || ''}`));
+  return {
+    headlineStripTitle: 'अभी की 5 बड़ी ख़बरें',
+    headlineStrip: top5,
+    aapkaZila: distStory ? { title: `आपका ज़िला: ${distStory.location || distStory.districtKey}`, headline: distStory.headline } : null,
+    kaamKiJankari: infoStory ? { title: 'काम की जानकारी', text: infoStory.headline } : null,
+    aajKaSawal: { title: 'आज का सवाल', question: `${distStory ? (distStory.location || 'आपके ज़िले') : 'बिहार-झारखंड'} की सबसे बड़ी समस्या क्या है? कमेंट में बताएं!` },
+    nextShowPreview: nextSlotMeta ? `आगे देखें: ${nextSlotMeta.title} (${nextSlotMeta.windowLabel})` : 'आगे देखें: रात का रीप्ले बुलेटिन',
+    subscribeReminderCount: 1
+  };
+}
+
 const SLOTS_META = [
-  { slotKey: 'slot01', round: 1, title: 'सुबह विशेष — पंचांग, राशिफल, वार व व्रत', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6, focus: 'panchang, tithi, nakshatra, shubh muhurat, rahukaal, 12-zodiac rashifal, vaar vishesh, vrat-tyohar (no politics, crime, or weather)', categories: ['morning_special'], specialOnly: true },
-  { slotKey: 'slot02', round: 1, title: 'मॉर्निंग अपडेट (6-9 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, focus: 'all 62-district weather, gold/silver & fuel/LPG rates, 5-6 overnight national headlines, 8-10 Bihar-Jharkhand district stories', categories: ['markets_weather', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot03', round: 1, title: 'नौकरी, योजना व लोकल बिहार-झारखंड (9-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, focus: 'JSSC/JPSC/BPSC/BSSC jobs, admit cards, results, govt schemes, market opening, 10-12 Bihar-Jharkhand district stories', categories: ['jobs_schemes', 'markets_weather', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot04', round: 2, title: 'दोपहर बुलेटिन (12-3 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, focus: 'afternoon breaking news, inflation & sabzi-mandi rates, education/train/traffic/health tips, 8-10 Bihar-Jharkhand local stories (no morning panchang/rashifal)', categories: ['national_central', 'markets_weather', 'jobs_schemes', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot05', round: 2, title: 'ट्रेंडिंग व टेक (3-6 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, focus: 'viral/trending news, mobile/tech/bank/UPI updates, sports/cricket, local viral & public-interest issues across 62 districts', categories: ['entertainment_trends', 'jobs_schemes', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot06', round: 3, title: 'प्राइम टाइम महाबुलेटिन (6-9 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, focus: 'top 10 day stories, politics & big decisions, gold/silver closing rates, aapka zila aapki khabar across 62 districts', categories: ['national_central', 'markets_weather', 'jobs_schemes', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
-  { slotKey: 'slot07', round: 3, title: 'रात्रि रीकैप (9-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, focus: '20 top day recap stories, tomorrow rashifal & weather alert, entertainment/Bollywood/Bhojpuri, crime/investigation updates', categories: ['national_central', 'markets_weather', 'entertainment_trends', 'morning_special', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand'] }
+  { slotKey: 'slot01', round: 1, batchPair: 'slot01+slot02', title: 'शुभ सवेरा (05-06 AM)', windowLabel: '05:00 AM - 06:00 AM', themeColor: '#d97706', startHr: 5, endHr: 6, newTarget: 8, oldTarget: 0, quotas: { morning_special: 8 }, categories: ['morning_special'], specialOnly: true },
+  { slotKey: 'slot02', round: 1, batchPair: 'slot01+slot02', title: 'सुबह की फटाफट (06-09 AM)', windowLabel: '06:00 AM - 09:00 AM', themeColor: '#1d4ed8', startHr: 6, endHr: 9, newTarget: 40, oldTarget: 10, quotas: { weather: 3, rates: 3, national: 8, bihar: 15, jharkhand: 9, bollywood: 2 }, categories: ['markets_weather', 'national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local', 'bollywood'] },
+  { slotKey: 'slot03', round: 1, batchPair: 'slot03+slot04', title: 'नौकरी-योजना (09-12 PM)', windowLabel: '09:00 AM - 12:00 PM', themeColor: '#0f766e', startHr: 9, endHr: 12, newTarget: 25, oldTarget: 25, quotas: { jobs_bharti: 7, jobs_result_admit: 5, schemes: 5, bihar: 5, jharkhand: 3 }, categories: ['jobs_schemes', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand'] },
+  { slotKey: 'slot04', round: 2, batchPair: 'slot03+slot04', title: 'ज़िलों की ख़बर (12-03 PM)', windowLabel: '12:00 PM - 03:00 PM', themeColor: '#4338ca', startHr: 12, endHr: 15, newTarget: 25, oldTarget: 25, quotas: { bihar: 15, jharkhand: 10 }, categories: ['bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'dhanbad_local'] },
+  { slotKey: 'slot05', round: 2, batchPair: 'slot05+slot06', title: 'बॉलीवुड-सोशल-काम की बात (03-06 PM)', windowLabel: '03:00 PM - 06:00 PM', themeColor: '#b45309', startHr: 15, endHr: 18, newTarget: 25, oldTarget: 25, quotas: { bollywood: 8, social_media: 7, tech_bank_upi: 4, sports: 4, education_train: 2 }, categories: ['bollywood', 'social_media', 'tech_bank_upi', 'sports', 'education_train', 'entertainment_trends'] },
+  { slotKey: 'slot06', round: 3, batchPair: 'slot05+slot06', title: 'प्राइम टाइम (06-09 PM)', windowLabel: '06:00 PM - 09:00 PM', themeColor: '#dc2626', startHr: 18, endHr: 21, newTarget: 25, oldTarget: 25, quotas: { national: 9, bihar: 8, jharkhand: 5, rates: 3 }, categories: ['national_central', 'bihar_districts', 'jharkhand_districts', 'bihar', 'jharkhand', 'markets_weather'] },
+  { slotKey: 'slot07', round: 3, batchPair: 'slot07', title: 'दिन भर (09-12 AM)', windowLabel: '09:00 PM - 12:00 AM', themeColor: '#0b224d', startHr: 21, endHr: 24, newTarget: 10, oldTarget: 40, quotas: { crime: 4, bollywood: 3, social_media: 2, weather: 1 }, categories: ['crime', 'bollywood', 'social_media', 'markets_weather', 'morning_special'] }
 ];
 
 function resolveRoundNum(argv = process.argv, env = process.env) {
@@ -1938,96 +2061,66 @@ function getStoryIdentityKey(st = {}) {
 
 function assignStoriesToSlots(specialStories, generalStories, options = {}) {
   const roundNum = Number(options.round || 0);
-  const activeMetas = roundNum ? SLOTS_META.filter((m) => m.round === roundNum) : SLOTS_META;
+  const slotArg = String(options.slotKey || '').trim();
+  const slotList = slotArg ? slotArg.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  const activeMetas = slotList.length
+    ? SLOTS_META.filter((m) => slotList.includes(m.slotKey))
+    : (roundNum ? SLOTS_META.filter((m) => m.round === roundNum) : SLOTS_META);
   const slotMap = {};
   for (const m of activeMetas) {
-    slotMap[m.slotKey] = m.specialOnly ? (specialStories || []).slice(0, 6).map((st) => ({ ...st })) : [];
+    slotMap[m.slotKey] = m.specialOnly ? (specialStories || []).map((st) => ({ ...st, isOldClip: false })) : [];
   }
   const daytimeMetas = activeMetas.filter((m) => !m.specialOnly);
-  const maxStories = Number(options.maxStories || 0);
+  const clipPool = Array.isArray(options.clipPool) ? options.clipPool : loadClipPool();
+  const istDate = String(options.istDate || '').trim();
 
-  if (maxStories > 0 && maxStories <= 6 && daytimeMetas.length > 0) {
-    const pool = generalStories.slice(0, maxStories);
-    let cursor = 0;
-    for (let round = 0; round < 25 && cursor < pool.length; round++) {
-      for (const meta of daytimeMetas) {
-        if (cursor >= pool.length) break;
-        slotMap[meta.slotKey].push({ ...pool[cursor++] });
+  if (daytimeMetas.length > 0) {
+    const bucketMap = new Map();
+    for (const st of generalStories || []) {
+      const b = st.quotaBucket || classifyQuotaBucket(st);
+      if (!bucketMap.has(b)) bucketMap.set(b, []);
+      bucketMap.get(b).push({ ...st, quotaBucket: b });
+    }
+    for (const localBucket of ['bihar', 'jharkhand']) {
+      if (bucketMap.has(localBucket)) {
+        bucketMap.set(localBucket, balanceDistrictBuckets(bucketMap.get(localBucket)));
       }
     }
-  } else if (daytimeMetas.length > 0) {
-    const perSlotTarget = Math.min(25, Math.max(1, maxStories ? Math.ceil(maxStories / daytimeMetas.length) : 25));
-    const categoryBuckets = new Map();
-    for (const st of generalStories) {
-      const cat = String(st.categoryKey || 'general');
-      if (!categoryBuckets.has(cat)) categoryBuckets.set(cat, []);
-      categoryBuckets.get(cat).push(st);
-    }
-    for (const localCat of ['bihar_districts', 'jharkhand_districts', 'dhanbad_local', 'bihar', 'jharkhand']) {
-      if (categoryBuckets.has(localCat)) {
-        categoryBuckets.set(localCat, balanceDistrictBuckets(categoryBuckets.get(localCat)));
-      }
+    for (const [bKey, arr] of bucketMap.entries()) {
+      arr.sort((a, b) => Number(isAlertPriorityStory(b)) - Number(isAlertPriorityStory(a)));
+      bucketMap.set(bKey, arr);
     }
 
-    const usedGlobally = new Map(); // identityKey -> { slotLabel, anchorScript }
-
+    const usedGlobally = new Set();
+    let prevSlotIds = [];
     for (const meta of daytimeMetas) {
-      const cats = Array.isArray(meta.categories) && meta.categories.length ? meta.categories : Array.from(categoryBuckets.keys());
-      const slotSelected = [];
-      const usedInSlot = new Set();
-
-      const tryAddFromCategories = (allowCrossSlot) => {
-        const cursors = new Map(cats.map((c) => [c, 0]));
-        let progressed = true;
-        while (slotSelected.length < perSlotTarget && progressed) {
-          progressed = false;
-          for (const cat of cats) {
-            if (slotSelected.length >= perSlotTarget) break;
-            const bucket = categoryBuckets.get(cat) || [];
-            let idx = cursors.get(cat) || 0;
-            while (idx < bucket.length) {
-              const cand = bucket[idx++];
-              const key = getStoryIdentityKey(cand);
-              if (!key || usedInSlot.has(key)) continue;
-              const prevUse = usedGlobally.get(key);
-              if (!allowCrossSlot && prevUse) continue;
-              usedInSlot.add(key);
-              const clone = {
-                ...cand,
-                isCrossSlotRepeat: Boolean(prevUse),
-                previousSlotLabel: prevUse ? prevUse.slotLabel : '',
-                previousScript: prevUse ? prevUse.anchorScript : ''
-              };
-              slotSelected.push(clone);
-              if (!prevUse) {
-                usedGlobally.set(key, { slotLabel: meta.title, anchorScript: cand.anchorScript || '' });
-              }
-              progressed = true;
-              break;
-            }
-            cursors.set(cat, idx);
-          }
-        }
-      };
-
-      // Pass 1: fresh unused stories from this slot's mapped categories
-      tryAddFromCategories(false);
-      // Pass 2: allow valid stories from this slot's categories that appeared in a different slot
-      if (slotSelected.length < perSlotTarget) {
-        tryAddFromCategories(true);
-      }
-      // Pass 3: if mapped categories still had fewer than target, allow remaining unused general stories before cross-slot general fallback
-      if (slotSelected.length < perSlotTarget) {
-        for (const cand of generalStories) {
-          if (slotSelected.length >= perSlotTarget) break;
+      const quotas = meta.quotas || {};
+      const freshSelected = [];
+      for (const [qCat, qCount] of Object.entries(quotas)) {
+        const poolArr = bucketMap.get(qCat) || [];
+        let added = 0;
+        for (const cand of poolArr) {
+          if (added >= qCount) break;
           const key = getStoryIdentityKey(cand);
-          if (!key || usedInSlot.has(key) || usedGlobally.has(key)) continue;
-          usedInSlot.add(key);
-          slotSelected.push({ ...cand, isCrossSlotRepeat: false });
-          usedGlobally.set(key, { slotLabel: meta.title, anchorScript: cand.anchorScript || '' });
+          if (!key || usedGlobally.has(key)) continue;
+          usedGlobally.add(key);
+          freshSelected.push({ ...cand, isOldClip: false, sectionLabel: 'ताज़ा ख़बरें' });
+          added++;
+        }
+        if (added < qCount) {
+          console.log(`[Slot Quota] ${meta.slotKey} ${qCat}: got ${added}/${qCount} fresh stories (no padding).`);
         }
       }
-      slotMap[meta.slotKey] = slotSelected;
+      freshSelected.sort((a, b) => Number(isAlertPriorityStory(b)) - Number(isAlertPriorityStory(a)));
+      const oldClips = pickOldClipsFromPool(meta, clipPool, {
+        istDate,
+        prevSlotOrderIds: prevSlotIds,
+        excludeIds: freshSelected.map((s) => s.story_id || s.base_story_id)
+      });
+      const combined = [...freshSelected, ...oldClips];
+      prevSlotIds = combined.map((s) => s.story_id || s.base_story_id).filter(Boolean);
+      slotMap[meta.slotKey] = combined;
+      console.log(`[Slot Summary] ${meta.slotKey}: new=${freshSelected.length}, old=${oldClips.length}, total=${combined.length}`);
     }
   }
 
@@ -2076,9 +2169,23 @@ async function main() {
     official: 'सरकारी अपडेट'
   };
 
+  const slotOnlyArg = process.argv.find((a) => a.startsWith('--slot='));
+  const slotOnlyKey = slotOnlyArg ? slotOnlyArg.split('=')[1].trim() : '';
+  const slotOnlyList = slotOnlyKey ? slotOnlyKey.split(',').map((s) => s.trim()).filter(Boolean) : [];
+  const slotOnlyMetas = slotOnlyList.length ? SLOTS_META.filter((m) => slotOnlyList.includes(m.slotKey)) : [];
+  const activeTaskMetas = slotOnlyMetas.length ? slotOnlyMetas : (roundNum ? SLOTS_META.filter((m) => m.round === roundNum) : SLOTS_META);
+  const allowedFeedCats = new Set(activeTaskMetas.flatMap((m) => m.categories || []));
+  const bufferLimitByBucket = {};
+  for (const m of activeTaskMetas) {
+    for (const [bKey, q] of Object.entries(m.quotas || {})) {
+      bufferLimitByBucket[bKey] = (bufferLimitByBucket[bKey] || 0) + Math.ceil(q * 1.3);
+    }
+  }
+
   const taskSpecs = [];
   for (const [catKey, list] of Object.entries(sources)) {
     if (catKey === 'sensitiveKeywords' || !Array.isArray(list)) continue;
+    if (slotOnlyMetas.length && !allowedFeedCats.has(catKey)) continue;
     for (const src of list) {
       taskSpecs.push({ src, catKey });
     }
@@ -2176,52 +2283,72 @@ async function main() {
   const seen = new Set();
   const unique = [];
   const keptByCategory = {};
+  const keptByQuotaBucket = {};
+  let dedupDroppedCount = 0;
+  let gossipDroppedCount = 0;
+  let regionalDroppedCount = 0;
   const { maxStories: runMaxStories } = resolveRunLimits();
   for (const item of orderedResults) {
     const urlKey = canonicalizeUrl(item.sourceUrl || '');
     const norm = item.headline.trim().toLowerCase().slice(0, 60);
-    if (!norm || seen.has(norm)) continue;
-    if (urlKey && prevUrls.has(urlKey)) continue;
-    if (prevNorms.has(norm)) continue;
-    const dupPrev = isDuplicateStory(item, prevBatchList);
-    if (dupPrev.duplicate) {
-      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched "${String(dupPrev.matchedTitle || '').slice(0, 60)}", score=${dupPrev.score}, reason=${dupPrev.reason})`);
-      continue;
-    }
-    const dupUnique = isDuplicateStory(item, unique);
-    if (dupUnique.duplicate) {
-      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched "${String(dupUnique.matchedTitle || '').slice(0, 60)}", score=${dupUnique.score}, reason=${dupUnique.reason})`);
-      continue;
-    }
-    const seenCheck = isDuplicateAgainstSeen({ sourceUrl: urlKey, headline: item.headline }, seenNewsEntries);
-    if (seenCheck.duplicate) {
-      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched seen id=${seenCheck.matchId}, reason=${seenCheck.reason})`);
-      continue;
-    }
-
+    if (!norm || seen.has(norm)) { dedupDroppedCount++; continue; }
+    if (urlKey && prevUrls.has(urlKey)) { dedupDroppedCount++; continue; }
+    if (prevNorms.has(norm)) { dedupDroppedCount++; continue; }
     const fullPreview = `${item.headline} ${item.description || ''}`;
-    if (!isAllowedRegionalNews(fullPreview, item.categoryKey)) continue;
+    if (isRumorOrGossip(fullPreview)) {
+      gossipDroppedCount++;
+      console.log(`[Gossip/Rumor Guard] Skipped unverified rumor: ${item.headline.slice(0, 60)}`);
+      continue;
+    }
+    if (!isAllowedRegionalNews(fullPreview, item.categoryKey)) { regionalDroppedCount++; continue; }
     if (item.categoryKey === 'national_central' && !isImportantCentralNews(fullPreview)) continue;
     if (item.categoryKey === 'entertainment_trends' && !isIndiaRelevantEntertainment(fullPreview)) continue;
     if (item.districtKey && DISTRICT_KEY_TO_HINDI[item.districtKey]) {
       const detectedInText = detectLocation(fullPreview, item.categoryKey, '');
       const expectedLoc = DISTRICT_KEY_TO_HINDI[item.districtKey];
       if (detectedInText && !['बिहार', 'झारखंड', 'बिहार-झारखंड', 'भारत', expectedLoc].includes(detectedInText) && !hasExactTerm(fullPreview, expectedLoc)) {
+        regionalDroppedCount++;
         console.log(`[District Guard] Dropped mismatched story for ${item.districtKey} (detected=${detectedInText}): ${item.headline.slice(0, 60)}`);
         continue;
       }
     }
 
+    const dupPrev = isDuplicateStory(item, prevBatchList);
+    if (dupPrev.duplicate) {
+      dedupDroppedCount++;
+      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched "${String(dupPrev.matchedTitle || '').slice(0, 60)}", score=${dupPrev.score}, reason=${dupPrev.reason})`);
+      continue;
+    }
+    const dupUnique = isDuplicateStory(item, unique);
+    if (dupUnique.duplicate) {
+      dedupDroppedCount++;
+      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched "${String(dupUnique.matchedTitle || '').slice(0, 60)}", score=${dupUnique.score}, reason=${dupUnique.reason})`);
+      continue;
+    }
+    const seenCheck = isDuplicateAgainstSeen({ sourceUrl: urlKey, headline: item.headline }, seenNewsEntries);
+    if (seenCheck.duplicate) {
+      dedupDroppedCount++;
+      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched seen id=${seenCheck.matchId}, reason=${seenCheck.reason})`);
+      continue;
+    }
+
+    const qBucket = classifyQuotaBucket(item);
+    const bucketCap = bufferLimitByBucket[qBucket];
+    if (bucketCap && (keptByQuotaBucket[qBucket] || 0) >= bucketCap) continue;
+
+    item.quotaBucket = qBucket;
     item.canonical_url = urlKey;
     item.story_id = computeStoryId(urlKey, item.headline, earlyCtx.istDate);
     seen.add(norm);
     unique.push(item);
     keptByCategory[item.categoryKey] = (keptByCategory[item.categoryKey] || 0) + 1;
+    keptByQuotaBucket[qBucket] = (keptByQuotaBucket[qBucket] || 0) + 1;
     if (item.districtKey && districtFeedStats[item.districtKey]) {
       districtFeedStats[item.districtKey].kept++;
     }
     if (runMaxStories <= 6 && unique.length >= runMaxStories) break;
   }
+  console.log(`[Dedup & Guard Summary] dedup_dropped=${dedupDroppedCount}, regional_dropped=${regionalDroppedCount}, gossip_dropped=${gossipDroppedCount}, unique_kept=${unique.length}`);
   for (const catKey of new Set([...Object.keys(rawByCategory), ...Object.keys(keptByCategory)])) {
     console.log(`[Category Pool] ${catKey}: raw=${rawByCategory[catKey] || 0}, kept=${keptByCategory[catKey] || 0}`);
   }
@@ -2229,7 +2356,16 @@ async function main() {
     console.log(`[District Feed] ${dKey}: ok=${st.ok}, raw=${st.raw}, kept=${st.kept}`);
   }
   if (process.argv.includes('--dry-run')) {
-    console.log(`[Dry Run] Freshness + Regional + Dedup kept ${unique.length} unique stories. Exiting before LLM/YouTube.`);
+    const slotPreview = assignStoriesToSlots([], unique, { slotKey: slotOnlyKey, round: freshRoundNum, istDate: earlyCtx.istDate });
+    const newStories = slotPreview.orderedAll.filter((s) => !s.isOldClip);
+    const oldStories = slotPreview.orderedAll.filter((s) => s.isOldClip);
+    const byBucket = {};
+    for (const st of newStories) {
+      const b = st.quotaBucket || 'other';
+      byBucket[b] = (byBucket[b] || 0) + 1;
+    }
+    console.log(`[Dry Run Slot Report] slot=${slotOnlyKey || 'all'} total_fetched=${results.length}, fresh_kept=${freshReport.kept.length}, stale_dropped=${freshReport.droppedStale.length}, dedup_dropped=${dedupDroppedCount}, regional_dropped=${regionalDroppedCount}, gossip_dropped=${gossipDroppedCount}, new_selected=${newStories.length}, old_selected=${oldStories.length}`);
+    console.log('[Dry Run Category Counts]', JSON.stringify(byBucket));
     return;
   }
 
@@ -2789,7 +2925,12 @@ function shouldIncludeMorningSpecial(env = process.env) {
     ? await buildMorningSpecialStories(ctx.istDate, morningRssCtx)
     : [];
   const { maxStories: limitMaxStories } = resolveRunLimits();
-  const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories, { maxStories: limitMaxStories, round: roundNum });
+  const { orderedAll: finalStories, slotMap } = assignStoriesToSlots(specialStories, stories, {
+    maxStories: limitMaxStories,
+    round: roundNum,
+    slotKey: slotOnlyKey,
+    istDate: ctx.istDate
+  });
 
   // Rewrite any cross-slot repeated story with fresh opening, wording, sentence structure, and time-of-day framing
   const rewriteUsedOpenings = [];
@@ -2844,8 +2985,11 @@ function shouldIncludeMorningSpecial(env = process.env) {
     const ts = computeSlotTimestampsIst(ctx.istDate, meta.startHr, meta.endHr);
     const slotTop = slotStories[0]?.headline || meta.title;
     const slotBullets = slotStories.slice(0, 6).map((s) => `• ${s.headline}`).join('\n');
+    const nextMeta = SLOTS_META.find((m) => m.startHr === meta.endHr) || null;
+    const audienceSegments = buildAudienceSegments(meta, slotStories, nextMeta);
     slotsManifest.push({
       slotKey: meta.slotKey,
+      batchPair: meta.batchPair || meta.slotKey,
       title: meta.title,
       windowLabel: meta.windowLabel,
       focus: meta.focus || '',
@@ -2859,6 +3003,9 @@ function shouldIncludeMorningSpecial(env = process.env) {
       storyIds: slotStories.map((s) => s.story_id),
       story_ids: slotStories.map((s) => s.story_id),
       storyCount: slotStories.length,
+      newCount: slotStories.filter((s) => !s.isOldClip).length,
+      oldCount: slotStories.filter((s) => s.isOldClip).length,
+      audienceSegments,
       status: 'pending',
       ytTitle: `${slotTop} | ${meta.title}`.slice(0, 92),
       ytDescription: `${meta.title} (${meta.windowLabel} • ${ctx.istDate})\n\n${slotBullets}\n\n${masterSeo.ytDescription.split('\n').slice(-2).join('\n')}`,
@@ -2948,6 +3095,7 @@ function shouldIncludeMorningSpecial(env = process.env) {
 
   recordSeenNews(finalStories, SEEN_NEWS_PATH, ctx.istDate);
   recordRecentStories(finalStories, RECENT_STORIES_PATH);
+  upsertClipPoolFromStories(finalStories.filter((s) => !s.isOldClip), CLIP_POOL_PATH, ctx.istDate);
   const previewLines = finalStories.map((s, i) => (
     `=== ${i + 1}. [${s.story_id}] ${s.headline} (${s.sourceName || 'Source'}) ===\n` +
     `SOURCE FACTS: ${s.sourceFacts || s.description || '(none)'}\n` +
@@ -3073,6 +3221,12 @@ module.exports = {
   isDuplicateStory,
   loadRecentStories,
   recordRecentStories,
+  loadClipPool,
+  pickOldClipsFromPool,
+  classifyQuotaBucket,
+  buildAudienceSegments,
+  SLOTS_META,
+  assignStoriesToSlots,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,

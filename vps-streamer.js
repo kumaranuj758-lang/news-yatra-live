@@ -476,11 +476,19 @@ function buildFfmpegLiveOverlayArgs(mp4Path, ytKey, fbKey = '', options = {}) {
     return buildFfmpegCopyArgs(mp4Path, ytKey, fbKey);
   }
 
-  const vf = [
-    `drawtext=fontfile=${clockFont}:text='%{localtime\\:%I\\:%M %p IST}':x=220:y=120:fontsize=26:fontcolor=0xFACC15:box=1:boxcolor=0x061838@0.92:boxborderw=10`,
-    `drawbox=x=240:y=h-60:w=iw-240:h=60:color=0x061838@1:t=fill`,
-    `drawtext=fontfile=${hindiFont}:textfile=${tickerFile}:reload=1:x=w-mod(t*50\\,w+tw):y=h-46:fontsize=26:fontcolor=white:box=1:boxcolor=0x061838@0.92:boxborderw=10`
-  ].join(',');
+  const frameAccent = String(options.frameAccentColor || '0x061838').replace(/^#/, '0x');
+  const bannerText = String(options.hourlyBannerText || '').replace(/'/g, '').trim();
+  const vfParts = [
+    `drawtext=fontfile=${clockFont}:text='%{localtime\\:%I\\:%M %p IST}':x=220:y=120:fontsize=26:fontcolor=0xFACC15:box=1:boxcolor=${frameAccent}@0.92:boxborderw=10`,
+    `drawbox=x=240:y=h-60:w=iw-240:h=60:color=${frameAccent}@1:t=fill`,
+    `drawtext=fontfile=${hindiFont}:textfile=${tickerFile}:reload=1:x=w-mod(t*50\\,w+tw):y=h-46:fontsize=26:fontcolor=white:box=1:boxcolor=${frameAccent}@0.92:boxborderw=10`
+  ];
+  if (bannerText) {
+    vfParts.push(
+      `drawtext=fontfile=${hindiFont}:text='${bannerText}':x=220:y=80:fontsize=24:fontcolor=white:box=1:boxcolor=${frameAccent}@0.92:boxborderw=8`
+    );
+  }
+  const vf = vfParts.join(',');
 
   const args = [
     '-hide_banner', '-loglevel', 'warning',

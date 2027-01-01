@@ -647,6 +647,15 @@ async function main() {
     console.log(`Rendering slot [${slotKeyFilter || resolvedSlotLabel}]: ${stories.length} items (theme=${themeColor || 'default'})`);
   }
 
+  const slotsManifestPath = [path.join(ctx.runDir, 'slots_manifest.json'), path.join(workDir, 'slots_manifest.json')].find((p) => fs.existsSync(p));
+  const slotsManifestObj = slotsManifestPath ? JSON.parse(fs.readFileSync(slotsManifestPath, 'utf8')) : (data.slotsManifest || null);
+  const slotMetaObj = (slotsManifestObj && Array.isArray(slotsManifestObj.slots) && slotKeyFilter)
+    ? (slotsManifestObj.slots.find((sl) => sl.slotKey === slotKeyFilter) || null)
+    : null;
+  const slotAudienceSegments = (slotMetaObj && slotMetaObj.audienceSegments)
+    || (data.audienceSegments && slotKeyFilter ? data.audienceSegments[slotKeyFilter] : null)
+    || null;
+
   const introDurationSec = Number(data.introDuration || 4);
   const { chromium } = require('playwright');
   const browser = await chromium.launch({ headless: true });
@@ -730,6 +739,12 @@ async function main() {
     for (let i = 0; i < stories.length; i++) {
       const s = stories[i];
       const sid = getItemStoryId(s);
+      const resolvedReuseClip = s.clipPath ? path.resolve(workDir, s.clipPath) : '';
+      if (s.reuseExistingClip && resolvedReuseClip && fs.existsSync(resolvedReuseClip)) {
+        console.log(`Reusing existing clip ${i + 1}/${stories.length} -> "${resolvedReuseClip}"`);
+        clipMp4s.push(resolvedReuseClip);
+        continue;
+      }
       const relAudioPath = s.audioFile ? path.resolve(workDir, s.audioFile) : '';
       const defaultAudioName = `${sid}.mp3`;
       const runAudioCandidate = path.join(ctx.audioDir, defaultAudioName);
@@ -801,6 +816,7 @@ async function main() {
           introDuration: 0,
           clipDurationSec: clipSec,
           totalStories: stories.length,
+          audienceSegments: slotAudienceSegments,
           stories: [storyCopy]
         },
         tempDir,
