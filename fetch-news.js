@@ -1535,11 +1535,14 @@ async function downloadVerifiedImages(urls, imagesDir, storyId, usedImageUrls, u
 }
 
 const SEEN_NEWS_PATH = path.join(__dirname, 'data', 'seen_news.json');
+const RECENT_STORIES_PATH = path.join(__dirname, 'data', 'recent_stories.json');
 const SEEN_WINDOW_MS = 30 * 24 * 60 * 60 * 1000;
+const RECENT_WINDOW_MS = 72 * 60 * 60 * 1000;
 const STOPWORDS = new Set([
   'के', 'की', 'का', 'को', 'में', 'से', 'पर', 'और', 'है', 'हैं', 'था', 'थे', 'थी', 'ने', 'भी', 'तक', 'लिए',
   'एक', 'यह', 'वह', 'कि', 'जो', 'इस', 'उस', 'कर', 'हुए', 'हुई', 'हुआ', 'गया', 'गई', 'गए', 'किया', 'दिया',
-  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'news', 'latest', 'update', 'jharkhand', 'india'
+  'आज', 'कल', 'बड़ा', 'बड़ी', 'ताज़ा', 'ताजा', 'बिहार', 'झारखंड', 'खबर', 'समाचार', 'अपडेट',
+  'the', 'and', 'for', 'with', 'from', 'that', 'this', 'news', 'latest', 'update', 'bihar', 'jharkhand', 'india'
 ]);
 
 function canonicalizeUrl(rawUrl = '') {
@@ -1547,21 +1550,22 @@ function canonicalizeUrl(rawUrl = '') {
   if (!s) return '';
   try {
     const u = new URL(s);
+    u.protocol = 'https:';
     u.hash = '';
     for (const k of [...u.searchParams.keys()]) {
       if (/^(utm_|fbclid|gclid|ref|oc|rss|ved|usg|si|spm)/i.test(k)) {
         u.searchParams.delete(k);
       }
     }
-    u.hostname = u.hostname.toLowerCase();
+    u.hostname = u.hostname.toLowerCase().replace(/^www\./, '');
     return u.toString().replace(/\/+$/, '');
   } catch {
-    return s.split('#')[0].replace(/\/+$/, '');
+    return s.split('#')[0].replace(/^http:\/\//i, 'https://').replace(/\/+$/, '');
   }
 }
 
 function normalizeTitleTokens(title = '') {
-  const cleaned = stripPublisher(String(title || ''))
+  const cleaned = stripMediaOutletNames(stripPublisher(String(title || '')))
     .toLowerCase()
     .replace(/[^\p{L}\p{N}\s]/gu, ' ');
   return Array.from(
@@ -1572,6 +1576,80 @@ function normalizeTitleTokens(title = '') {
         .filter((t) => t.length >= 2 && !STOPWORDS.has(t))
     )
   ).sort();
+}
+
+function loadRecentStories(filePath = RECENT_STORIES_PATH, nowMs = Date.now()) {
+  if (!fs.existsSync(filePath)) return [];
+  try {
+    const raw = JSON.parse(fs.readFileSync(filePath, 'utf8'));
+    const list = Array.isArray(raw) ? raw : (Array.isArray(raw.entries) ? raw.entries : []);
+    return list.filter((e) => {
+      const ts = Date.parse(e?.fetched_at || '');
+      return !Number.isFinite(ts) || (nowMs - ts) <= RECENT_WINDOW_MS;
+    });
+  } catch {
+    return [];
+  }
+}
+
+function recordRecentStories(selectedStories = [], filePath = RECENT_STORIES_PATH, nowMs = Date.now()) {
+  const existing = loadRecentStories(filePath, nowMs);
+  const byUrl = new Map(existing.filter((e) => e.canonical_url).map((e) => [e.canonical_url, e]));
+  const nowIso = new Date(nowMs).toISOString();
+  const timestampIST = formatHindiDateIST(nowMs) || nowIso;
+  for (const st of selectedStories || []) {
+    const canon = canonicalizeUrl(st.canonicalUrl || st.sourceUrl || st.canonical_url || '');
+    const headline = String(st.headline || '').trim();
+    if (!canon && !headline) continue;
+    const entry = {
+      story_id: st.story_id || computeStoryId(canon, headline, ''),
+      canonical_url: canon,
+      headline,
+      tokens: normalizeTitleTokens(headline),
+      district: st.districtKey || detectFocusDistrict(`${headline} ${st.location || ''}`) || '',
+      timestampIST,
+      fetched_at: nowIso
+    };
+    if (canon) byUrl.set(canon, entry);
+    else existing.push(entry);
+  }
+  const merged = Array.from(new Set([...byUrl.values(), ...existing.filter((e) => !e.canonical_url)]));
+  fs.mkdirSync(path.dirname(filePath), { recursive: true });
+  fs.writeFileSync(filePath, JSON.stringify({ updated_at: nowIso, entries: merged }, null, 2), 'utf8');
+  return merged;
+}
+
+function isDuplicateStory(candidate = {}, existingList = [], options = {}) {
+  const threshold = Number(options.threshold || 0.55);
+  const districtThreshold = Number(options.districtThreshold || 0.45);
+  const candUrl = canonicalizeUrl(candidate.canonicalUrl || candidate.sourceUrl || candidate.canonical_url || '');
+  const candId = String(candidate.story_id || candidate.storyId || '').trim();
+  const candHeadline = String(candidate.headline || '').trim();
+  const candTokens = Array.isArray(candidate.tokens) ? candidate.tokens : normalizeTitleTokens(candHeadline);
+  const candDist = String(candidate.district || candidate.districtKey || detectFocusDistrict(`${candHeadline} ${candidate.location || ''}`) || '').trim();
+
+  for (const ex of existingList || []) {
+    if (!ex) continue;
+    const exUrl = canonicalizeUrl(ex.canonicalUrl || ex.sourceUrl || ex.canonical_url || '');
+    const exId = String(ex.story_id || ex.storyId || '').trim();
+    const exHeadline = String(ex.headline || '').trim();
+    if (candUrl && exUrl && candUrl === exUrl) {
+      return { duplicate: true, reason: 'canonical_url', score: 1.0, matchedTitle: exHeadline };
+    }
+    if (candId && exId && candId === exId) {
+      return { duplicate: true, reason: 'story_id', score: 1.0, matchedTitle: exHeadline };
+    }
+    const exTokens = Array.isArray(ex.tokens) ? ex.tokens : normalizeTitleTokens(exHeadline);
+    const score = jaccardSimilarity(candTokens, exTokens);
+    if (score >= threshold) {
+      return { duplicate: true, reason: 'jaccard', score: Number(score.toFixed(2)), matchedTitle: exHeadline };
+    }
+    const exDist = String(ex.district || ex.districtKey || detectFocusDistrict(`${exHeadline} ${ex.location || ''}`) || '').trim();
+    if (candDist && exDist && candDist === exDist && score >= districtThreshold) {
+      return { duplicate: true, reason: 'district_jaccard', score: Number(score.toFixed(2)), matchedTitle: exHeadline };
+    }
+  }
+  return { duplicate: false, reason: '', score: 0, matchedTitle: '' };
 }
 
 function jaccardSimilarity(tokensA = [], tokensB = []) {
@@ -2049,6 +2127,8 @@ async function main() {
   const orderedResults = freshReport.kept;
 
   const seenNewsEntries = loadSeenNews();
+  const recentStoriesEntries = loadRecentStories();
+  const prevBatchList = [...prevHeadlines.map((h) => ({ headline: h })), ...recentStoriesEntries];
   const seen = new Set();
   const unique = [];
   const keptByCategory = {};
@@ -2059,11 +2139,19 @@ async function main() {
     if (!norm || seen.has(norm)) continue;
     if (urlKey && prevUrls.has(urlKey)) continue;
     if (prevNorms.has(norm)) continue;
-    if (prevHeadlines.some((h) => isSimilarTopic(h, item.headline))) continue;
-    if (unique.some((u) => isSimilarTopic(u.headline, item.headline))) continue;
+    const dupPrev = isDuplicateStory(item, prevBatchList);
+    if (dupPrev.duplicate) {
+      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched "${String(dupPrev.matchedTitle || '').slice(0, 60)}", score=${dupPrev.score}, reason=${dupPrev.reason})`);
+      continue;
+    }
+    const dupUnique = isDuplicateStory(item, unique);
+    if (dupUnique.duplicate) {
+      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched "${String(dupUnique.matchedTitle || '').slice(0, 60)}", score=${dupUnique.score}, reason=${dupUnique.reason})`);
+      continue;
+    }
     const seenCheck = isDuplicateAgainstSeen({ sourceUrl: urlKey, headline: item.headline }, seenNewsEntries);
     if (seenCheck.duplicate) {
-      console.log(`[Strict Dedup] Skipped previously seen story (${seenCheck.reason}, id=${seenCheck.matchId}): ${item.headline.slice(0, 60)}`);
+      console.log(`[Dedup Guard] Dropped duplicate "${item.headline.slice(0, 60)}" (matched seen id=${seenCheck.matchId}, reason=${seenCheck.reason})`);
       continue;
     }
 
@@ -2811,6 +2899,7 @@ function shouldIncludeMorningSpecial(env = process.env) {
   fs.writeFileSync(path.join(ctx.runDir, 'review_data.json'), JSON.stringify(reviewDataOut, null, 2) + '\n', 'utf8');
 
   recordSeenNews(finalStories, SEEN_NEWS_PATH, ctx.istDate);
+  recordRecentStories(finalStories, RECENT_STORIES_PATH);
   const previewLines = finalStories.map((s, i) => (
     `=== ${i + 1}. [${s.story_id}] ${s.headline} (${s.sourceName || 'Source'}) ===\n` +
     `SOURCE FACTS: ${s.sourceFacts || s.description || '(none)'}\n` +
@@ -2932,6 +3021,9 @@ module.exports = {
   verifyLinkMatchesStory,
   mergeBatchLlmResponsesByStoryId,
   stripMediaOutletNames,
+  isDuplicateStory,
+  loadRecentStories,
+  recordRecentStories,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,

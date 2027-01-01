@@ -547,6 +547,21 @@ class TestIndicF5Core(unittest.TestCase):
         const halKeep = stripMediaOutletNames('हिंदुस्तान एयरोनॉटिक्स लिमिटेड ने नया समझौता किया।');
         assert.ok(halKeep.includes('हिंदुस्तान एयरोनॉटिक्स लिमिटेड'));
 
+        const { isDuplicateStory } = require('./fetch-news');
+        const existing = [{
+          story_id: 'st_1',
+          canonical_url: 'https://www.livehindustan.com/bihar/patna-metro-update-123.html',
+          headline: 'पटना मेट्रो के नए रूट पर कैबिनेट की मंजूरी मिली',
+          district: 'patna'
+        }];
+        const dUrl = isDuplicateStory({ sourceUrl: 'http://livehindustan.com/bihar/patna-metro-update-123.html?utm_source=google&ref=rss', headline: 'अलग शीर्षक' }, existing);
+        assert.strictEqual(dUrl.duplicate, true);
+        assert.strictEqual(dUrl.reason, 'canonical_url');
+        const dTitle = isDuplicateStory({ sourceUrl: 'https://prabhatkhabar.com/patna-metro-456', headline: 'बिहार: पटना मेट्रो के नए रूट को मिली कैबिनेट की मंजूरी' }, existing);
+        assert.strictEqual(dTitle.duplicate, true);
+        const diffEvent = isDuplicateStory({ sourceUrl: 'https://prabhatkhabar.com/patna-weather-789', headline: 'पटना में घने कोहरे के कारण स्कूल बंद करने का आदेश जारी' }, existing);
+        assert.strictEqual(diffEvent.duplicate, false);
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },
