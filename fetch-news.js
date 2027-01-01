@@ -2681,16 +2681,6 @@ function detectJharkhandDistrict(text = '') {
   return '';
 }
 
-function isImportantCentralNews(text = '') {
-  const t = text.toLowerCase();
-  const important = [
-    'मोदी', 'पीएम', 'कैबिनेट', 'केंद्र सरकार', 'संसद', 'लोकसभा', 'राज्यसभा', 'बजट', 'टैक्स', 'जीएसटी',
-    'सब्सिडी', 'रेलवे', 'हाईवे', 'सुप्रीम कोर्ट', 'रक्षा', 'सेना', 'विदेश', 'चुनाव', 'राहुल गांधी', 'अमित शाह',
-    'मंत्रिमंडल', 'कानून', 'नीति', 'योजना', 'आरबीआई', 'पीआईबी', 'cabinet', 'supreme court', 'parliament', 'modi', 'budget'
-  ];
-  return important.some((kw) => t.includes(kw));
-}
-
 function isIndiaRelevantEntertainment(text = '') {
   const t = text.toLowerCase();
   const isHollywood = /hollywood|हॉलीवुड|oscar|marvel|dc |avatar|disney|warner/i.test(t);
@@ -3169,13 +3159,27 @@ function filterArticlesByFreshness(items = [], options = {}) {
   };
 }
 
+function isImportantCentralNews(text = '') {
+  const t = text.toLowerCase();
+  const important = [
+    'मोदी', 'पीएम', 'प्रधानमंत्री', 'कैबिनेट', 'केंद्र सरकार', 'केंद्रीय', 'सरकार', 'संसद', 'लोकसभा', 'राज्यसभा',
+    'बजट', 'टैक्स', 'इनकम टैक्स', 'जीएसटी', 'सब्सिडी', 'रेलवे', 'ट्रेन', 'हाईवे', 'एनएचएआई', 'सड़क',
+    'सुप्रीम कोर्ट', 'हाईकोर्ट', 'रक्षा', 'सेना', 'विदेश', 'चुनाव', 'राहुल गांधी', 'अमित शाह',
+    'मंत्रिमंडल', 'कानून', 'नियम', 'नीति', 'योजना', 'आरबीआई', 'पीआईबी', 'बैंक', 'यूपीआई', 'ईपीएफओ',
+    'पेंशन', 'आधार', 'पैन', 'बीमा', 'किसान', 'इसरो', 'एयरपोर्ट', 'विमान', 'राष्ट्रीय', 'भारत', 'देश',
+    'cabinet', 'supreme court', 'parliament', 'modi', 'budget', 'rbi', 'epfo', 'gst', 'upi', 'railways', 'pib', 'national'
+  ];
+  return important.some((kw) => t.includes(kw));
+}
+
 function isAllowedRegionalNews(text = '', categoryKey = '') {
   const s = String(text || '');
   const hasBiharJharkhand = /(बिहार|झारखंड|पटना|रांची|धनबाद|जमशेदपुर|बोकारो|गिरिडीह|हज़ारीबाग|हजारीबाग|देवघर|दुमका|गया|भागलपुर|मुजफ्फरपुर|दरभंगा|पूर्णिया|बेगूसराय|नालंदा|पलामू|गढ़वा|कोडरमा|रामगढ़|bihar|jharkhand|patna|ranchi|dhanbad|jamshedpur|bokaro|giridih|hazaribagh|deoghar|gaya|bhagalpur|muzaffarpur|darbhanga|purnia)/i.test(s);
   const hasMajorCentral = /(पीएम मोदी|नरेंद्र मोदी|प्रधानमंत्री|केंद्र सरकार|कैबिनेट|संसद|लोकसभा|राज्यसभा|सुप्रीम कोर्ट|आरबीआई|रेलवे|मौसम विभाग|आयुष्मान|पीएम किसान|पीएम आवास|pm modi|prime minister|central govt|union cabinet|parliament|supreme court|rbi|railways|imd)/i.test(s);
 
   // Strictly block UP local news and other non-Bihar/Jharkhand state local news
-  const hasUpLocal = /(उत्तर प्रदेश|यूपी|लखनऊ|वाराणसी|बनारस|काशी|कानपुर|प्रयागराज|इलाहाबाद|आगरा|गोरखपुर|मेरठ|नोएडा|ग्रेटर नोएडा|गाजियाबाद|अयोध्या|मथुरा|बरेली|झाँसी|झांसी|अलीगढ़|मुरादाबाद|सहारनपुर|योगी आदित्यनाथ|uttar pradesh|lucknow|varanasi|kanpur|prayagraj|agra|gorakhpur|noida|ghaziabad|ayodhya|meerut|bareilly)/i.test(s);
+  const hasUpLocal = /(उत्तर प्रदेश|लखनऊ|वाराणसी|बनारस|काशी|कानपुर|प्रयागराज|इलाहाबाद|आगरा|गोरखपुर|मेरठ|नोएडा|ग्रेटर नोएडा|गाजियाबाद|अयोध्या|मथुरा|बरेली|झाँसी|झांसी|अलीगढ़|मुरादाबाद|सहारनपुर|योगी आदित्यनाथ|uttar pradesh|lucknow|varanasi|kanpur|prayagraj|agra|gorakhpur|noida|ghaziabad|ayodhya|meerut|bareilly)/i.test(s)
+    || /(?:^|[\s,।:;!?\-\(\)\[\]'"])यूपी(?:$|[\s,।:;!?\-\(\)\[\]'"])/.test(s);
   const hasOtherStateLocal = /(राजस्थान|जयपुर|जोधपुर|मध्य प्रदेश|भोपाल|इंदौर|छत्तीसगढ़|रायपुर|महाराष्ट्र|मुंबई|पुणे|गुजरात|अहमदाबाद|सूरत|पंजाब|चंडीगढ़|हरियाणा|गुरुग्राम|पश्चिम बंगाल|कोलकाता|तमिलनाडु|चेन्नई|कर्नाटक|बेंगलुरु|केरल|तेलंगाना|हैदराबाद|आंध्र प्रदेश|उत्तराखंड|देहरादून|हिमाचल|शिमला|ओडिशा|भुवनेश्वर|असम|गुवाहाटी|rajasthan|jaipur|madhya pradesh|bhopal|indore|chhattisgarh|raipur|maharashtra|mumbai|gujarat|ahmedabad|punjab|haryana|kolkata|chennai|bengaluru|hyderabad|dehradun|odisha|assam)/i.test(s);
   const hasNonEssentialWorld = /(यूक्रेन|रूस|पुतिन|ट्रंप|अमेरिका|इजरायल|गाजा|ईरान|ब्रिटेन|फ्रांस|पाकिस्तान|चीन|जापान|ukraine|russia|putin|trump|america|usa|israel|gaza|iran|pakistan|china)/i.test(s);
 
@@ -3186,8 +3190,12 @@ function isAllowedRegionalNews(text = '', categoryKey = '') {
   if (['bihar', 'bihar_districts', 'jharkhand', 'jharkhand_districts', 'dhanbad_local'].includes(categoryKey)) {
     return !hasUpLocal || hasBiharJharkhand;
   }
+  if (categoryKey === 'markets_weather') {
+    const hasRateOrWeather = /(सोना|चांदी|सर्राफा|पेट्रोल|डीजल|एलपीजी|गैस सिलेंडर|सिलेंडर|मंडी|भाव|रेट|कीमत|gold|silver|petrol|diesel|lpg|rate|price|मौसम|कोहरा|बारिश|ठंड|शीतलहर|तापमान|imd|weather)/i.test(s);
+    return hasBiharJharkhand || (!hasUpLocal && !hasOtherStateLocal && hasRateOrWeather);
+  }
   if (categoryKey === 'national_central') {
-    return hasBiharJharkhand || hasMajorCentral;
+    return hasBiharJharkhand || hasMajorCentral || isImportantCentralNews(s);
   }
   return hasBiharJharkhand || hasMajorCentral;
 }

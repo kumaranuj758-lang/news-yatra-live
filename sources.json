@@ -21,6 +21,10 @@
     {
       "name": "Google News - Bihar Jharkhand Petrol Diesel Mandi",
       "url": "https://news.google.com/rss/search?q=Bihar+Jharkhand+Patna+Ranchi+Petrol+Diesel+Price+OR+Mandi+Bhav+Kisan+when:1d&hl=hi&gl=IN&ceid=IN:hi"
+    },
+    {
+      "name": "Google News - Gold Silver LPG Petrol Rate Hindi",
+      "url": "https://news.google.com/rss/search?q=Sona+Chandi+Bhav+OR+LPG+Cylinder+Price+OR+Petrol+Diesel+Rate+Today+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi"
     }
   ],
   "bihar": [
@@ -116,7 +120,9 @@
     { "name": "PIB India", "url": "https://news.google.com/rss/search?q=site:pib.gov.in+OR+PIB+India+Cabinet+when:2d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Dainik Jagran National", "url": "https://news.google.com/rss/search?q=site:jagran.com+India+National+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
     { "name": "Live Hindustan National", "url": "https://news.google.com/rss/search?q=site:livehindustan.com+National+India+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
-    { "name": "Google News - Central Cabinet Parliament SC", "url": "https://news.google.com/rss/search?q=Modi+Cabinet+OR+Supreme+Court+OR+Parliament+OR+Railways+Budget+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
+    { "name": "Google News - Central Cabinet Parliament SC", "url": "https://news.google.com/rss/search?q=Modi+Cabinet+OR+Supreme+Court+OR+Parliament+OR+Railways+Budget+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - India National Big News Hindi", "url": "https://news.google.com/rss/search?q=India+National+News+New+Rules+Govt+Decision+Hindi+when:1d&hl=hi&gl=IN&ceid=IN:hi" },
+    { "name": "Google News - RBI Bank Tax EPFO New Rules", "url": "https://news.google.com/rss/search?q=RBI+OR+EPFO+OR+GST+OR+Income+Tax+OR+New+Rules+India+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
   ],
   "entertainment_trends": [
     { "name": "Google News - Bollywood Trends", "url": "https://news.google.com/rss/search?q=Bollywood+News+OR+Hindi+Cinema+when:1d&hl=hi&gl=IN&ceid=IN:hi" }
