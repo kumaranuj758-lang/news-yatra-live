@@ -1,11 +1,11 @@
 {
   "status": "audio_pending",
-  "session": "slot05",
+  "session": "slot01",
   "istDate": "2027-01-02",
   "branch": "main",
-  "batch_id": "2027-01-02_afternoon_1798793154194",
-  "firestoreDocId": "2027-01-02_slot05",
-  "draftedAt": "1/1/2027, 2:17:24 pm IST",
+  "batch_id": "2027-01-02_afternoon_1798798377121",
+  "firestoreDocId": "2027-01-02_slot01",
+  "draftedAt": "1/1/2027, 3:45:07 pm IST",
   "firebaseProjectId": "news-yatra-live",
   "stories": [],
   "shorts": []
