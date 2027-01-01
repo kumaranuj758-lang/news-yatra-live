@@ -1068,15 +1068,49 @@ function verifyLinkMatchesStory(headline = '', pageTitle = '', pageH1 = '', fina
   return { ok: true, reason: '', overlap: 1 };
 }
 
-async function fetchArticleDetails(url) {
+async function resolveGoogleNewsUrl(url) {
+  if (!/news\.google\.com\/(rss\/)?articles\//i.test(String(url || ''))) return url;
   try {
     const res = await fetch(url, {
+      redirect: 'follow',
+      headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36' },
+      signal: AbortSignal.timeout(7000)
+    });
+    const html = await res.text();
+    const idMatch = String(url).match(/\/articles\/([^/?]+)/);
+    const sgMatch = html.match(/data-n-a-sg="([^"]+)"/);
+    const tsMatch = html.match(/data-n-a-ts="([^"]+)"/);
+    if (idMatch && sgMatch && tsMatch) {
+      const req = JSON.stringify([[['Fbv4je', `["garturlreq",[["X","X",["X","X"],null,null,1,1,"IN:hi",null,1,null,null,null,null,null,0,1],"X","X",1,[1,1,1],1,1,null,0,0,null,0],"${idMatch[1]}",${tsMatch[1]},"${sgMatch[1]}"]`]]]);
+      const bRes = await fetch('https://news.google.com/_/DotsSplashUi/data/batchexecute', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36'
+        },
+        body: 'f.req=' + encodeURIComponent(req),
+        signal: AbortSignal.timeout(7000)
+      });
+      const txt = await bRes.text();
+      const m = txt.match(/\\"garturlres\\",\\"(https?:\/\/[^"\\]+)/);
+      if (m && m[1]) return m[1];
+    }
+    return res.url || url;
+  } catch {
+    return url;
+  }
+}
+
+async function fetchArticleDetails(url) {
+  try {
+    const targetUrl = await resolveGoogleNewsUrl(url);
+    const res = await fetch(targetUrl, {
       redirect: 'follow',
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
       signal: AbortSignal.timeout(7000)
     });
     if (!res.ok) {
-      return { ok: false, status: res.status, errorReason: `http_${res.status}`, ogImage: '', bodyText: '', canonicalUrl: url };
+      return { ok: false, status: res.status, errorReason: `http_${res.status}`, ogImage: '', bodyText: '', canonicalUrl: targetUrl };
     }
     const html = await res.text();
     const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
@@ -3222,6 +3256,12 @@ function isAllowedRegionalNews(text = '', categoryKey = '') {
   }
   if (categoryKey === 'national_central') {
     return hasBiharJharkhand || hasMajorCentral || isImportantCentralNews(s);
+  }
+  if (['bollywood', 'social_media', 'tech_bank_upi', 'sports', 'entertainment_trends'].includes(categoryKey)) {
+    return true;
+  }
+  if (categoryKey === 'education_train') {
+    return hasBiharJharkhand || hasMajorCentral || /(रेलवे|ट्रेन|परीक्षा|रिजल्ट|एडमिट|बोर्ड|स्कूल|कॉलेज|यूनिवर्सिटी|railway|train|exam)/i.test(s);
   }
   return hasBiharJharkhand || hasMajorCentral;
 }
