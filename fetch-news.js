@@ -951,6 +951,34 @@ function stripLeadingJharkhand(str = '') {
     .trim();
 }
 
+const ERROR_PAGE_PATTERNS = [
+  /\b404\b/i,
+  /page not found/i,
+  /\bnot found\b/i,
+  /this page could not be found/i,
+  /article not found/i,
+  /content unavailable/i,
+  /story has been removed/i,
+  /\boops\b/i,
+  /access denied/i,
+  /cloudflare/i,
+  /just a moment/i,
+  /verify you are human/i,
+  /enable javascript/i,
+  /\bcaptcha\b/i,
+  /पेज नहीं मिला/i,
+  /उपलब्ध नहीं है/i
+];
+
+function isErrorOrEmptyPage(titleOrHeadline = '', bodyText = '') {
+  const titleStr = String(titleOrHeadline || '').trim();
+  const bodyStr = String(bodyText || '').replace(/\s+/g, ' ').trim();
+  const combined = `${titleStr} ${bodyStr}`.trim();
+  if (!bodyStr || bodyStr.length < 120) return true;
+  if (titleStr && bodyStr.toLowerCase() === titleStr.toLowerCase()) return true;
+  return ERROR_PAGE_PATTERNS.some((re) => re.test(combined));
+}
+
 async function fetchArticleDetails(url) {
   try {
     const res = await fetch(url, {
@@ -958,8 +986,12 @@ async function fetchArticleDetails(url) {
       headers: { 'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64)' },
       signal: AbortSignal.timeout(7000)
     });
-    if (!res.ok) return { ogImage: '', bodyText: '' };
+    if (!res.ok) {
+      return { ok: false, status: res.status, errorReason: `http_${res.status}`, ogImage: '', bodyText: '' };
+    }
     const html = await res.text();
+    const titleMatch = html.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
+    const pageTitle = titleMatch ? decodeHtml(titleMatch[1]) : '';
     const imgMatch =
       html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
       html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
@@ -970,21 +1002,32 @@ async function fetchArticleDetails(url) {
       .map((m) => decodeHtml(m[1]))
       .filter((p) => p.length > 30 && !/cookie|subscribe|sign in|login|newsletter|copyright|all rights reserved/i.test(p))
       .slice(0, 14);
-    const bodyText = [descMatch ? decodeHtml(descMatch[1]) : '', ...paras].filter(Boolean).join(' ').slice(0, 3000);
+    const rawBody = [descMatch ? decodeHtml(descMatch[1]) : '', ...paras].filter(Boolean).join(' ').slice(0, 3000);
+    const bodyText = stripPublisher(rawBody);
+    if (ERROR_PAGE_PATTERNS.some((re) => re.test(`${pageTitle} ${bodyText}`))) {
+      return { ok: false, status: res.status, errorReason: 'soft_404', ogImage: '', bodyText: '' };
+    }
+    if (!bodyText || bodyText.replace(/\s+/g, ' ').trim().length < 120) {
+      return { ok: false, status: res.status, errorReason: 'too_short', ogImage: '', bodyText: '' };
+    }
     return {
+      ok: true,
+      status: res.status,
+      errorReason: '',
       ogImage: imgMatch && isCleanImageUrl(imgMatch[1]) ? imgMatch[1] : '',
-      bodyText: stripPublisher(bodyText)
+      bodyText
     };
   } catch {
-    return { ogImage: '', bodyText: '' };
+    return { ok: false, status: 0, errorReason: 'fetch_failed', ogImage: '', bodyText: '' };
   }
 }
 
 function hasEnoughArticleDetails(headline = '', cleanDesc = '', bodyText = '') {
   const details = String(bodyText || cleanDesc || '').replace(/\s+/g, ' ').trim();
   const h = String(headline || '').replace(/\s+/g, ' ').trim();
-  if (!details || details.length < 80) return false;
+  if (!details || details.length < 120) return false;
   if (details === h) return false;
+  if (isErrorOrEmptyPage(h, details)) return false;
   const words = details.split(/\s+/).filter(Boolean);
   return words.length >= 12;
 }
@@ -1062,6 +1105,7 @@ Write ONLY from the provided source article facts. Never invent dates, times, du
 DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${showDateIst}" and this article's publish date (IST) is "${articleDateIst}". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if the article date matches Show Date ("${showDateIst}"); otherwise refer accurately to "${articleDateIst}" or "कल".
 LOCATION ACCURACY RULE (MANDATORY): Use ONLY the exact city/district/state explicitly written in the article (Detected Location: "${loc}"). NEVER guess, substitute, or default to another district (like Patna/Ranchi/Dhanbad) unless the article actually names it.
 NAME ACCURACY RULE (MANDATORY): Use the FULL, EXACT name of every person, leader, or character exactly as spelled in the article. NEVER shorten to half-names, invent titles, or alter spellings. If a name or location is unclear, omit it instead of guessing.
+ERROR-PAGE SAFETY RULE (MANDATORY): If the source content looks like a 404/error page, broken link, login/bot wall, or lacks real factual news, return {"emotion":"normal","script":"SKIP"} (NEVER invent a story).
 
 Return ONLY valid JSON with these exact keys:
 {"emotion": "normal|aggressive|emotional", "script": "..."}
@@ -1164,6 +1208,7 @@ Rewrite EACH of the ${compactInput.length} news stories below using ONLY facts f
 DATE ACCURACY RULE (MANDATORY): Show Date (IST) is "${resolvedShowDate}". Each story includes its exact "articleDateIST". NEVER guess, invent, or alter dates, NEVER read UTC dates or raw timestamps, and only use "आज" if "articleDateIST" matches "${resolvedShowDate}" (otherwise state "articleDateIST" or "कल" accurately).
 LOCATION ACCURACY RULE (MANDATORY): Use ONLY the exact city/district/state explicitly written in each story's headline/facts. NEVER guess, substitute, or default to another district (like Patna/Ranchi/Dhanbad) unless the article actually names it.
 NAME ACCURACY RULE (MANDATORY): Use the FULL, EXACT name of every person, leader, or character exactly as spelled in each story's headline/facts. NEVER shorten to half-names, invent titles, or alter spellings. If unclear, omit instead of guessing.
+ERROR-PAGE SAFETY RULE (MANDATORY): If a story's facts look like a 404/error page, broken link, login/bot wall, or lack real factual news, set its "script" to "SKIP" (NEVER invent a story).
 
 Return ONLY valid JSON:
 {"items": [{"idx": 0, "emotion": "normal|aggressive|emotional", "script": "..."}]}
@@ -2014,6 +2059,12 @@ async function main() {
       const cleanDesc = stripLeadingEnglishPrefix(stripPublisher(item.description));
       const fullText = `${cleanHeadline} ${cleanDesc}`;
       const details = await fetchArticleDetails(item.sourceUrl);
+      if (!details.ok || isErrorOrEmptyPage(cleanHeadline, details.bodyText)) {
+        const reason = details.errorReason || 'soft_404';
+        skippedThinStories.push({ headline: cleanHeadline, sourceName: item.sourceName, reason });
+        console.warn(`[ErrorPage Guard] Dropped ${item.sourceUrl} (${reason}): "${cleanHeadline}"`);
+        continue;
+      }
       if (!hasEnoughArticleDetails(cleanHeadline, cleanDesc, details.bodyText)) {
         skippedThinStories.push({ headline: cleanHeadline, sourceName: item.sourceName, reason: 'too_few_details' });
         console.warn(`[Skipped Thin Story] "${cleanHeadline}" (source=${item.sourceName || 'unknown'}): details too short beyond headline.`);
@@ -2075,6 +2126,10 @@ async function main() {
     let anchorScript, emotion, aiStatus;
     if (narrationByIdx.has(idx)) {
       ({ script: anchorScript, emotion, aiStatus } = narrationByIdx.get(idx));
+      if (String(anchorScript || '').trim().toUpperCase() === 'SKIP') {
+        console.warn(`[ErrorPage Guard] Dropped ${item.sourceUrl} (llm_skip): "${cleanHeadline}"`);
+        continue;
+      }
     } else {
       anchorScript = cleanDesc ? `${cleanHeadline}। ${cleanDesc.slice(0, 220)}` : cleanHeadline;
       emotion = 'normal';
@@ -2778,6 +2833,8 @@ module.exports = {
   hasExactTerm,
   detectLocation,
   validateEntityAndLocationGrounding,
+  isErrorOrEmptyPage,
+  hasEnoughArticleDetails,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,

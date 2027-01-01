@@ -520,6 +520,14 @@ class TestIndicF5Core(unittest.TestCase):
         const goodGuard = validateEntityAndLocationGrounding('जस्टिस विभु बाखरू ने धनबाद मामले में आदेश दिया।', { headline: 'जस्टिस विभु बाखरू ने धनबाद में दिया आदेश', location: 'धनबाद' });
         assert.strictEqual(goodGuard.ok, true);
 
+        const { isErrorOrEmptyPage, hasEnoughArticleDetails } = require('./fetch-news');
+        const realBody = 'पटना में आज सुबह बिहार कैबिनेट की महत्वपूर्ण बैठक हुई जिसमें राज्य के सभी जिलों के लिए नई सड़क और शिक्षा योजनाओं को मंजूरी दी गई है।';
+        assert.strictEqual(isErrorOrEmptyPage('पटना में बिहार कैबिनेट की बैठक', realBody), false);
+        assert.strictEqual(hasEnoughArticleDetails('पटना में बिहार कैबिनेट की बैठक', '', realBody), true);
+        assert.strictEqual(isErrorOrEmptyPage('404 Page Not Found', 'Oops, this page could not be found on the server. Please return to the home page and try searching again for another article.'), true);
+        assert.strictEqual(isErrorOrEmptyPage('बिहार समाचार', 'Just a moment... Verify you are human by enabling JavaScript and cookies to pass Cloudflare security check on this site.'), true);
+        assert.strictEqual(isErrorOrEmptyPage('खाली खबर', 'बहुत छोटा टेक्स्ट।'), true);
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },
