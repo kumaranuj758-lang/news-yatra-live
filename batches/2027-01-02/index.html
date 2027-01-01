@@ -552,9 +552,35 @@ window.__REVIEW_DATA__ = null;
       if (statusEl) statusEl.textContent = `✅ ${storyId} में ${files.length} मीडिया आइटम जुड़ गए (कुल ${items.length})`;
     }
 
+    function normalizePreviewMediaUrl(raw) {
+      const s = String(raw || '').trim();
+      if (/^http:\/\//i.test(s)) return s.replace(/^http:\/\//i, 'https://');
+      return s;
+    }
+
+    function handleImagePreviewError(imgEl, origUrl) {
+      if (!imgEl) return;
+      const cleanOrig = normalizePreviewMediaUrl(origUrl || imgEl.getAttribute('data-orig-src') || imgEl.src || '');
+      if (!imgEl.dataset.proxyRetried && /^https?:\/\//i.test(cleanOrig) && !/images\.weserv\.nl/i.test(cleanOrig)) {
+        imgEl.dataset.proxyRetried = '1';
+        imgEl.referrerPolicy = 'no-referrer';
+        imgEl.src = 'https://images.weserv.nl/?url=' + encodeURIComponent(cleanOrig.replace(/^https?:\/\//i, ''));
+        return;
+      }
+      imgEl.style.display = 'none';
+      const parent = imgEl.parentElement;
+      if (parent && !parent.querySelector('.img-err-msg')) {
+        const msg = document.createElement('span');
+        msg.className = 'img-err-msg';
+        msg.style.cssText = 'font-size:10px;color:#fca5a5;padding:4px;text-align:center;display:block;';
+        msg.textContent = '⚠️ इमेज लोड नहीं हुई — सीधा .jpg/.png/.webp लिंक दें';
+        parent.insertBefore(msg, imgEl);
+      }
+    }
+
     async function addStoryMediaUrl(storyId, kind = 'story') {
       const inp = document.getElementById(`media-url-${storyId}`);
-      const rawUrl = String(inp?.value || '').trim();
+      const rawUrl = normalizePreviewMediaUrl(inp?.value || '');
       if (!/^https?:\/\//i.test(rawUrl)) return alert('Please paste a valid http/https image or video URL.');
       const isVideo = /\.(mp4|webm)(\?|$)/i.test(rawUrl);
       const story = getStoryBySid(storyId);
@@ -602,7 +628,7 @@ window.__REVIEW_DATA__ = null;
             <div style="position:relative;display:inline-flex;flex-direction:column;align-items:center;background:#020617;border:1px solid #334155;border-radius:6px;padding:4px;gap:4px;">
               ${m.type === 'video'
                 ? `<video src="${m.src}" preload="none" controls style="width:116px;height:66px;object-fit:cover;border-radius:4px;background:#0f172a;"></video>`
-                : `<img src="${m.src}" loading="lazy" decoding="async" style="width:116px;height:66px;object-fit:cover;border-radius:4px;" />`}
+                : `<img src="${normalizePreviewMediaUrl(m.src)}" data-orig-src="${normalizePreviewMediaUrl(m.src)}" referrerpolicy="no-referrer" onerror="handleImagePreviewError(this, this.getAttribute('data-orig-src'))" loading="lazy" decoding="async" style="width:116px;height:66px;object-fit:cover;border-radius:4px;" />`}
               <div style="display:flex;gap:4px;align-items:center;font-size:10px;">
                 <button type="button" onclick="moveStoryMediaItem('${sid}', ${idx}, -1, '${kind}')" style="background:#1e293b;color:#cbd5e1;border:0;border-radius:3px;padding:1px 5px;cursor:pointer;" title="Move Left">◀</button>
                 <span style="color:#94a3b8;">${m.type === 'video' ? '🎬' : '🖼'} ${idx + 1}</span>
@@ -1276,7 +1302,7 @@ window.__REVIEW_DATA__ = null;
                 ${shSrcHtml}
                 <div style="display:flex;align-items:center;gap:10px;flex-wrap:wrap;background:#0b132b;padding:8px;border-radius:6px;border:1px solid #1e3a8a;">
                   ${manualPhotosState[sh.story_id || sh.id]?.dataUrl
-                    ? `<img src="${manualPhotosState[sh.story_id || sh.id].dataUrl}" style="width:90px;height:60px;object-fit:cover;border-radius:4px;" />`
+                    ? `<img src="${normalizePreviewMediaUrl(manualPhotosState[sh.story_id || sh.id].dataUrl)}" data-orig-src="${normalizePreviewMediaUrl(manualPhotosState[sh.story_id || sh.id].dataUrl)}" referrerpolicy="no-referrer" onerror="handleImagePreviewError(this, this.getAttribute('data-orig-src'))" style="width:90px;height:60px;object-fit:cover;border-radius:4px;" />`
                     : `<span style="font-size:11px;color:#fca5a5;">⚠️ Photo missing (${sh.story_id || sh.id})</span>`}
                   <label style="font-size:11px;background:#1d4ed8;color:#fff;padding:5px 9px;border-radius:4px;cursor:pointer;">
                     ${manualPhotosState[sh.story_id || sh.id]?.dataUrl ? '🔄 Replace Photo' : '📷 Upload Photo'}
@@ -1336,7 +1362,7 @@ window.__REVIEW_DATA__ = null;
             <strong id="thumb-lightbox-title" style="font-size:15px;"></strong>
             <button onclick="document.getElementById('thumb-lightbox-modal').style.display='none'" style="background:#dc2626;color:#fff;border:none;border-radius:6px;padding:6px 14px;font-weight:700;cursor:pointer;">✕ Close</button>
           </div>
-          <img id="thumb-lightbox-img" src="" style="max-width:1024px;width:100%;border-radius:10px;border:3px solid #facc15;box-shadow:0 12px 32px rgba(0,0,0,0.7);" />
+          <img id="thumb-lightbox-img" src="" referrerpolicy="no-referrer" style="max-width:1024px;width:100%;border-radius:10px;border:3px solid #facc15;box-shadow:0 12px 32px rgba(0,0,0,0.7);" />
         `;
         modal.addEventListener('click', (ev) => { if (ev.target === modal) modal.style.display = 'none'; });
         document.body.appendChild(modal);
@@ -1382,7 +1408,7 @@ window.__REVIEW_DATA__ = null;
             </div>
             <div style="font-size:11px;color:#cbd5e1;">${m.windowLabel || m.title}</div>
             <div style="position:relative;border-radius:8px;overflow:hidden;border:1px solid #334155;background:#020617;cursor:pointer;" onclick="openThumbnailLightbox(document.getElementById('slot-thumb-img-${m.slotKey}').src, '${safeTitle}')" title="Click to inspect 1280x720 thumbnail">
-              <img id="slot-thumb-img-${m.slotKey}" src="${thumbSrc}" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.style.opacity='0.35'" />
+              <img id="slot-thumb-img-${m.slotKey}" src="${thumbSrc}" referrerpolicy="no-referrer" alt="${m.slotKey} thumbnail" style="width:100%;aspect-ratio:16/9;object-fit:cover;display:block;" onerror="this.style.opacity='0.35'" />
               <span style="position:absolute;bottom:6px;right:6px;background:rgba(2,6,23,0.82);color:#fde047;font-size:10px;font-weight:700;padding:2px 7px;border-radius:4px;border:1px solid #facc15;">🔍 1280×720 Preview</span>
             </div>
             <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;font-size:11px;color:#e2e8f0;">
@@ -1685,7 +1711,7 @@ window.__REVIEW_DATA__ = null;
           box.className = 'scene-box' + (sc.approved ? ' approved' : '');
           box.innerHTML = `
             <div class="scene-img-wrap">
-              ${cur ? `<img src="${cur.file}" alt="Scene ${sc.scene_index}" />` : ''}
+              ${cur ? `<img src="${normalizePreviewMediaUrl(cur.file)}" data-orig-src="${normalizePreviewMediaUrl(cur.file)}" referrerpolicy="no-referrer" onerror="handleImagePreviewError(this, this.getAttribute('data-orig-src'))" alt="Scene ${sc.scene_index}" />` : ''}
               <span class="slot-pill">Scene ${sc.scene_index} (${selIdx + 1}/${opts.length || 0})</span>
               ${cur ? `<span class="score-pill">${cur.source} · ★${cur.score}</span>` : ''}
             </div>
@@ -1721,7 +1747,7 @@ window.__REVIEW_DATA__ = null;
 
     async function pasteImageUrl(sIdx, scIdx) {
       const inputEl = document.getElementById(`url-input-${sIdx}-${scIdx}`);
-      const url = (inputEl && inputEl.value ? inputEl.value : prompt('इस सीन के लिए नया इमेज URL पेस्ट करें (या Cancel दबाकर अपलोड बटन का उपयोग करें):') || '').trim();
+      const url = normalizePreviewMediaUrl(inputEl && inputEl.value ? inputEl.value : prompt('इस सीन के लिए नया इमेज URL पेस्ट करें (या Cancel दबाकर अपलोड बटन का उपयोग करें):') || '');
       if (!url || !url.startsWith('http')) return;
       const sc = reviewData.stories[sIdx].scenes[scIdx];
       if (IS_LOCAL_SERVER) {
