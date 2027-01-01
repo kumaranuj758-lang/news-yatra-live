@@ -485,6 +485,19 @@ class TestIndicF5Core(unittest.TestCase):
         assert.strictEqual(isAllowedRegionalNews('लखनऊ और कानपुर में यूपी पुलिस की बड़ी कार्रवाई', 'bihar'), false);
         assert.strictEqual(isAllowedRegionalNews('वाराणसी में नगर निगम की बैठक', 'national_central'), false);
 
+        const { filterArticlesByFreshness } = require('./fetch-news');
+        const now = Date.parse('2027-01-01T08:45:00+05:30');
+        const freshCheck = filterArticlesByFreshness([
+          { headline: 'Fresh 2h', publishedAt: new Date(now - 2 * 3600 * 1000).toISOString(), categoryKey: 'bihar' },
+          { headline: 'Stale 20h', publishedAt: new Date(now - 20 * 3600 * 1000).toISOString(), categoryKey: 'bihar' },
+          { headline: 'Old 36h', publishedAt: new Date(now - 36 * 3600 * 1000).toISOString(), categoryKey: 'bihar' },
+          { headline: 'No Date', publishedAt: '', categoryKey: 'bihar' },
+          { headline: 'Panchang', publishedAt: '', categoryKey: 'morning_special' }
+        ], { runMode: 'today_news', nowMs: now });
+        assert.strictEqual(freshCheck.kept.length, 2);
+        assert.strictEqual(freshCheck.droppedStale.length, 2);
+        assert.strictEqual(freshCheck.droppedMissingTs.length, 1);
+
         const seo = buildViralYouTubeSeo({
           stories: [
             { headline: 'पटना में नई मेट्रो लाइन पर बड़ा फैसला', location: 'पटना', category: 'बिहार' },

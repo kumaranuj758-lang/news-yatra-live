@@ -1732,10 +1732,11 @@ async function main() {
   const prevNorms = new Set();
   const prevHeadlines = [];
   const outputRoot = path.join(workDir, 'output');
+  const prevIstDate = new Date(Date.parse(`${earlyCtx.istDate}T00:00:00+05:30`) - 24 * 3600 * 1000 + 5.5 * 3600 * 1000).toISOString().slice(0, 10);
   if (fs.existsSync(outputRoot)) {
     const curFolder = `${earlyCtx.istDate}_${earlyCtx.session}`;
     for (const dirName of fs.readdirSync(outputRoot)) {
-      if (!dirName.startsWith(`${earlyCtx.istDate}_`) || dirName === curFolder) continue;
+      if ((!dirName.startsWith(`${earlyCtx.istDate}_`) && !dirName.startsWith(`${prevIstDate}_`)) || dirName === curFolder) continue;
       const prevStoriesFile = path.join(outputRoot, dirName, 'stories.json');
       if (!fs.existsSync(prevStoriesFile)) continue;
       try {
@@ -1790,16 +1791,25 @@ async function main() {
     }
   }
   console.log(`[Feed Summary] total=${feedResults.length}, succeeded=${succeededFeeds}, failed=${failedFeeds}, raw_total=${results.length}`);
-  const cutoffMs = Date.now() - 18 * 60 * 60 * 1000;
-  for (const item of results) {
-    const parsedTs = Date.parse(item.publishedAt || '');
-    item._pubTs = Number.isFinite(parsedTs) ? parsedTs : 0;
+  const runLimits = resolveRunLimits();
+  const roundArg = process.argv.find((a) => a.startsWith('--round='));
+  const roundNum = roundArg ? Number(roundArg.split('=')[1]) || 0 : 0;
+  const freshReport = filterArticlesByFreshness(results, {
+    runMode: runLimits.runMode || 'today_news',
+    round: roundNum
+  });
+  console.log(
+    `[Freshness Filter] fetched=${results.length}, kept=${freshReport.kept.length}, ` +
+    `dropped_stale=${freshReport.droppedStale.length}, dropped_missing_ts=${freshReport.droppedMissingTs.length} ` +
+    `(maxAge=${freshReport.effectiveHours}h, runMode=${runLimits.runMode || 'today_news'})`
+  );
+  for (const s of freshReport.kept.slice(0, 3)) {
+    console.log(`  [Kept Sample] ${formatIstTimestamp(s._pubTs)} | ${String(s.headline || '').slice(0, 65)}`);
   }
-  results.sort((a, b) => b._pubTs - a._pubTs);
-  const freshItems = results.filter((it) => it._pubTs >= cutoffMs);
-  const olderItems = results.filter((it) => it._pubTs < cutoffMs);
-  const orderedResults = [...freshItems, ...olderItems];
-  console.log(`RSS items: ${results.length} total (${freshItems.length} within last 18h, ${olderItems.length} older fallback).`);
+  for (const s of freshReport.droppedStale.slice(0, 3)) {
+    console.log(`  [Dropped Stale Sample] ${formatIstTimestamp(s._pubTs)} | ${String(s.headline || '').slice(0, 65)}`);
+  }
+  const orderedResults = freshReport.kept;
 
   const seenNewsEntries = loadSeenNews();
   const seen = new Set();
@@ -1840,6 +1850,10 @@ async function main() {
   }
   for (const [dKey, st] of Object.entries(districtFeedStats)) {
     console.log(`[District Feed] ${dKey}: ok=${st.ok}, raw=${st.raw}, kept=${st.kept}`);
+  }
+  if (process.argv.includes('--dry-run')) {
+    console.log(`[Dry Run] Freshness + Regional + Dedup kept ${unique.length} unique stories. Exiting before LLM/YouTube.`);
+    return;
   }
 
   const total = unique.length;
@@ -2544,6 +2558,58 @@ function shouldIncludeMorningSpecial(env = process.env) {
   }
 }
 
+function parsePublishTimestampMs(item = {}) {
+  const raw = String(item.publishedAt || item.pubDate || item.isoDate || item.updated || '').trim();
+  if (!raw) return 0;
+  const ts = Date.parse(raw);
+  return Number.isFinite(ts) && ts > 0 ? ts : 0;
+}
+
+function formatIstTimestamp(tsMs) {
+  if (!Number.isFinite(tsMs) || tsMs <= 0) return 'missing';
+  return new Date(tsMs + 5.5 * 3600 * 1000).toISOString().replace('T', ' ').slice(0, 19) + ' IST';
+}
+
+function filterArticlesByFreshness(items = [], options = {}) {
+  const nowMs = Number(options.nowMs || Date.now());
+  const runMode = String(options.runMode || '').trim().toLowerCase();
+  const hardMaxMs = 24 * 60 * 60 * 1000;
+  const todayNewsMaxMs = Number(options.maxAgeHours || 18) * 60 * 60 * 1000;
+  const effectiveMaxMs = runMode === 'today_news' ? Math.min(hardMaxMs, todayNewsMaxMs) : hardMaxMs;
+
+  const kept = [];
+  const droppedStale = [];
+  const droppedMissingTs = [];
+
+  for (const item of items || []) {
+    const ts = parsePublishTimestampMs(item);
+    const clone = { ...item, _pubTs: ts };
+    if (!ts) {
+      if (clone.categoryKey === 'morning_special') {
+        kept.push(clone);
+      } else {
+        droppedMissingTs.push(clone);
+      }
+      continue;
+    }
+    const ageMs = nowMs - ts;
+    if (ageMs > effectiveMaxMs || ageMs > hardMaxMs) {
+      droppedStale.push(clone);
+      continue;
+    }
+    kept.push(clone);
+  }
+
+  kept.sort((a, b) => b._pubTs - a._pubTs);
+  droppedStale.sort((a, b) => b._pubTs - a._pubTs);
+  return {
+    kept,
+    droppedStale,
+    droppedMissingTs,
+    effectiveHours: Math.round(effectiveMaxMs / (60 * 60 * 1000))
+  };
+}
+
 function isAllowedRegionalNews(text = '', categoryKey = '') {
   const s = String(text || '');
   const hasBiharJharkhand = /(बिहार|झारखंड|पटना|रांची|धनबाद|जमशेदपुर|बोकारो|गिरिडीह|हज़ारीबाग|हजारीबाग|देवघर|दुमका|गया|भागलपुर|मुजफ्फरपुर|दरभंगा|पूर्णिया|बेगूसराय|नालंदा|पलामू|गढ़वा|कोडरमा|रामगढ़|bihar|jharkhand|patna|ranchi|dhanbad|jamshedpur|bokaro|giridih|hazaribagh|deoghar|gaya|bhagalpur|muzaffarpur|darbhanga|purnia)/i.test(s);
@@ -2580,6 +2646,8 @@ module.exports = {
   jaccardSimilarity,
   computeStoryId,
   loadSeenNews,
+  parsePublishTimestampMs,
+  filterArticlesByFreshness,
   isAllowedRegionalNews,
   isDuplicateAgainstSeen,
   recordSeenNews,
